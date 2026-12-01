@@ -138,7 +138,12 @@ itself has been tested on these:
 |-|-|-|-|
 | Tested with Fledge | 3rd | 6.4-8 | European, Heat Link, heating and hot water, MQTT with Home Assistant |
 | Tested with Fledge | 2nd | 5.9.4-5 | Two units: on the bench and as a panel without heating (Act as a thermostat off), MQTT with Home Assistant |
-| Tested by upstream unfr0zen | 3rd | 5.9.4-5, 6.3-5, 6.4-8, 6.5-14 | |
+| Tested by upstream unfr0zen | 3rd | 5.6-7, 5.9.1-6, 5.9.4-5, 5.9.5-2, 6.0-6, 6.2-27, 6.3-5, 6.4-8, 6.5-14 | |
+| Tested by upstream unfr0zen | 2nd | 5.9.1-6, 5.9.4-5 | |
+
+Upstream's rows are for unfr0zen's own code. Fledge carries the reviewed nlclient
+shapes for the 3rd generation's 5.9.4-5, 6.0-6, 6.3-5, 6.4-8 and both 6.5-14
+builds and the 2nd generation's 5.9.4-5.
 
 Other firmware versions aren't blocked: the patch finds what it changes by its
 structure and keeps the stock nlclient beside the run log. Running Fledge on
