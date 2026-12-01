@@ -17,6 +17,9 @@
   <li>Run the app again. The choice persists.</li>
 </ol>
 
+<h2 id="unfr0zen">Set up says the Nest is set up with unfr0zen 0.5 or later</h2>
+<p>Fledge started from unfr0zen, which has carried on separately since. From 0.5, unfr0zen installs libraries into the Nest's start-up that Fledge doesn't know, and patching over them would leave them running beside Fledge. Undo unfr0zen with unfr0zen's own app first, so the Nest is back to stock, then run Fledge's <strong>Set up</strong>. Fledge stops before changing anything, so the Nest is as it was.</p>
+
 <h2 id="macos">macOS won't open the app</h2>
 <p>It is signed ad hoc, not notarized. Run <code>xattr -dr com.apple.quarantine Fledge.app</code>, or allow it under System Settings → Privacy &amp; Security.</p>
 

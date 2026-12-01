@@ -526,6 +526,41 @@ pub fn changes_text(changes: &[Change]) -> String {
 
 type Originals = BTreeMap<String, Option<(String, u32, String)>>;
 
+/// What unfr0zen 0.5 and later (upstream, after Fledge forked) install and
+/// Fledge doesn't: libraries preloaded into nlclient from its init script,
+/// and the gen 3's self-update tool. Patching over them would leave them in
+/// place beside Fledge's own nlclient, so such a unit is undone first.
+const UPSTREAM_FILES: [&str; 3] = [
+    "nestlabs/lib/liblocalcloud.so",
+    "nestlabs/lib/libunfr0zen-theme.so",
+    "nestlabs/sbin/unfr0zen-apply",
+];
+const UPSTREAM_INIT: &str = "etc/init.d/nestlabs";
+const UPSTREAM_PRELOADS: [&str; 2] = ["liblocalcloud.so", "libunfr0zen-theme.so"];
+
+/// Refuses a unit set up by unfr0zen 0.5 or later, before anything is written.
+fn check_not_upstream(volume: &mut impl Volume) -> Result<()> {
+    let mut found = Vec::new();
+    for name in UPSTREAM_FILES {
+        if volume.inspect(name)?.is_some() {
+            found.push(format!("/{name}"));
+        }
+    }
+    if let Some((_, _, script)) = volume.read(UPSTREAM_INIT)? {
+        let script = String::from_utf8_lossy(&script);
+        if UPSTREAM_PRELOADS.iter().any(|library| script.contains(library)) {
+            found.push(format!("/{UPSTREAM_INIT} preloading unfr0zen's libraries into nlclient"));
+        }
+    }
+    if found.is_empty() {
+        return Ok(());
+    }
+    log::warn!("unfr0zen 0.5 or later is installed: {}", found.join(", "));
+    device(format!("this Nest is set up with unfr0zen 0.5 or later, which installs files Fledge doesn't know \
+                    ({}). Undo unfr0zen with its own app first, then run Fledge's Set up again. Nothing was changed",
+                   found.join(", ")))
+}
+
 /// Records the unit's files: contents into the tree, or only their SHA-256.
 fn fetch(volume: &mut impl Volume, tree: &mut Tree, originals: &mut Originals, names: &[&str],
          required: bool, contents: bool) -> Result<()> {
@@ -582,6 +617,7 @@ pub fn patch_on_device(volume: &mut impl Volume, target: Device, options: &Optio
     if volume.shell_binary()? != "0 755" {
         return device("the mounted volume has no root-owned mode-755 bin/busybox or bin/toybox");
     }
+    check_not_upstream(volume)?;
     // nlclient's journal carries its internet check URL too, so undo and
     // upgrades take it back with the screen.
     let build_screen = &|source: &[u8]| -> Result<Vec<u8>> {
@@ -2143,6 +2179,30 @@ mod tests {
         assert!(build.patch(&mut kept, &options(), false).unwrap_err().to_string().contains("original backup does not match"));
         assert!(kept.commands.is_empty());
         assert_eq!(kept.files[ORIGINAL].2, b"keep me");
+    }
+
+    #[test]
+    fn a_unit_set_up_by_newer_unfr0zen_is_refused_before_any_write() {
+        const NLCLIENT_START: &str = "\n ${STARTDAEMON} -q -b -p \"${NLCLIENTPIDFILE}\" -a \"${NLCLIENTAPP}\" \n";
+        let upstream = [
+            ("nestlabs/lib/liblocalcloud.so", 0o755, "ELF".to_string()),
+            ("nestlabs/lib/libunfr0zen-theme.so", 0o755, "ELF".to_string()),
+            ("nestlabs/sbin/unfr0zen-apply", 0o755, "ELF".to_string()),
+            // The library itself gone, its preload still in nlclient's start line.
+            (UPSTREAM_INIT, 0o755, NLCLIENT_START.replace(" ${STARTDAEMON}", " LD_PRELOAD=/nestlabs/lib/liblocalcloud.so ${STARTDAEMON}")),
+            (UPSTREAM_INIT, 0o755, NLCLIENT_START.replace(" ${STARTDAEMON}",
+                " LD_PRELOAD=\"/nestlabs/lib/liblocalcloud.so /nestlabs/lib/libunfr0zen-theme.so\" ${STARTDAEMON}")),
+        ];
+        for (name, mode, contents) in upstream {
+            let mut volume = FakeVolume::new([stock(), vec![(name, mode, contents)]].concat());
+            let error = patch(&mut volume, &options(), false).unwrap_err().to_string();
+            assert!(error.contains("unfr0zen 0.5 or later") && error.contains(name) && error.contains("Nothing was changed"), "{error}");
+            assert!(volume.commands.is_empty(), "{name}: nothing written");
+        }
+        // Stock nlclient start line: patched as usual.
+        let mut stock_unit = FakeVolume::new([stock(), vec![(UPSTREAM_INIT, 0o755, NLCLIENT_START.to_string())]].concat());
+        patch(&mut stock_unit, &options(), false).unwrap();
+        assert!(!stock_unit.commands.is_empty());
     }
 
     #[test]
