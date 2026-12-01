@@ -570,6 +570,10 @@ pub struct Machine {
     /// When the unit was last held awake under a card; None: now.
     last_keep: Option<Instant>,
     turn: i32,
+    /// The turn that woke the screen (from dark or the glance) is still
+    /// going: the ring stays held and its counts are dropped until the hand
+    /// pauses, so it doesn't run on into what opened (#25).
+    waking_turn: bool,
     movement: i32,
     pending: Option<Command>,
     /// A dimmer that reached its lowest turning down, and when: turning on
@@ -675,7 +679,7 @@ impl Machine {
     pub fn new(now: Instant) -> Machine {
         Machine {
             mode: Mode::Idle, cards: Cards::default(), woke: false, hint: false, dirty: false, last_input: now,
-            last_keep: None, turn: 0, movement: 0, pending: None, last_sent: now, owned: false, held: false,
+            last_keep: None, turn: 0, waking_turn: false, movement: 0, pending: None, last_sent: now, owned: false, held: false,
             lighting: None, was_lit: None, alert: None, alert_until: None, trial: None, ran: None, pictured: None, settings_open: false,
             nest: None, nest_dial: false, set_at: None, menu_stepped: None, dial_offset: 0.0, volume_at: None, fledge: false,
             rests: false, near_at: None, kept_dark: false, kept_on: false, wake_moved: false, journey: None, cards_settled: true, floor: None, push: None, alarm_states: Default::default(), alarm_takeover: None,
@@ -1173,7 +1177,7 @@ impl Machine {
 
     /// Hands the display and the ring over as what the UI shows now needs.
     fn sync(&mut self, out: &mut Vec<Effect>) {
-        let (own, hold) = (self.owns(), self.mode.holding());
+        let (own, hold) = (self.owns(), self.mode.holding() || self.waking_turn);
         if own != self.owned || hold != self.held {
             logf!("ui: {} the ring, {} the display", if hold { "holds" } else { "leaves nlclient" },
                   if own { "owns" } else { "nlclient has" });
@@ -1193,6 +1197,13 @@ impl Machine {
     pub fn input(&mut self, input: Input, now: Instant, lit: bool, out: &mut Vec<Effect>) {
         let pause = now.duration_since(self.last_input);
         self.last_input = now;
+        if self.waking_turn {
+            if matches!(input, Input::Turn(_)) && pause < GESTURE {
+                return;
+            }
+            self.waking_turn = false;
+            self.sync(out);
+        }
         // A hand on it: whatever it does shows, lit; Home Assistant's new
         // choice waits for the next wake, and the hand takes over a journey.
         self.wake_moved = false;
@@ -1216,7 +1227,7 @@ impl Machine {
             (Mode::Alert { .. }, _) => return,
             // A touch on the glance: what waking shows.
             (Mode::Glance, Input::Turn(_) | Input::Press | Input::LongPress) => {
-                self.wake(out);
+                self.wake_by(input, out);
                 return;
             }
             // The thermostat opened: nlclient has the ring; its menu's Back,
@@ -1245,7 +1256,7 @@ impl Machine {
                 // Home Assistant chose.
                 out.push(Effect::WakeDisplay);
                 self.lighting = Some(now + LIGHTING);
-                self.wake(out);
+                self.wake_by(input, out);
                 return;
             }
             _ => {}
@@ -1412,6 +1423,17 @@ impl Machine {
     }
 
     /// The display lit: what Home Assistant chose shows, as it lights.
+    /// Wakes for a hand on the ring. A turn that opens something it would
+    /// change (a dial, a dimmer, the Nest's own dial) stops there until the
+    /// hand pauses; onto the cards, the turn carries on through them.
+    fn wake_by(&mut self, input: Input, out: &mut Vec<Effect>) {
+        self.waking_turn = matches!(input, Input::Turn(_));
+        self.wake(out);
+        if matches!(self.mode, Mode::Chooser(_) | Mode::Home) {
+            self.waking_turn = false;
+        }
+    }
+
     fn wake(&mut self, out: &mut Vec<Effect>) {
         self.woke = true;
         self.show_wake(out);
@@ -3002,6 +3024,10 @@ impl Machine {
     /// whether nlclient shows its home dial (only asked for when it matters).
     pub fn tick(&mut self, now: Instant, lit: bool, home_dial: &mut dyn FnMut() -> bool, out: &mut Vec<Effect>) {
         self.alarm_tick(now, lit, out);
+        if self.waking_turn && now.duration_since(self.last_input) >= GESTURE {
+            self.waking_turn = false;
+            self.sync(out);
+        }
         // The timer runs whatever shows (a block ends while Doom plays too).
         self.focus_tick(now, lit, out);
         let ran_out: Vec<String> = self.expected.iter().filter(|(_, at)| now.duration_since(*at) >= EXPECT)
@@ -4388,6 +4414,47 @@ mod tests {
         rig.tick();
         rig.wait(GLANCE_IDLE);
         assert_eq!(rig.machine.mode, Mode::Home, "untouched, it goes");
+    }
+
+    #[test]
+    fn the_turn_that_wakes_onto_a_dial_stops_there_until_the_hand_pauses() {
+        // From dark and from the glance, waking to the kitchen's dial (#25).
+        for glance in [false, true] {
+            let mut rig = Rig::with(Cards::parse(format!(r#"{{"cards":[
+                {{"kind":"climate","id":"climate.kitchen","name":"Kitchen","target":19,"min":7,"max":30,"step":0.5}}],
+                {}"wake":0}}"#, if glance { r#""glance":{"offset":0},"# } else { "" }).as_bytes()).unwrap());
+            rig.lit = false;
+            rig.wait(Duration::from_secs(5));
+            if glance {
+                rig.lit = true;
+                rig.tick();
+                assert_eq!(rig.machine.mode, Mode::Glance);
+            }
+            let woke = rig.turn(CLIMATE_CLICK);
+            assert_eq!(rig.machine.mode, Mode::Dial { of: Dial::Card(0), target: 19.0 }, "glance {glance}: woken onto the dial");
+            assert!(!woke.contains(&Effect::Hold(false)), "the ring stays held");
+            rig.lit = true;
+            for _ in 0..10 {
+                rig.turn(CLIMATE_STEP);
+            }
+            assert_eq!(rig.machine.mode, Mode::Dial { of: Dial::Card(0), target: 19.0 }, "glance {glance}: the same turn sets nothing");
+            rig.wait(GESTURE);
+            rig.turn(CLIMATE_STEP);
+            assert_eq!(rig.machine.mode, Mode::Dial { of: Dial::Card(0), target: 19.5 }, "glance {glance}: after a pause, a turn sets it");
+        }
+    }
+
+    #[test]
+    fn the_turn_that_wakes_onto_the_cards_carries_on_through_them() {
+        let mut rig = Rig::with(cards());
+        rig.lit = false;
+        rig.wait(Duration::from_secs(5));
+        rig.turn(CARD_STEP / 4);
+        assert_eq!(rig.machine.mode, Mode::Chooser(0));
+        rig.lit = true;
+        rig.turn(CARD_STEP);
+        rig.wait(Duration::from_secs(1));
+        assert_eq!(rig.machine.mode, Mode::Chooser(1), "the same turn moves on to the next card");
     }
 
     /// A rig whose screen patch lets the UI hold the display at rest.
