@@ -809,7 +809,7 @@ fn camera_card(fonts: &Fonts, card: &CameraCard) -> Canvas {
 /// its name over it.
 fn camera_view(fonts: &Fonts, card: &CameraCard) -> Canvas {
     let mut p = camera_card(fonts, card);
-    if card.art.is_some() {
+    if card.art.is_some() && card.show_name {
         let name = paint::fit(fonts.medium(), 24.0, &card.name, 0.0, 280.0);
         let width = paint::measure(fonts.medium(), 24.0, &name, 0.0) + 36.0;
         paint::pill(&mut p, HALF - width / 2.0, 386.0, width, 40.0, alpha(BLACK, 0.6));

@@ -13,7 +13,7 @@
 use std::time::{Duration, Instant};
 
 use super::focus::{Focus, Happened, Order, Phase, Plan};
-use super::model::{past, Ring, AlarmCard, AlarmResult, Alert, Card, Cards, ClimateCard, ClimateChoice, Code, Command, Far, FocusCard, Glance, Near, Nest, Wake};
+use super::model::{past, Ring, AlarmCard, AlarmResult, Alert, Card, Cards, ClimateCard, ClimateChoice, Code, Command, Far, FocusCard, Glance, Near, Nest, Sound, Wake};
 use crate::motion::Sensor;
 use crate::logf;
 use crate::tr;
@@ -1478,7 +1478,11 @@ impl Machine {
             out.push(Effect::WakeDisplay);
             self.lighting = Some(now + LIGHTING);
         }
-        out.push(Effect::Chime);
+        match alert.sound.unwrap_or(self.cards.alert_sound()) {
+            Sound::Chime => out.push(Effect::Chime),
+            Sound::Click => out.push(Effect::Click),
+            Sound::None => {}
+        }
         let back = match self.mode.clone() {
             Mode::Alert { back, .. } => back,
             Mode::Native | Mode::Home => Box::new(Mode::Home),
@@ -3558,6 +3562,25 @@ mod tests {
 
     fn alert(id: &str, timeout: f64) -> Alert {
         Alert { id: id.into(), title: "Front door".into(), timeout, ..Default::default() }
+    }
+
+    #[test]
+    fn a_notification_plays_its_own_sound_or_the_cards_default() {
+        let sounds = |default: &str, sound: Option<Sound>| {
+            let cards = format!(r#"{{"cards":[{{"kind":"climate","id":"climate.k","name":"K"}}]{default}}}"#);
+            let mut rig = Rig::with(Cards::parse(cards.as_bytes()).unwrap());
+            let mut out = vec![];
+            rig.machine.show_alert(Alert { sound, ..alert("door", 30.0) }, rig.now, true, &mut out);
+            out.into_iter().filter(|e| matches!(e, Effect::Chime | Effect::Click)).collect::<Vec<_>>()
+        };
+        let quiet = r#","alert_sound":"none""#;
+        assert_eq!(sounds("", None), vec![Effect::Chime], "as before: the chime");
+        assert_eq!(sounds(quiet, None), vec![], "the default turned off");
+        assert_eq!(sounds(quiet, Some(Sound::Chime)), vec![Effect::Chime], "the notification's own wins");
+        assert_eq!(sounds(r#","alert_sound":"click""#, None), vec![Effect::Click]);
+        assert_eq!(sounds(r#","alert_sound":"trumpet""#, None), vec![Effect::Chime], "unknown: the chime");
+        let alert = Alert::parse(br#"{"id":"a","title":"T","sound":"none"}"#).unwrap();
+        assert_eq!(alert.sound, Some(Sound::None));
     }
 
     #[test]

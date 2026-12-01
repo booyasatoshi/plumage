@@ -3737,7 +3737,7 @@ mod shots {
             let (x, y) = (i % size, i / size);
             [(60 + x / 6) as u8, (70 + y / 5) as u8, (90 + (x + y) / 12) as u8]
         }).collect(), alpha: None });
-        let camera = model::CameraCard { id: "camera.front_door".into(), name: "Front door".into(), icon: String::new(), art: Some(still.clone()) };
+        let camera = model::CameraCard { id: "camera.front_door".into(), name: "Front door".into(), icon: String::new(), show_name: true, art: Some(still.clone()) };
         save(&screens::draw(&fonts, &Screen::CameraCard { card: &camera }, None), &format!("{out}/a3-camera.png"));
         let note = model::Alert { id: "wash".into(), title: "Washing's done".into(),
             message: "The washing machine finished at 21:40. Hang it out before bed.".into(), icon: "mdi:washing-machine".into(), ..Default::default() };

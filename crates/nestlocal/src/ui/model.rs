@@ -21,6 +21,9 @@ pub struct Cards {
     /// the default, first; past the end, last before settings).
     #[serde(default)]
     thermostat: Option<usize>,
+    /// What a notification plays when it comes, unless it says (protocol 17).
+    #[serde(default)]
+    alert_sound: Option<Sound>,
     /// Whether the thermostat has a card at all (protocol 10); with false,
     /// Home Assistant controls the heating and the Nest shows only its cards.
     #[serde(default)]
@@ -396,6 +399,11 @@ impl Cards {
     }
 
     /// Whether the thermostat has a card among the others.
+    /// What a notification plays by default: the chime, as before.
+    pub fn alert_sound(&self) -> Sound {
+        self.alert_sound.unwrap_or_default()
+    }
+
     pub fn show_thermostat(&self) -> bool {
         self.show_thermostat.unwrap_or(true)
     }
@@ -852,6 +860,10 @@ pub struct CameraCard {
     pub name: String,
     #[serde(default)]
     pub icon: String,
+    /// Its name over the bottom of the full-screen picture; off for a
+    /// picture that is the content itself, such as a QR code (#33).
+    #[serde(default = "yes")]
+    pub show_name: bool,
     /// Its latest still, from <base>/set/art/<entity id>.
     #[serde(skip)]
     pub art: Option<Arc<Art>>,
@@ -877,11 +889,34 @@ pub struct Alert {
     /// Home Assistant took it back (fledge.dismiss).
     #[serde(default)]
     pub dismiss: bool,
+    /// What it plays as it comes; None: the cards' alert_sound (protocol 17).
+    #[serde(default)]
+    pub sound: Option<Sound>,
     #[serde(skip)]
     pub art: Option<Arc<Art>>,
 }
 
 fn alert_timeout() -> f64 { 30.0 }
+
+/// What a notification plays (#30): the Nest's chime, its click, or nothing.
+/// A sound a later integration names that this build doesn't know chimes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Sound {
+    #[default]
+    Chime,
+    Click,
+    None,
+}
+
+impl<'de> Deserialize<'de> for Sound {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(match String::deserialize(d)?.as_str() {
+            "click" => Sound::Click,
+            "none" => Sound::None,
+            _ => Sound::Chime,
+        })
+    }
+}
 
 impl Alert {
     /// <base>/set/alert's payload.
@@ -1716,6 +1751,19 @@ mod tests {
         assert_eq!(clock(r#"{"hours":12,"ampm":false}"#).time(21 * 60 + 13, true), "9:13");
     }
     use super::*;
+
+    #[test]
+    fn a_camera_shows_its_name_unless_told_not_to() {
+        let shows = |extra: &str| {
+            let payload = format!(r#"{{"cards":[{{"kind":"camera","id":"camera.qr","name":"Song requests"{extra}}}]}}"#);
+            match &Cards::parse(payload.as_bytes()).unwrap().cards[0] {
+                Card::Camera(card) => card.show_name,
+                _ => panic!(),
+            }
+        };
+        assert!(shows(""), "older integrations send nothing: shown");
+        assert!(!shows(r#","show_name":false"#));
+    }
 
     #[test]
     fn a_climate_s_action_that_its_mode_rules_out_reads_as_idle() {
