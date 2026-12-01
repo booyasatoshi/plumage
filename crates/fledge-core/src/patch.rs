@@ -844,10 +844,10 @@ pub fn patch_on_device(volume: &mut impl Volume, target: Device, options: &Optio
         changes.push(Change { name: crate::nlclient::BINARY.into(), action: "patch",
                               old: Some(screen_patch.as_ref().unwrap().stock_sha.clone()), new: Some(screen_patch.as_ref().unwrap().output_sha.clone()) });
     }
-    // Match the write order: backups, other files, staged nlclient, undo journal.
+    // Match the write order: backups, other files, staged nlclient, then WRITTEN_LAST.
     let mut sizes = Vec::new();
     for (name, data, _, _) in writes.iter().filter(|(name, _, _, _)| is_boot_backup(name))
-        .chain(writes.iter().filter(|(name, _, _, _)| !is_boot_backup(name) && name != crate::nlclient::JOURNAL)) {
+        .chain(writes.iter().filter(|(name, _, _, _)| !is_boot_backup(name) && !WRITTEN_LAST.contains(&name.as_str()))) {
         let old = if originals.get(name).is_some_and(Option::is_some) { volume.file_size(name)? } else { 0 };
         sizes.push((data.len() as u64, old));
     }
@@ -855,7 +855,7 @@ pub fn patch_on_device(volume: &mut impl Volume, target: Device, options: &Optio
         let patch = screen_patch.as_ref().unwrap();
         sizes.push((patch.stock_len.max(patch.output_len) as u64, patch.stock_len as u64));
     }
-    for (name, data, _, _) in writes.iter().filter(|(name, _, _, _)| name == crate::nlclient::JOURNAL) {
+    for (name, data, _, _) in WRITTEN_LAST.iter().flat_map(|last| writes.iter().filter(move |(name, _, _, _)| name == last)) {
         let old = if originals.get(name).is_some_and(Option::is_some) { volume.file_size(name)? } else { 0 };
         sizes.push((data.len() as u64, old));
     }
@@ -884,7 +884,7 @@ pub fn patch_on_device(volume: &mut impl Volume, target: Device, options: &Optio
         }
     }
     for (name, data, owner, mode) in &writes {
-        if name != crate::nlclient::JOURNAL && !is_boot_backup(name) {
+        if !WRITTEN_LAST.contains(&name.as_str()) && !is_boot_backup(name) {
             check_staging_space(volume, data.len() as u64)?;
             volume.write(name, data, owner, *mode, payload)?;
             // Confirm the full backup reached flash before replacing nlclient.
@@ -907,9 +907,8 @@ pub fn patch_on_device(volume: &mut impl Volume, target: Device, options: &Optio
         check_staging_space(volume, patch.stock_len.max(patch.output_len) as u64)?;
         volume.patch_nlclient(patch)?;
     }
-    // Keep the prior undo journal until the binary replacement succeeds.
-    for (name, data, owner, mode) in &writes {
-        if name == crate::nlclient::JOURNAL {
+    for last in WRITTEN_LAST {
+        for (name, data, owner, mode) in writes.iter().filter(|(name, _, _, _)| name == last) {
             check_staging_space(volume, data.len() as u64)?;
             volume.write(name, data, owner, *mode, payload)?;
         }
@@ -944,6 +943,12 @@ pub fn patch_on_device(volume: &mut impl Volume, target: Device, options: &Optio
     log::info!("Verified {} changes on flash", changes.len());
     Ok(changes)
 }
+
+/// The files a patch writes after all the others, in this order. The undo
+/// journal waits for nlclient's replacement to succeed, keeping the prior one
+/// until then. The version goes last: a run cut short (an out-of-memory
+/// panic, a power cut) still names the version before it.
+const WRITTEN_LAST: [&str; 2] = [crate::nlclient::JOURNAL, crate::nlclient::VERSION];
 
 fn is_boot_backup(name: &str) -> bool {
     crate::boot_branding::FILES.iter().any(|&(_, backup)| name == backup)
@@ -2034,6 +2039,19 @@ mod tests {
     }
 
     #[test]
+    fn the_version_is_written_after_every_other_file() {
+        use crate::nlclient::{BINARY, JOURNAL, VERSION};
+        let build = FakeBuild::new();
+        build.makes(&[&build.stock()[..], b"UNFR0ZEN screen"].concat());
+        let mut volume = with_nlclient(build.stock());
+        build.patch(&mut volume, &options(), false).unwrap();
+        let writes: Vec<&str> = volume.commands.iter().filter_map(|c| c.strip_prefix("write ")).collect();
+        assert!(writes.iter().any(|w| w.split(' ').next().unwrap() > VERSION), "a file sorting after it: {writes:?}");
+        assert_eq!(position(&volume, VERSION), volume.commands.iter().rposition(|c| c.starts_with("write ")).unwrap());
+        assert!(position(&volume, BINARY) < position(&volume, JOURNAL) && position(&volume, JOURNAL) < position(&volume, VERSION));
+    }
+
+    #[test]
     fn native_screen_names_the_app_version_and_a_newer_app_rewrites_only_that() {
         use crate::nlclient::VERSION;
         let build = FakeBuild::new();
@@ -2106,7 +2124,7 @@ mod tests {
 
     #[test]
     fn a_failed_journal_write_is_rebuilt_from_the_original_on_the_next_run() {
-        use crate::nlclient::{BINARY, JOURNAL, ORIGINAL};
+        use crate::nlclient::{BINARY, JOURNAL, ORIGINAL, VERSION};
         let build = FakeBuild::new();
         let first = [&build.stock()[..], b"first screen"].concat();
         let first_journal = build.makes(&first);
@@ -2115,10 +2133,11 @@ mod tests {
         assert!(build.patch(&mut volume, &options(), false).unwrap_err().to_string().contains("no space left"));
         assert_eq!(volume.files[BINARY].2, first);
         assert!(!volume.files.contains_key(JOURNAL));
+        assert!(!volume.files.contains_key(VERSION), "a run cut short names no new version");
         volume.failing = None;
         volume.commands.clear();
         let changes = build.patch(&mut volume, &options(), false).unwrap();
-        assert_eq!(names(&changes), BTreeSet::from([JOURNAL]));
+        assert_eq!(names(&changes), BTreeSet::from([JOURNAL, VERSION]));
         assert_eq!(volume.files[JOURNAL].2, first_journal);
         // The same after an upgrade whose new journal did not reach flash.
         let second = [&build.stock()[..], b"second"].concat();
