@@ -25,10 +25,10 @@
   <tr><td><strong>Scene, script, button</strong></td><td></td><td>runs it</td><td>Run</td></tr>
   <tr><td><strong>Face</strong></td><td></td><td>the action you chose, if any</td><td>Back, then up to four actions you choose. See <a href="#face-cards">Face cards</a>.</td></tr>
   <tr><td><strong>Focus</strong></td><td>the length to start; a minute on or off while it runs</td><td>start, pause, carry on; ends busy</td><td>Skip, Stop; Busy (and End busy). See <a href="#focus-card">The Focus card</a>.</td></tr>
-  <tr><td><strong>Camera</strong></td><td></td><td></td><td>opening it takes a fresh picture; the latest still fills the round screen</td></tr>
+  <tr><td><strong>Camera</strong></td><td></td><td></td><td>opening it takes a fresh picture; the latest still fills the round screen, with the camera's name at the bottom unless you turn that off in its settings (for a picture that is the content itself, a QR code say)</td></tr>
   <tr><td><strong>Alarm</strong></td><td>the option, or each digit of the code</td><td></td><td>arm (its modes), Disarm or Cancel. See <a href="alarm.html">Alarm panels</a>.</td></tr>
   <tr><td><strong>The thermostat</strong></td><td>the target temperature</td><td></td><td>Eco, heating on or off, hot water boost. See <a href="thermostat.html">The thermostat and Settings</a>.</td></tr>
-  <tr><td><strong>Settings</strong></td><td colspan="3">always last. The thermostat's everyday Settings, and Nest's own menus one press further.</td></tr>
+  <tr><td><strong>Settings</strong></td><td colspan="3">always last. The thermostat's everyday Settings, and Nest's own menus one press further. It can ask for a PIN, or be hidden: see <a href="#settings-pin">Keeping guests out</a>.</td></tr>
 </table></div>
 
 <h2 id="face-cards">Face cards</h2>
@@ -58,6 +58,10 @@
   <li><strong>Can be pushed past</strong>, for each end: a turn stops at the limit first, and the card says <em>Turn again to go past</em>. Turn again: the three arrows light as you go, and after six clicks it goes through. Past the limit the ring stays full (or empty), and the arrows, number and words turn amber.</li>
   <li>A limit that can't be pushed past holds. Opened while the value is already beyond it, the card waits at that end: the number shows grey, and it says which way to turn. The first turn back sets the limit.</li>
 </ul>
+
+<h2 id="settings-pin">Keeping guests out of Settings</h2>
+<p>For a Nest where anyone can reach it (an office, a rental, a club), the panel can set a <strong>Settings PIN</strong> of 4 to 8 digits. Opening Settings, or the Nest's own dial and its menus, then asks for it on the ring, digit by digit as an alarm's code is entered. Once it's in, it stands until the screen goes back to the cards. Five wrong PINs in a row lock it for five minutes. The panel can also leave the Settings card out altogether, for a Nest only ever managed from Home Assistant. Needs Fledge v0.14.0.</p>
+<p>It keeps casual hands out; it isn't strong security. Home Assistant sends the Nest only a salted hash of the PIN, over your MQTT broker. Forgotten it? Remove it in the panel.</p>
 
 <h2 id="looks">Two looks</h2>
 <p>Everything is drawn in Fledge's own look by default. The Nest's original look is one setting away: <strong>Settings → Theme</strong> on the thermostat. The Fledge panel in Home Assistant can preview either.</p>
