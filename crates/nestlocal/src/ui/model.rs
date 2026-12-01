@@ -21,6 +21,12 @@ pub struct Cards {
     /// the default, first; past the end, last before settings).
     #[serde(default)]
     thermostat: Option<usize>,
+    /// A PIN asked before Settings and the Nest's own dial (#34, protocol 17).
+    #[serde(default)]
+    settings_lock: Option<SettingsLock>,
+    /// Whether the deck ends with the Settings card (protocol 17).
+    #[serde(default)]
+    show_settings: Option<bool>,
     /// What a notification plays when it comes, unless it says (protocol 17).
     #[serde(default)]
     alert_sound: Option<Sound>,
@@ -399,6 +405,16 @@ impl Cards {
     }
 
     /// Whether the thermostat has a card among the others.
+    /// The PIN Settings and the Nest's own dial ask for, if one is set.
+    pub fn settings_lock(&self) -> Option<&SettingsLock> {
+        self.settings_lock.as_ref().filter(|lock| (1..=CODE_DIGITS_MAX).contains(&lock.length))
+    }
+
+    /// Whether the deck ends with the Settings card: yes, as before.
+    pub fn show_settings(&self) -> bool {
+        self.show_settings.unwrap_or(true)
+    }
+
     /// What a notification plays by default: the chime, as before.
     pub fn alert_sound(&self) -> Sound {
         self.alert_sound.unwrap_or_default()
@@ -897,6 +913,28 @@ pub struct Alert {
 }
 
 fn alert_timeout() -> f64 { 30.0 }
+
+/// The most digits a Settings PIN has.
+const CODE_DIGITS_MAX: u8 = 12;
+
+/// A PIN for Settings and the Nest's own dial (#34). Home Assistant sends
+/// only its salted SHA-256, so the PIN itself isn't on the broker; it keeps
+/// guests out of the menus, it isn't strong security.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+pub struct SettingsLock {
+    pub salt: String,
+    pub hash: String,
+    pub length: u8,
+}
+
+impl SettingsLock {
+    /// Whether `code` is the PIN: SHA-256 of the salt then the code.
+    pub fn accepts(&self, code: &str) -> bool {
+        let digest = ring::digest::digest(&ring::digest::SHA256, format!("{}{code}", self.salt).as_bytes());
+        let hex: String = digest.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        hex.eq_ignore_ascii_case(&self.hash)
+    }
+}
 
 /// What a notification plays (#30): the Nest's chime, its click, or nothing.
 /// A sound a later integration names that this build doesn't know chimes.

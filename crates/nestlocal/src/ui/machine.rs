@@ -288,6 +288,10 @@ pub fn alarm_options(card: &AlarmCard) -> Vec<AlarmOption> {
     options
 }
 
+/// Wrong Settings PINs before it locks, and for how long.
+pub const SETTINGS_TRIES: u8 = 5;
+pub const SETTINGS_LOCKOUT: Duration = Duration::from_secs(300);
+
 /// The most digits a code takes before it goes by itself.
 pub const CODE_MAX: usize = 12;
 /// How long an alarm command waits for Home Assistant's answer, and how
@@ -480,6 +484,9 @@ pub enum Mode {
     /// Its code pad: to arm to its mode `arm` (by place), else to disarm;
     /// the marker on digit `at` (10: the ✓), `entered` so far.
     AlarmPad { slot: usize, arm: Option<u8>, at: u8, entered: Code },
+    /// The Settings PIN's pad (#34): the marker on `at`, `entered` so far,
+    /// then on to `then` (Settings, or the Nest's own dial).
+    SettingsPad { at: u8, entered: Code, then: Box<Mode> },
     /// Arming to `arm` refused with a door or window open: arm anyway?
     AlarmOpen { slot: usize, arm: u8 },
 }
@@ -656,6 +663,12 @@ pub struct Machine {
     pub alarm_note: Option<(String, Instant)>,
     /// The code locked out after too many tries, until when.
     pub alarm_locked: Option<Instant>,
+    /// The Settings PIN entered since the screen was last at the cards;
+    /// wrong ones in a row; locked out until when; what to say of the last.
+    settings_unlocked: bool,
+    settings_tries: u8,
+    pub settings_locked: Option<Instant>,
+    pub settings_note: Option<String>,
     /// What's open, as arming was refused for it.
     pub alarm_open: Vec<String>,
     alarm_drawn: Option<Instant>,
@@ -684,6 +697,7 @@ impl Machine {
             nest: None, nest_dial: false, set_at: None, menu_stepped: None, dial_offset: 0.0, volume_at: None, fledge: false,
             rests: false, near_at: None, kept_dark: false, kept_on: false, wake_moved: false, journey: None, cards_settled: true, floor: None, push: None, alarm_states: Default::default(), alarm_takeover: None,
             alarm_code: None, alarm_arming: None, alarm_wait: None, alarm_note: None, alarm_locked: None,
+            settings_unlocked: false, settings_tries: 0, settings_locked: None, settings_note: None,
             alarm_open: Vec::new(), alarm_drawn: None, expected: Vec::new(), reported: Cards::default(), trails: Vec::new(),
             focus: Focus::default(), wall: (now, 1_800_000_000.0), focus_drawn: None,
         }
@@ -901,7 +915,10 @@ impl Machine {
         if self.thermostat_card() {
             deck.insert(self.cards.thermostat().min(count), Slot::Thermostat);
         }
-        deck.push(Slot::Settings);
+        // Hidden from Home Assistant, unless there'd be nothing to show.
+        if self.cards.show_settings() || deck.is_empty() {
+            deck.push(Slot::Settings);
+        }
         deck
     }
 
@@ -1163,9 +1180,64 @@ impl Machine {
         if mode != Mode::Home {
             self.kept_dark = false;
         }
+        if matches!(mode, Mode::Chooser(_) | Mode::Home | Mode::Glance | Mode::Idle) {
+            self.settings_unlocked = false;
+        }
         self.mode = mode;
         self.dirty = true;
         self.sync(out);
+    }
+
+    /// Whether going to `mode` asks for the Settings PIN first: Settings
+    /// and the Nest's own dial, with a PIN set and not yet entered.
+    fn asks_pin(&self, mode: &Mode) -> bool {
+        matches!(mode, Mode::Settings { .. } | Mode::Native)
+            && self.cards.settings_lock().is_some() && !self.settings_unlocked
+    }
+
+    /// Goes to `mode`, through the Settings PIN's pad if it asks for one.
+    fn go_unlocked(&mut self, mode: Mode, out: &mut Vec<Effect>) {
+        if self.asks_pin(&mode) {
+            self.settings_note = None;
+            self.go(Mode::SettingsPad { at: PAD_START, entered: Code::default(), then: Box::new(mode) }, out);
+        } else {
+            self.go(mode, out);
+        }
+    }
+
+    /// Whether the Settings PIN is locked out at `now`.
+    pub fn settings_locked(&self, now: Instant) -> bool {
+        self.settings_locked.is_some_and(|until| now < until)
+    }
+
+    /// A digit pressed on the Settings PIN's pad: with all of them, on to
+    /// what it guards, or one more wrong try.
+    fn settings_digit(&mut self, digit: char, then: Mode, mut entered: Code, at: u8, out: &mut Vec<Effect>) {
+        let Some(lock) = self.cards.settings_lock().cloned() else {
+            return self.go(then, out);
+        };
+        entered.0.push(digit);
+        self.settings_note = None;
+        if entered.0.len() < lock.length as usize {
+            self.mode = Mode::SettingsPad { at, entered, then: Box::new(then) };
+            return;
+        }
+        if lock.accepts(&entered.0) {
+            logf!("ui: the Settings PIN entered");
+            (self.settings_unlocked, self.settings_tries) = (true, 0);
+            return self.go(then, out);
+        }
+        self.settings_tries += 1;
+        let left = SETTINGS_TRIES.saturating_sub(self.settings_tries);
+        logf!("ui: a wrong Settings PIN, {left} tries left");
+        if left == 0 {
+            self.settings_tries = 0;
+            self.settings_locked = Some(self.last_input + SETTINGS_LOCKOUT);
+        } else {
+            self.settings_note = Some(if left == 1 { tr!("alarm.note_rejected_one_try").to_owned() }
+                                      else { tr!("alarm.note_rejected_tries", tries = left) });
+        }
+        self.mode = Mode::SettingsPad { at, entered: Code::default(), then: Box::new(then) };
     }
 
     /// Whether the display's backlight should be off: lit for someone
@@ -1326,7 +1398,7 @@ impl Machine {
                     Mode::Menu { .. } => MENU_STEP,
                     Mode::LightList { .. } | Mode::OptionList { .. } | Mode::DialList { .. } | Mode::Members { .. }
                     | Mode::Sources { .. } | Mode::Settings { .. } | Mode::ThemePick { .. } | Mode::Prompt { .. }
-                    | Mode::AlarmPad { .. } | Mode::AlarmModes { .. } | Mode::FocusView { .. } => ROW_STEP,
+                    | Mode::AlarmPad { .. } | Mode::SettingsPad { .. } | Mode::AlarmModes { .. } | Mode::FocusView { .. } => ROW_STEP,
                     Mode::Dial { .. } | Mode::SettingSet { .. } => CLIMATE_STEP,
                     _ => VALUE_STEP,
                 };
@@ -1448,7 +1520,13 @@ impl Machine {
             }
             Wake::Thermostat if self.thermostat_card() => {
                 let mode = self.thermostat();
-                self.go(mode, out);
+                if self.asks_pin(&mode) {
+                    // The Nest's own dial is a press from its menus.
+                    self.hint = true;
+                    self.go(Mode::Chooser(self.place(Slot::Thermostat)), out);
+                } else {
+                    self.go(mode, out);
+                }
             }
             Wake::Thermostat => {
                 self.hint = true;
@@ -1628,6 +1706,12 @@ impl Machine {
                     return;
                 }
             }
+            Mode::SettingsPad { at, .. } => {
+                let to = (at as i32 + steps).clamp(0, DIGITS.len() as i32 - 1);
+                if to == at as i32 || self.settings_locked(self.last_input) {
+                    return;
+                }
+            }
             Mode::AlarmModes { slot, selected } => {
                 let last = self.alarm(slot).map_or(1, |card| alarm_options(card).len()) as i32 - 1;
                 if (selected as i32 + steps).clamp(0, last) == selected as i32 || self.alarm_wait.is_some() {
@@ -1756,6 +1840,10 @@ impl Machine {
                 let at = (at as i32 + steps).clamp(0, last) as u8;
                 self.mode = Mode::AlarmPad { slot, arm, at, entered };
             }
+            Mode::SettingsPad { at, entered, then } => {
+                let at = (at as i32 + steps).clamp(0, DIGITS.len() as i32 - 1) as u8;
+                self.mode = Mode::SettingsPad { at, entered, then };
+            }
             Mode::AlarmModes { slot, selected } => {
                 let last = self.alarm(slot).map_or(1, |card| alarm_options(card).len()) as i32 - 1;
                 self.mode = Mode::AlarmModes { slot, selected: (selected as i32 + steps).clamp(0, last) as usize };
@@ -1773,9 +1861,9 @@ impl Machine {
         match self.deck().get(index) {
             Some(Slot::Thermostat) => {
                 let mode = self.thermostat();
-                self.go(mode, out);
+                self.go_unlocked(mode, out);
             }
-            Some(Slot::Settings) => self.go(Mode::Settings { selected: 0 }, out),
+            Some(Slot::Settings) => self.go_unlocked(Mode::Settings { selected: 0 }, out),
             Some(&Slot::Card(slot)) => {
                 let mode = match self.card(slot) {
                     // One light (or switch): its own screen. A switch's has no
@@ -1995,6 +2083,14 @@ impl Machine {
                     // The ✓: sends what's entered.
                     None if !entered.0.is_empty() => self.alarm_send(slot, arm, Some(entered), false, out),
                     None => {}
+                }
+            }
+            Mode::SettingsPad { at, entered, then } => {
+                if self.settings_locked(self.last_input) {
+                    return;
+                }
+                if let Some(&digit) = DIGITS.get(at as usize) {
+                    self.settings_digit(digit, *then, entered, at, out);
                 }
             }
             Mode::AlarmOpen { slot, arm } => {
@@ -2396,7 +2492,7 @@ impl Machine {
                     self.mode = Mode::Sources { slot, selected: at.unwrap_or(0) };
                 }
             }
-            (Action::NestDial, _) => self.go(Mode::Native, out),
+            (Action::NestDial, _) => self.go_unlocked(Mode::Native, out),
             (Action::Run, view @ Mode::ActionView { slot }) => {
                 self.run(slot, out);
                 self.mode = view;
@@ -2517,6 +2613,18 @@ impl Machine {
                 self.dirty = true;
             } else {
                 self.go(Mode::AlarmView { slot }, out);
+            }
+            return;
+        }
+        if let Mode::SettingsPad { at, mut entered, then } = self.mode.clone() {
+            // Held: rubs out the last digit; with none, back to the cards.
+            out.push(Effect::Click);
+            if entered.0.pop().is_some() {
+                self.mode = Mode::SettingsPad { at, entered, then };
+                self.dirty = true;
+            } else {
+                let slot = if matches!(*then, Mode::Settings { .. }) { Slot::Settings } else { Slot::Thermostat };
+                self.go(Mode::Chooser(self.place(slot)), out);
             }
             return;
         }
@@ -4076,7 +4184,10 @@ mod tests {
         fn enter(&mut self, code: &str) -> Vec<Effect> {
             let mut out = Vec::new();
             for digit in code.chars() {
-                let Mode::AlarmPad { at, .. } = self.machine.mode else { panic!("not on the pad: {:?}", self.machine.mode) };
+                let at = match &self.machine.mode {
+                    Mode::AlarmPad { at, .. } | Mode::SettingsPad { at, .. } => *at,
+                    mode => panic!("not on the pad: {mode:?}"),
+                };
                 let to = DIGITS.iter().position(|d| *d == digit).unwrap() as i32;
                 self.now += TURN_KEPT;
                 self.rows(to - at as i32);
@@ -4085,11 +4196,68 @@ mod tests {
             out
         }
 
+        /// Presses `times` times where the marker is.
+        fn enter_unchecked(&mut self, times: usize) -> Vec<Effect> {
+            (0..=times).flat_map(|_| self.press()).collect()
+        }
+
         fn answer(&mut self, json: &str) -> Vec<Effect> {
             let mut out = vec![];
             self.machine.alarm_result(AlarmResult::parse(json.as_bytes()).unwrap(), self.now, &mut out);
             out
         }
+    }
+
+    /// A deck with a Settings PIN of 1234 (salt 00ff), and `extra`.
+    fn locked_deck(extra: &str) -> Rig {
+        deck_of(format!(r#"{{"cards":[{{"kind":"climate","id":"climate.k","name":"K"}}],"settings_lock":
+            {{"salt":"00ff","hash":"60dfb59aeea14604cda73d3d6d1d95f4fbf93cb8dad2d5d4b4ae93ae28c4e330","length":4}}{extra}}}"#).as_bytes())
+    }
+
+    #[test]
+    fn a_settings_pin_guards_settings_and_locks_after_five_wrong_tries() {
+        let mut rig = locked_deck("");
+        let settings = rig.machine.place(Slot::Settings);
+        rig.machine.go(Mode::Chooser(settings), &mut vec![]);
+        rig.press();
+        assert!(matches!(rig.machine.mode, Mode::SettingsPad { .. }), "the PIN first: {:?}", rig.machine.mode);
+        rig.enter("1235");
+        assert!(matches!(&rig.machine.mode, Mode::SettingsPad { entered, .. } if entered.0.is_empty()), "wrong: cleared");
+        assert_eq!(rig.machine.settings_note.as_deref(), Some("Not accepted · 4 tries left"));
+        rig.enter("12");
+        rig.long();
+        rig.enter("34");
+        assert!(matches!(rig.machine.mode, Mode::SettingsPad { .. }), "held: rubbed out one digit, so 134 isn't in");
+        rig.enter("4");
+        assert_eq!(rig.machine.mode, Mode::SettingsPad { at: 3, entered: Code::default(), then: Box::new(Mode::Settings { selected: 0 }) },
+                   "1344: wrong again");
+        rig.enter("1234");
+        assert_eq!(rig.machine.mode, Mode::Settings { selected: 0 }, "right: Settings");
+        rig.machine.go(Mode::Chooser(settings), &mut vec![]);
+        rig.press();
+        assert!(matches!(rig.machine.mode, Mode::SettingsPad { .. }), "back at the cards, it asks again");
+        for _ in 0..SETTINGS_TRIES {
+            rig.enter("9999");
+        }
+        assert!(rig.machine.settings_locked(rig.now), "five wrong: locked");
+        rig.enter_unchecked(0);
+        assert!(matches!(&rig.machine.mode, Mode::SettingsPad { entered, .. } if entered.0.is_empty()), "locked: presses do nothing");
+        rig.now += SETTINGS_LOCKOUT;
+        rig.enter("1234");
+        assert_eq!(rig.machine.mode, Mode::Settings { selected: 0 }, "after the lockout");
+    }
+
+    #[test]
+    fn without_a_pin_settings_opens_and_hidden_it_leaves_the_deck() {
+        let mut rig = deck_of(br#"{"cards":[{"kind":"climate","id":"climate.k","name":"K"}]}"#);
+        let settings = rig.machine.place(Slot::Settings);
+        rig.machine.go(Mode::Chooser(settings), &mut vec![]);
+        rig.press();
+        assert_eq!(rig.machine.mode, Mode::Settings { selected: 0 }, "as before");
+        let rig = locked_deck(r#","show_settings":false"#);
+        assert!(!rig.machine.deck().contains(&Slot::Settings));
+        let rig = deck_of(br#"{"cards":[{"kind":"climate","id":"climate.k","name":"K"}],"show_thermostat":false,"show_settings":false}"#);
+        assert_eq!(rig.machine.deck(), vec![Slot::Card(0)]);
     }
 
     fn pad(arm: Option<u8>, at: u8, entered: &str) -> Mode {

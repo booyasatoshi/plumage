@@ -2240,6 +2240,13 @@ impl Runtime {
                 }
                 _ => return None,
             },
+            Mode::SettingsPad { at, entered, .. } => {
+                let now = Instant::now();
+                let locked = machine.settings_locked.filter(|until| *until > now)
+                    .map(|until| until.duration_since(now).as_secs_f64().ceil() as u64);
+                Screen::SettingsPad { length: machine.cards.settings_lock().map_or(4, |lock| lock.length), at: *at as usize,
+                                      entered: entered.0.len(), note: machine.settings_note.as_deref(), locked }
+            }
             Mode::AlarmModes { slot, selected } => match card(*slot)? {
                 Card::Alarm(card) => Screen::AlarmModes { card, selected: *selected },
                 _ => return None,
@@ -2693,6 +2700,7 @@ fn depth(mode: &Mode, machine: &Machine) -> u8 {
         },
         Mode::Members { .. } | Mode::Sources { .. } | Mode::DialList { .. } | Mode::SettingSet { .. } | Mode::ThemePick { .. } | Mode::Prompt { .. }
         | Mode::AlarmPad { .. } | Mode::AlarmOpen { .. } | Mode::AlarmModes { .. } => 2,
+        Mode::SettingsPad { .. } => 1,
         Mode::LightWarmth { slot, light, .. } | Mode::LightHue { slot, light, .. } => {
             depth(&Mode::LightDim { slot: *slot, light: *light, on: true, value: 0 }, machine) + 1
         }
@@ -3112,6 +3120,7 @@ fn mode_state(mode: &Mode) {
     let name = match mode {
         Mode::Chooser(index) => format!("Chooser {index}"),
         Mode::Settings { selected } => format!("Settings {selected}"),
+        Mode::SettingsPad { .. } => "SettingsPad".into(),
         Mode::Prompt { of: Dial::Nest, selected, .. } => format!("ModePrompt {selected}"),
         Mode::Menu { view, .. } => format!("Menu {}", format!("{view:?}").split([' ', '{', '(']).next().unwrap_or("")),
         other => format!("{other:?}").split([' ', '{', '(']).next().unwrap_or("").to_owned(),

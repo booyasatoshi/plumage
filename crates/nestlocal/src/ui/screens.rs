@@ -44,6 +44,9 @@ pub enum Screen<'a> {
     /// seconds the code is locked out for.
     AlarmPad { card: &'a AlarmCard, arm: Option<&'a AlarmMode>, at: usize, entered: usize, waiting: bool,
                note: Option<&'a str>, locked: Option<u64>, now: f64 },
+    /// The Settings PIN's pad (#34): the alarm's pad, titled Settings, for a
+    /// PIN of `length` digits; `locked`, the seconds it's locked out for.
+    SettingsPad { length: u8, at: usize, entered: usize, note: Option<&'a str>, locked: Option<u64> },
     /// Its modes to arm to round the ring, Back first, `selected` large in
     /// the middle.
     AlarmModes { card: &'a AlarmCard, selected: usize },
@@ -151,6 +154,7 @@ pub fn draw(fonts: &Fonts, screen: &Screen, sweep: Option<f32>) -> Canvas {
         Screen::AlarmPad { card, arm, at, entered, waiting, note, locked, now } => {
             alarm_pad(fonts, card, *arm, *at, *entered, *waiting, *note, *locked, *now)
         }
+        Screen::SettingsPad { length, at, entered, note, locked } => settings_pad(fonts, *length, *at, *entered, *note, *locked),
         Screen::AlarmOpen { card, arm, sensors } => alarm_open(fonts, card, arm, sensors),
         Screen::AlarmModes { card, selected } => alarm_modes(fonts, card, *selected),
         Screen::Glance { at } => glance_screen(fonts, at),
@@ -2437,6 +2441,20 @@ fn pad_place(k: usize, n: usize) -> (usize, f32, f32) {
 #[allow(clippy::too_many_arguments)]
 fn alarm_pad(fonts: &Fonts, card: &AlarmCard, arm: Option<&AlarmMode>, at: usize, entered: usize, waiting: bool,
              note: Option<&str>, locked: Option<u64>, now: f64) -> Canvas {
+    code_pad(fonts, card, arm, None, at, entered, waiting, note, locked, now)
+}
+
+/// The Settings PIN's pad: an alarm's, with its length known and its own title.
+fn settings_pad(fonts: &Fonts, length: u8, at: usize, entered: usize, note: Option<&str>, locked: Option<u64>) -> Canvas {
+    let card: AlarmCard = serde_json::from_value(serde_json::json!({
+        "id": "settings", "name": tr!("settings.title"), "state": "disarmed", "code_length": length,
+    })).expect("a settings pad's card");
+    code_pad(fonts, &card, None, Some((tr!("settings.title"), "mdi:lock")), at, entered, false, note, locked, 0.0)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn code_pad(fonts: &Fonts, card: &AlarmCard, arm: Option<&AlarmMode>, titled: Option<(&str, &str)>, at: usize,
+            entered: usize, waiting: bool, note: Option<&str>, locked: Option<u64>, now: f64) -> Canvas {
     let pending = card.state == "pending";
     let triggered = card.state == "triggered";
     let accent = if triggered { ALARM_RED } else if pending { AMBER } else { ALARM_ARMED };
@@ -2477,7 +2495,8 @@ fn alarm_pad(fonts: &Fonts, card: &AlarmCard, arm: Option<&AlarmMode>, at: usize
         (None, false) => tr!("alarm.disarm").to_owned(),
     };
     let title_icon = arm.map_or("mdi:shield-lock-open-outline", |mode| alarm_mode_icon(&mode.mode));
-    pill_words(&mut p, fonts, 150.0, &title, accent, Some(title_icon));
+    let (title, title_icon) = titled.map_or((title.as_str(), title_icon), |(title, icon)| (title, icon));
+    pill_words(&mut p, fonts, 150.0, title, accent, Some(title_icon));
     match super::machine::DIGITS.get(at) {
         Some(digit) if !waiting => {
             paint::text(&mut p, fonts.digits(), 120.0, HALF, 288.0, &digit.to_string(), 0.0, WHITE);
