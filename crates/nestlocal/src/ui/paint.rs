@@ -471,6 +471,12 @@ pub fn tick_angle(i: usize, n: usize) -> f32 {
     -SPAN / 2.0 + SPAN * i as f32 / (n.max(2) - 1) as f32
 }
 
+/// Where on the ring a place `t` ticks round is, in degrees; past either
+/// end too (below 0, or past the last tick), into the gap at the foot.
+pub fn ring_angle(t: f32) -> f32 {
+    -SPAN / 2.0 + SPAN * t / (TICKS - 1) as f32
+}
+
 /// A tick's shape: the ring's own, long (the dial's target, reaching in),
 /// or wide (the temperature now, as the Nest marks it).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1144,6 +1150,20 @@ pub fn circle(canvas: &mut Canvas, cx: f32, cy: f32, r: f32, c: Color) {
             }
         }
     }
+}
+
+/// A filled triangle, outlined `edge` wide in `outline`.
+pub fn triangle(canvas: &mut Canvas, points: [(f32, f32); 3], c: Color, outline: Color, edge: f32) {
+    let mut path = PathBuilder::new();
+    path.move_to(points[0].0, points[0].1);
+    path.line_to(points[1].0, points[1].1);
+    path.line_to(points[2].0, points[2].1);
+    path.close();
+    let Some(path) = path.finish() else { return };
+    let (fill, stroke_colour, transform) = (canvas.colour(c), canvas.colour(outline), canvas.transform());
+    let stroke = tiny_skia::Stroke { width: edge, line_join: tiny_skia::LineJoin::Round, ..Default::default() };
+    canvas.pixmap.stroke_path(&path, &paint(stroke_colour), &stroke, transform, None);
+    canvas.pixmap.fill_path(&path, &paint(fill), FillRule::Winding, transform, None);
 }
 
 /// A straight line from (x1, y1) to (x2, y2), `width` wide, its ends round.

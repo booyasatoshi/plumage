@@ -59,6 +59,9 @@
   <li>A limit that can't be pushed past holds. Opened while the value is already beyond it, the card waits at that end: the number shows grey, and it says which way to turn. The first turn back sets the limit.</li>
 </ul>
 
+<h2 id="rooms">Other rooms on a dial</h2>
+<p>A thermostat's dial, the Nest's own or another climate card's, can show up to three other rooms' temperatures: each is a coloured tick at its temperature, and its name, after a dot in the same colour, goes under the number. They're there to read; the ring still sets the target. So you can see, as you turn, which rooms are below what you're asking for. Choose the rooms in the panel, in the card's settings under <strong>Rooms on the dial</strong>: any temperature sensor, the name to show, and one of three colours chosen to stay apart for colour-blind eyes and on the heating orange. The target and the temperature now keep their ticks; a room on the same tick moves aside a little. A room colder or warmer than the dial goes is a small arrow past that end. Needs Fledge v0.14.0.</p>
+
 <h2 id="settings-pin">Keeping guests out of Settings</h2>
 <p>For a Nest where anyone can reach it (an office, a rental, a club), the panel can set a <strong>Settings PIN</strong> of 4 to 8 digits. Opening Settings, or the Nest's own dial and its menus, then asks for it on the ring, digit by digit as an alarm's code is entered. Once it's in, it stands until the screen goes back to the cards. Five wrong PINs in a row lock it for five minutes. The panel can also leave the Settings card out altogether, for a Nest only ever managed from Home Assistant. Needs Fledge v0.14.0.</p>
 <p>It keeps casual hands out; it isn't strong security. Home Assistant sends the Nest only a salted hash of the PIN, over your MQTT broker. Forgotten it? Remove it in the panel.</p>

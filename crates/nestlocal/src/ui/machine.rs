@@ -851,6 +851,7 @@ impl Machine {
     /// The thermostat's state, as nestlocal has it now.
     pub fn set_nest(&mut self, mut nest: Nest) {
         nest.limit(self.cards.thermostat_limits());
+        nest.card.rooms = self.cards.thermostat_rooms().iter().map(|r| r.in_scale(nest.fahrenheit)).collect();
         if self.nest.as_ref() != Some(&nest) {
             self.nest = Some(nest);
             self.dirty = true;
@@ -954,6 +955,7 @@ impl Machine {
         // Its own ring's limits come with the cards.
         if let Some(nest) = self.nest.as_mut() {
             nest.limit(self.cards.thermostat_limits());
+            nest.card.rooms = self.cards.thermostat_rooms().iter().map(|r| r.in_scale(nest.fahrenheit)).collect();
         }
         // What was just sent stands until Home Assistant has caught up.
         for (command, _) in self.expected.clone() {

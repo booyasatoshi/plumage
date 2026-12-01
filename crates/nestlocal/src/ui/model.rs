@@ -21,6 +21,10 @@ pub struct Cards {
     /// the default, first; past the end, last before settings).
     #[serde(default)]
     thermostat: Option<usize>,
+    /// Other rooms on the thermostat's own dial, as a climate card's rooms
+    /// (#26, protocol 18).
+    #[serde(default)]
+    thermostat_rooms: Vec<Room>,
     /// A PIN asked before Settings and the Nest's own dial (#34, protocol 17).
     #[serde(default)]
     settings_lock: Option<SettingsLock>,
@@ -455,6 +459,10 @@ impl Cards {
     }
 
     /// This thermostat's name in Home Assistant, if it sent one.
+    pub fn thermostat_rooms(&self) -> &[Room] {
+        &self.thermostat_rooms
+    }
+
     pub fn thermostat_limits(&self) -> Option<&OwnLimits> {
         self.thermostat_limits.as_ref()
     }
@@ -1075,6 +1083,50 @@ pub struct ClimateCard {
     pub swing_horizontal_modes: Vec<String>,
     #[serde(default)]
     pub swing_horizontal_mode: Option<String>,
+    /// Other rooms' temperatures, each a coloured tick on its dial and its
+    /// name under the number (#26, protocol 18). Read-only.
+    #[serde(default)]
+    pub rooms: Vec<Room>,
+}
+
+/// Another room's temperature on a dial (#26).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Room {
+    #[serde(default)]
+    pub name: String,
+    pub current: f64,
+    /// "#rrggbb"; one the Nest can't read is the first of the palette.
+    #[serde(default)]
+    pub colour: String,
+    /// Its unit ("°C", "°F"), for the thermostat's own dial, which is in
+    /// the Nest's scale; a climate card's rooms come in the card's.
+    #[serde(default)]
+    pub unit: Option<String>,
+}
+
+/// At most this many rooms show on a dial.
+pub const ROOMS_MAX: usize = 3;
+
+impl Room {
+    /// The room in `fahrenheit` or Celsius, as the dial it's on.
+    pub fn in_scale(&self, fahrenheit: bool) -> Room {
+        let theirs = self.unit.as_deref().map(|u| u.contains('F'));
+        let current = match (theirs, fahrenheit) {
+            (Some(true), false) => ((self.current - 32.0) / 1.8 * 10.0).round() / 10.0,
+            (Some(false), true) => ((self.current * 1.8 + 32.0) * 10.0).round() / 10.0,
+            _ => self.current,
+        };
+        Room { current, ..self.clone() }
+    }
+
+    pub fn rgb(&self) -> [u8; 3] {
+        let hex = self.colour.trim_start_matches('#');
+        let part = |k: usize| hex.get(k..k + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (hex.len(), part(0), part(2), part(4)) {
+            (6, Some(r), Some(g), Some(b)) => [r, g, b],
+            _ => [0xF0, 0xE4, 0x42],
+        }
+    }
 }
 
 /// What a climate card's menu chooses from a list: its mode, fan speed,
@@ -1789,6 +1841,18 @@ mod tests {
         assert_eq!(clock(r#"{"hours":12,"ampm":false}"#).time(21 * 60 + 13, true), "9:13");
     }
     use super::*;
+
+    #[test]
+    fn rooms_come_on_a_climate_card_and_for_the_thermostat_in_its_scale() {
+        let cards = Cards::parse(br##"{"cards":[{"kind":"climate","id":"climate.k","rooms":[{"name":"Kitchen","current":17.1,"colour":"#F49AC8"}]}],
+            "thermostat_rooms":[{"name":"Hall","current":68.0,"unit":"\u00b0F","colour":"nope"}]}"##).unwrap();
+        let Card::Climate(card) = &cards.cards[0] else { panic!() };
+        assert_eq!((card.rooms[0].current, card.rooms[0].rgb()), (17.1, [0xF4, 0x9A, 0xC8]));
+        let hall = &cards.thermostat_rooms()[0];
+        assert_eq!(hall.rgb(), [0xF0, 0xE4, 0x42], "unreadable: the first colour");
+        assert_eq!(hall.in_scale(false).current, 20.0, "°F to a Celsius Nest");
+        assert_eq!(hall.in_scale(true).current, 68.0);
+    }
 
     #[test]
     fn a_camera_shows_its_name_unless_told_not_to() {

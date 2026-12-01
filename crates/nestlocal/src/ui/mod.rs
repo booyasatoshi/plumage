@@ -89,7 +89,9 @@ use crate::tr;
 ///  17  a camera card's show_name; the cards' alert_sound and a
 ///      notification's sound ("chime", "click", "none"); settings_lock (a
 ///      PIN for Settings and the Nest's own dial) and show_settings
-pub const PROTOCOL: u32 = 17;
+///  18  other rooms on a dial: a climate card's rooms, the thermostat's
+///      own thermostat_rooms (each with its unit)
+pub const PROTOCOL: u32 = 18;
 
 /// The alerts the Nest has shown, as its log tells them (motion.rs):
 /// each hands it its own screen until it's done.
@@ -3559,6 +3561,30 @@ mod shots {
     /// The Focus card's screens, in the built-in fonts:
     /// `UNFR0ZEN_UI_SHOTS=dir cargo test -p nestlocal focus_shots -- --ignored`
     /// (UNFR0ZEN_UI_THEME=nest for the Nest's look).
+    #[test]
+    #[ignore]
+    fn rooms_shots() {
+        let out = std::env::var("UNFR0ZEN_UI_SHOTS").expect("set UNFR0ZEN_UI_SHOTS");
+        let fonts = paint::Fonts::built_in();
+        let rooms = r##""rooms":[{"name":"Kitchen","current":17.1,"colour":"#F0E442"},{"name":"Living","current":19.4,"colour":"#F49AC8"},{"name":"Front","current":21.2,"colour":"#4C9AFF"}]"##;
+        let edges = r##""rooms":[{"name":"Garage","current":4.2,"colour":"#F0E442"},{"name":"Living","current":20.0,"colour":"#F49AC8"},{"name":"Loft","current":31.5,"colour":"#4C9AFF"}]"##;
+        let climate = |action: &str, extra: &str| -> model::ClimateCard {
+            serde_json::from_str(&format!(r#"{{"id":"climate.hall","name":"Hall","mode":"heat","action":"{action}","target":20,"current":18.6,"min":7,"max":30,"step":0.5,{extra}}}"#)).unwrap()
+        };
+        for theme in [paint::Theme::Nest, paint::Theme::Fledge] {
+            paint::set_theme(theme);
+            let look = if theme == paint::Theme::Nest { "nest" } else { "fledge" };
+            let mut away = climate("idle", rooms);
+            away.preset = Some("away".into());
+            away.presets = vec!["away".into()];
+            for (name, card) in [("heating", climate("heating", rooms)), ("idle", climate("idle", rooms)), ("edges", climate("heating", edges)),
+                                 ("preset", away)] {
+                let screen = Screen::NestSet { nest: Cow::Owned(Nest::of_card(&card)), target: 20.0, pulse: None, setting: false, shown: None };
+                save(&screens::draw(&fonts, &screen, None), &format!("{out}/rooms-{look}-{name}.png"));
+            }
+        }
+    }
+
     #[test]
     #[ignore]
     fn focus_shots() {

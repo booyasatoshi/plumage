@@ -245,7 +245,8 @@ fn still_part_key(screen: &Screen) -> Option<String> {
             Some(format!("nest {} {:?} {} {:?} {:?} {:?} {} {:?} {} {} {setting} {:?}", nest.card.id, nest.card.name,
                 nest.card.mode, nest.card.target.is_some(), nest.card.action, nest.card.current, nest.eco,
                 nest.card.active_preset(), nest.hot_water_boost.unwrap_or(0),
-                (nest.time_to_target.unwrap_or(0.0) - unix_now()).max(0.0) as i64 / 60, nest.next_change))
+                (nest.time_to_target.unwrap_or(0.0) - unix_now()).max(0.0) as i64 / 60, nest.next_change)
+                + &nest.card.rooms.iter().map(|r| format!(" {}{}", r.name, r.colour)).collect::<String>())
         }
         Screen::SettingSet { setting, .. } => Some(format!("setting {setting:?}")),
         _ => None,
@@ -641,6 +642,154 @@ fn pulse_light(phase: f32, along: f32) -> f32 {
     reached * (1.0 - fade)
 }
 
+/// Where another room goes on a dial (#26): on a tick, or past an end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RoomAt {
+    Tick(usize),
+    Below,
+    Above,
+}
+
+/// How far a room is moved off a taken tick, at most.
+const ROOM_NUDGE: usize = 4;
+
+/// The rooms' places on a dial with its target on `mark` and the
+/// temperature now on `now`. Those keep their ticks; rooms, coolest
+/// first, keep one clear tick from every mark placed before them, moving
+/// the way their own value lies (an exact tie with the target or now
+/// moves away from the other, out of the range between them; a tie with a
+/// room goes the warmer way). One outside the dial is past that end.
+fn room_places(card: &ClimateCard, mark: Option<usize>, now: Option<usize>) -> Vec<(RoomAt, [u8; 3])> {
+    let span = (card.max - card.min).max(0.5);
+    let tick = |t: f64| paint::tick_at(((t - card.min) / span) as f32);
+    // Placed so far: its tick, its value, what it is.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind { Target, Now, Room }
+    let mut taken: Vec<(usize, f64, Kind)> = Vec::new();
+    if let (Some(m), Some(t)) = (mark, card.target) {
+        taken.push((m, t, Kind::Target));
+    }
+    if let (Some(n), Some(t)) = (now, card.current) {
+        taken.push((n, t, Kind::Now));
+    }
+    let mut rooms: Vec<&model::Room> = card.rooms.iter().take(model::ROOMS_MAX).collect();
+    rooms.sort_by(|a, b| a.current.total_cmp(&b.current));
+    let last = paint::TICKS as i64 - 1;
+    rooms.into_iter().map(|room| {
+        let at = if room.current < card.min {
+            RoomAt::Below
+        } else if room.current > card.max {
+            RoomAt::Above
+        } else {
+            let want = tick(room.current) as i64;
+            // Fledge's target is a wide knob: rooms keep further from it.
+            let clear = |kind: Kind| if kind == Kind::Target && paint::fledge() { 3 } else { 2 };
+            let blocked = |t: i64, taken: &[(usize, f64, Kind)]| t < 0 || t > last
+                || taken.iter().any(|(m, _, kind)| (*m as i64 - t).abs() < clear(*kind));
+            let mut placed = want;
+            if blocked(want, &taken) {
+                let near = taken.iter().min_by_key(|(m, _, _)| (*m as i64 - want).abs()).copied();
+                let side = match near {
+                    Some((_, value, _)) if room.current > value => 1,
+                    Some((_, value, _)) if room.current < value => -1,
+                    Some((_, _, Kind::Target)) if card.current.zip(card.target).is_some_and(|(n, t)| n <= t) => 1,
+                    Some((_, _, Kind::Target)) => -1,
+                    Some((_, _, Kind::Now)) if card.current.zip(card.target).is_some_and(|(n, t)| t >= n) => -1,
+                    _ => 1,
+                };
+                placed = (1..=ROOM_NUDGE as i64).map(|d| want + side * d)
+                    .chain((1..=ROOM_NUDGE as i64).map(|d| want - side * d))
+                    .find(|t| !blocked(*t, &taken)).unwrap_or(want);
+            }
+            taken.push((placed as usize, room.current, Kind::Room));
+            RoomAt::Tick(placed as usize)
+        };
+        (at, room.rgb())
+    }).collect()
+}
+
+/// A room tick's ends, from the centre: longer than the ring's own, short
+/// of the target's; on Fledge's arc, a notch across it.
+fn room_radii() -> (f32, f32) {
+    if paint::fledge() { (197.0, 227.0) } else { (171.0, 233.0) }
+}
+
+fn ring_point(t: f32, r: f32) -> (f32, f32) {
+    let a = paint::ring_angle(t).to_radians();
+    (HALF + r * a.sin(), HALF - r * a.cos())
+}
+
+/// On a Live screen, puts back what's round where the rooms can go (a few
+/// ticks either side of each, and past the ends), so they're drawn afresh.
+fn room_clear(p: &mut Canvas, live: &mut paint::Live, card: &ClimateCard) {
+    let (inner, outer) = room_radii();
+    let span = (card.max - card.min).max(0.5);
+    let last = paint::TICKS - 1;
+    for room in card.rooms.iter().take(model::ROOMS_MAX) {
+        let want = paint::tick_at(((room.current - card.min) / span) as f32);
+        let (low, high) = (want.saturating_sub(ROOM_NUDGE + 1), (want + ROOM_NUDGE + 1).min(last));
+        let (low, high) = if room.current < card.min { (0, 3) } else if room.current > card.max { (last - 3, last) } else { (low, high) };
+        let from = if room.current < card.min { -7.0 } else { low as f32 };
+        let to = if room.current > card.max { last as f32 + 7.0 } else { high as f32 };
+        let mut corners = Vec::new();
+        let mut t = from;
+        while t <= to {
+            for r in [inner - 6.0, outer + 6.0] {
+                corners.push(ring_point(t, r));
+            }
+            t += 1.0;
+        }
+        let x0 = corners.iter().map(|c| c.0).fold(f32::MAX, f32::min).floor() as i32;
+        let y0 = corners.iter().map(|c| c.1).fold(f32::MAX, f32::min).floor() as i32;
+        let x1 = corners.iter().map(|c| c.0).fold(f32::MIN, f32::max).ceil() as i32;
+        let y1 = corners.iter().map(|c| c.1).fold(f32::MIN, f32::max).ceil() as i32;
+        // The box catches neighbouring ticks' edges too: they're drawn again.
+        let around = low.saturating_sub(8)..=(high + 8).min(last);
+        live.clear(p, (x0, y0, (x1 - x0).max(1) as usize, (y1 - y0).max(1) as usize), around);
+    }
+}
+
+/// The rooms' ticks, each in its colour cased in black so it reads on the
+/// heating orange as on black; past an end, a small arrow pointing out.
+fn room_marks(p: &mut Canvas, card: &ClimateCard, mark: Option<usize>, now: Option<usize>) {
+    let (inner, outer) = room_radii();
+    let casing = paint::alpha(BLACK, 0.85);
+    for (at, rgb) in room_places(card, mark, now) {
+        match at {
+            RoomAt::Tick(t) => {
+                let ((x1, y1), (x2, y2)) = (ring_point(t as f32, inner), ring_point(t as f32, outer));
+                paint::line(p, x1, y1, x2, y2, 8.0, casing);
+                paint::line(p, x1, y1, x2, y2, 4.5, colour(rgb));
+            }
+            RoomAt::Below | RoomAt::Above => {
+                let (base, way) = if at == RoomAt::Below { (-1.0, -1.0) } else { ((paint::TICKS) as f32, 1.0) };
+                let points = [ring_point(base + way * 5.0, 206.0), ring_point(base, 196.0), ring_point(base, 216.0)];
+                paint::triangle(p, points, colour(rgb), casing, 3.0);
+            }
+        }
+    }
+}
+
+/// Under the number, each room's name after a dot in its colour.
+fn room_legend(p: &mut Canvas, fonts: &Fonts, card: &ClimateCard, y: f32, soft: [u8; 3]) {
+    let rooms: Vec<&model::Room> = card.rooms.iter().take(model::ROOMS_MAX).collect();
+    if rooms.is_empty() {
+        return;
+    }
+    let (size, gap, dot) = (20.0, 20.0, 19.0);
+    let room = (296.0 - gap * (rooms.len() - 1) as f32) / rooms.len() as f32 - dot;
+    let names: Vec<String> = rooms.iter().map(|r| paint::fit(fonts.regular(), size, &r.name, 0.0, room)).collect();
+    let widths: Vec<f32> = names.iter().map(|n| dot + paint::measure(fonts.regular(), size, n, 0.0)).collect();
+    let total = widths.iter().sum::<f32>() + gap * (rooms.len() - 1) as f32;
+    let mut x = HALF - total / 2.0;
+    for ((room, name), width) in rooms.iter().zip(&names).zip(&widths) {
+        paint::circle(p, x + 6.0, y - 7.0, 7.0, paint::alpha(BLACK, 0.85));
+        paint::circle(p, x + 6.0, y - 7.0, 5.5, colour(room.rgb()));
+        paint::text_at(p, fonts.regular(), size, x + dot, y, name, 0.0, soft, 1.0);
+        x += width + gap;
+    }
+}
+
 /// The Nest's dial: its ticks soft, the temperature now a wide cream tick,
 /// the target long and white, and while heating or cooling the ticks
 /// between bright, `pulse` (0..1, as it runs) filling them from now to the
@@ -662,6 +811,9 @@ fn climate_moving(p: &mut Canvas, mut live: Option<&mut paint::Live>, fonts: &Fo
                 }
             }
         }
+    }
+    if let Some(live) = live.as_deref_mut() {
+        room_clear(p, live, card);
     }
     let (_, active) = climate_colours(card);
     let fraction = |t: f64| ((t - card.min) / (card.max - card.min).max(0.5)) as f32;
@@ -706,6 +858,7 @@ fn climate_moving(p: &mut Canvas, mut live: Option<&mut paint::Live>, fonts: &Fo
         Some(live) => paint::ring_shaped_live(p, live, of),
         None => paint::ring_shaped(p, of),
     }
+    room_marks(p, card, mark, now);
     if card.mode != "off" {
         now_label(p, fonts, card, place, shown);
     } else {
@@ -1015,7 +1168,9 @@ fn nest_still(fonts: &Fonts, nest: &Nest, target: Option<f64>, setting: bool, no
         // which thermostat this is.
         match nest.hot_water_boost {
             Some(minutes) => line(&mut p, fonts, 392.0, &tr!("nest.hot_water_boost_for", minutes = minutes), soft),
-            None => line(&mut p, fonts, 392.0, &card.name, soft),
+            // Rooms and a preset under the number: the name a little lower.
+            None => line(&mut p, fonts, if !card.rooms.is_empty() && (card.active_preset().is_some() || nest.next_change.is_some()) { 401.0 } else { 392.0 },
+                         &card.name, soft),
         }
     }
     if card.mode == "off" {
@@ -1067,9 +1222,15 @@ fn nest_still(fonts: &Fonts, nest: &Nest, target: Option<f64>, setting: bool, no
             card.active_preset().map(climate_label),
             nest.next_change.as_ref().map(|until| tr!("nest.until", until = until)),
         ].into_iter().flatten().collect();
+        // Other rooms (#26) take the line under the number; the preset
+        // and until when go under them.
+        let rooms = !card.rooms.is_empty() && parked.is_none();
+        if rooms {
+            room_legend(&mut p, fonts, card, UNDER_BASELINE, soft);
+        }
         if !under.is_empty() && parked.is_none() {
             let icon_name = card.active_preset().map(preset_icon);
-            dial_words(&mut p, fonts, UNDER_BASELINE, &under.join(" · "), soft, icon_name);
+            dial_words(&mut p, fonts, if rooms { UNDER_BASELINE + 29.0 } else { UNDER_BASELINE }, &under.join(" · "), soft, icon_name);
         }
     }
     p
@@ -2749,6 +2910,64 @@ fn alarm_open(fonts: &Fonts, card: &AlarmCard, arm: &AlarmMode, sensors: &[Strin
 mod tests {
     use super::super::model::{Cards, Event, Glance, Line, Nest};
     use super::{event_when, glance_date, line_said, GlanceIn, Said};
+
+    fn rooms_card(rooms: &str, target: f64, current: f64) -> super::ClimateCard {
+        serde_json::from_str(&format!(r#"{{"id":"climate.hall","name":"Hall","mode":"heat","action":"heating","target":{target},
+            "current":{current},"min":7,"max":30,"step":0.5,"rooms":[{rooms}]}}"#)).unwrap()
+    }
+
+    fn places(card: &super::ClimateCard) -> Vec<super::RoomAt> {
+        let tick = |t: f64| crate::ui::paint::tick_at(((t - card.min) / (card.max - card.min)) as f32);
+        super::room_places(card, card.target.map(tick), card.current.map(tick)).into_iter().map(|(at, _)| at).collect()
+    }
+
+    #[test]
+    fn rooms_keep_clear_of_the_target_and_now_and_each_other() {
+        use super::RoomAt::*;
+        use crate::ui::paint::tick_at;
+        crate::ui::paint::set_theme(crate::ui::paint::Theme::Nest);
+        let at = |t: f64| tick_at(((t - 7.0) / 23.0) as f32);
+        // Apart from everything: on their own ticks, coolest first.
+        let card = rooms_card(r##"{"name":"Front","current":21.2,"colour":"#4C9AFF"},{"name":"Kitchen","current":17.1}"##, 20.0, 18.6);
+        assert_eq!(places(&card), vec![Tick(at(17.1)), Tick(at(21.2))]);
+        // At the target: away from the temperature now (warmer), two ticks.
+        assert_eq!(places(&rooms_card(r#"{"name":"Living","current":20.0}"#, 20.0, 18.6)), vec![Tick(at(20.0) + 2)]);
+        // At the temperature now: away from the target (cooler).
+        assert_eq!(places(&rooms_card(r#"{"name":"Kitchen","current":18.6}"#, 20.0, 18.6)), vec![Tick(at(18.6) - 2)]);
+        // Two on one tick: the second goes the warmer way.
+        let both = rooms_card(r#"{"name":"A","current":25.0},{"name":"B","current":25.0}"#, 20.0, 18.6);
+        assert_eq!(places(&both), vec![Tick(at(25.0)), Tick(at(25.0) + 2)]);
+        // Off the dial: past its ends.
+        assert_eq!(places(&rooms_card(r#"{"name":"Garage","current":4.2},{"name":"Loft","current":31.5}"#, 20.0, 18.6)),
+                   vec![Below, Above]);
+        // No more than three.
+        let four = rooms_card(r#"{"name":"A","current":10},{"name":"B","current":12},{"name":"C","current":14},{"name":"D","current":16}"#, 20.0, 18.6);
+        assert_eq!(places(&four).len(), 3);
+    }
+
+    /// A dial with rooms turned on a Live screen ends as one drawn whole.
+    #[test]
+    fn a_live_dial_with_rooms_ends_as_a_whole_one() {
+        use super::super::paint;
+        use super::Screen;
+        use std::borrow::Cow;
+        let fonts = paint::Fonts::built_in();
+        let card = rooms_card(r##"{"name":"Kitchen","current":17.1,"colour":"#F0E442"},{"name":"Living","current":19.4,"colour":"#F49AC8"},{"name":"Garage","current":4.0,"colour":"#4C9AFF"}"##, 20.0, 18.6);
+        for theme in [paint::Theme::Nest, paint::Theme::Fledge] {
+            paint::set_theme(theme);
+            let nest = Nest::of_card(&card);
+            let screen = |target: f64| Screen::NestSet { nest: Cow::Borrowed(&nest), target, pulse: None, setting: false, shown: None };
+            let still = super::still(&fonts, &screen(20.0));
+            let (mut canvas, mut live) = (still.clone(), paint::Live::new(&still));
+            for target in [20.0, 19.5, 19.0, 18.5, 17.0, 21.0, 19.5] {
+                super::moving(&mut canvas, &fonts, &screen(target), None, Some(&mut live));
+            }
+            let mut whole = still.clone();
+            super::moving(&mut whole, &fonts, &screen(19.5), None, None);
+            let differ = canvas.pixmap.data().iter().zip(whole.pixmap.data()).filter(|(a, b)| a.abs_diff(**b) > 2).count();
+            assert_eq!(differ, 0, "{theme:?}: {differ} bytes differ");
+        }
+    }
 
     /// Sunday 8 November 2026, 21:13 UTC.
     const NOW: i64 = 1_794_172_380;
