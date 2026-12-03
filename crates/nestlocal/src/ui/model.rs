@@ -480,7 +480,7 @@ pub enum Card {
     /// The Focus card (protocol 16): Pomodoro blocks and busy, its timer
     /// kept on the Nest (focus.rs).
     Focus(FocusCard),
-    /// A fan (protocol 17): the ring sets its speed, where it has one.
+    /// A fan (protocol 19): the ring sets its speed, where it has one.
     Fan(FanCard),
     /// A kind from a newer Fledge: left out rather than failing the rest.
     #[serde(other)]

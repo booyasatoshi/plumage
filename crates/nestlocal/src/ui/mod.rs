@@ -86,9 +86,14 @@ use crate::tr;
 ///  15  the thermostat's own ring stops at limits too (thermostat_limits)
 ///  16  the Focus card (kind "focus": Pomodoro blocks and busy, its timer
 ///      on the Nest; <base>/focus, <base>/focus/event, <base>/set/focus)
-///  17  the fan card (kind "fan": its speed on the ring; direction,
+///  17  a camera card's show_name; the cards' alert_sound and a
+///      notification's sound ("chime", "click", "none"); settings_lock (a
+///      PIN for Settings and the Nest's own dial) and show_settings
+///  18  other rooms on a dial: a climate card's rooms, the thermostat's
+///      own thermostat_rooms (each with its unit)
+///  19  the fan card (kind "fan": its speed on the ring; direction,
 ///      oscillation and presets on its menu)
-pub const PROTOCOL: u32 = 17;
+pub const PROTOCOL: u32 = 19;
 
 /// The alerts the Nest has shown, as its log tells them (motion.rs):
 /// each hands it its own screen until it's done.
