@@ -576,6 +576,25 @@ fn now_place(card: &ClimateCard, target: Option<f64>) -> Option<((f32, f32), std
     Some(((HALF + radius * angle.sin(), HALF - radius * angle.cos()), low..=high))
 }
 
+/// The temperature now's number as far in as clears a room's tick (#26).
+const NOW_INSIDE: f32 = 150.0;
+
+/// now_place's point, further in on the Nest's look where another room's
+/// tick would run through the number. (Fledge's is inside its arc already.)
+fn now_clear_place(card: &ClimateCard, target: Option<f64>) -> Option<(f32, f32)> {
+    let ((x, y), under) = now_place(card, target)?;
+    let tick = |t: f64| paint::tick_at(((t - card.min) / (card.max - card.min).max(0.5)) as f32);
+    let hit = !paint::fledge() && room_places(card, target.map(tick), card.current.map(tick)).iter()
+        .any(|(at, _)| matches!(at, RoomAt::Tick(t) if under.contains(t)));
+    Some(if hit { now_inside((x, y)) } else { (x, y) })
+}
+
+/// A point in the Nest's ticks brought in to NOW_INSIDE.
+fn now_inside((x, y): (f32, f32)) -> (f32, f32) {
+    let k = NOW_INSIDE / 212.0;
+    (HALF + (x - HALF) * k, HALF + (y - HALF) * k)
+}
+
 /// Whether a dial shows the temperature now by its tick: only while the
 /// target is another, as the Nest's does.
 fn now_differs(card: &ClimateCard, target: Option<f64>) -> bool {
@@ -586,7 +605,7 @@ fn now_differs(card: &ClimateCard, target: Option<f64>) -> bool {
 /// `shown` (0..1) of the way faded in. On a Live screen, climate_moving
 /// puts back what was under it first, as it's drawn again each frame.
 fn now_label(p: &mut Canvas, fonts: &Fonts, card: &ClimateCard, target: Option<f64>, shown: f32) {
-    let (Some(now), Some(((x, y), _))) = (card.current, now_place(card, target)) else { return };
+    let (Some(now), Some((x, y))) = (card.current, now_clear_place(card, target)) else { return };
     if shown <= 0.01 {
         return;
     }
@@ -782,14 +801,57 @@ fn room_marks(p: &mut Canvas, card: &ClimateCard, mark: Option<usize>, now: Opti
     }
 }
 
+/// The legend's text, its dots, and how wide a row of it may be under the
+/// number, inside the ring's ticks.
+const ROOM_SIZE: f32 = 20.0;
+const ROOM_GAP: f32 = 20.0;
+const ROOM_DOT: f32 = 19.0;
+const ROOM_ROW: f32 = 256.0;
+/// Stacked: the first name's baseline, and down to the next.
+const ROOM_STACK: f32 = 331.0;
+const ROOM_STEP: f32 = 25.0;
+
+/// Whether the rooms' names go one under another: in one row they'd run
+/// into the ring or be cut.
+fn rooms_stack(fonts: &Fonts, card: &ClimateCard) -> bool {
+    let rooms = &card.rooms[..card.rooms.len().min(model::ROOMS_MAX)];
+    let row: f32 = rooms.iter().map(|r| ROOM_DOT + paint::measure(fonts.regular(), ROOM_SIZE, &r.name, 0.0)).sum();
+    rooms.len() > 1 && row + ROOM_GAP * (rooms.len() - 1) as f32 > ROOM_ROW
+}
+
+/// How much lower the lines under the rooms' names go.
+fn rooms_lower(fonts: &Fonts, card: &ClimateCard) -> f32 {
+    if !rooms_stack(fonts, card) {
+        return 0.0;
+    }
+    ROOM_STACK + ROOM_STEP * (card.rooms.len().min(model::ROOMS_MAX) - 1) as f32 - UNDER_BASELINE
+}
+
+/// The rooms' names one under another, their dots in line.
+fn room_stack(p: &mut Canvas, fonts: &Fonts, rooms: &[&model::Room], soft: [u8; 3]) {
+    let names: Vec<String> = rooms.iter().map(|r| paint::fit(fonts.regular(), ROOM_SIZE, &r.name, 0.0, 190.0)).collect();
+    let widest = names.iter().map(|n| paint::measure(fonts.regular(), ROOM_SIZE, n, 0.0)).fold(0.0, f32::max);
+    let x = HALF - (ROOM_DOT + widest) / 2.0;
+    for (k, (room, name)) in rooms.iter().zip(&names).enumerate() {
+        let y = ROOM_STACK + ROOM_STEP * k as f32;
+        paint::circle(p, x + 6.0, y - 7.0, 7.0, paint::alpha(BLACK, 0.85));
+        paint::circle(p, x + 6.0, y - 7.0, 5.5, colour(room.rgb()));
+        paint::text_at(p, fonts.regular(), ROOM_SIZE, x + ROOM_DOT, y, name, 0.0, soft, 1.0);
+    }
+}
+
 /// Under the number, each room's name after a dot in its colour.
 fn room_legend(p: &mut Canvas, fonts: &Fonts, card: &ClimateCard, y: f32, soft: [u8; 3]) {
     let rooms: Vec<&model::Room> = card.rooms.iter().take(model::ROOMS_MAX).collect();
     if rooms.is_empty() {
         return;
     }
-    let (size, gap, dot) = (20.0, 20.0, 19.0);
-    let room = (296.0 - gap * (rooms.len() - 1) as f32) / rooms.len() as f32 - dot;
+    if rooms_stack(fonts, card) {
+        return room_stack(p, fonts, &rooms, soft);
+    }
+    let (size, gap, dot) = (ROOM_SIZE, ROOM_GAP, ROOM_DOT);
+    // One row: they fit, unless it's one long name.
+    let room = ROOM_ROW - dot;
     let names: Vec<String> = rooms.iter().map(|r| paint::fit(fonts.regular(), size, &r.name, 0.0, room)).collect();
     let widths: Vec<f32> = names.iter().map(|n| dot + paint::measure(fonts.regular(), size, n, 0.0)).collect();
     let total = widths.iter().sum::<f32>() + gap * (rooms.len() - 1) as f32;
@@ -819,7 +881,11 @@ fn climate_moving(p: &mut Canvas, mut live: Option<&mut paint::Live>, fonts: &Fo
         if let Some(now) = card.current {
             for side in [now - 1.0, now + 1.0] {
                 if let Some(((cx, cy), under)) = now_place(card, Some(side)) {
-                    live.clear(p, (cx as i32 - 34, cy as i32 - 24, 68, 42), under);
+                    live.clear(p, (cx as i32 - 34, cy as i32 - 24, 68, 42), under.clone());
+                    if !card.rooms.is_empty() && !paint::fledge() {
+                        let (cx, cy) = now_inside((cx, cy));
+                        live.clear(p, (cx as i32 - 34, cy as i32 - 24, 68, 42), under);
+                    }
                 }
             }
         }
@@ -1173,16 +1239,19 @@ fn nest_still(fonts: &Fonts, nest: &Nest, target: Option<f64>, setting: bool, no
     let mut p = paint::face(background);
     let soft = if active { [255, 225, 205] } else { GREY };
     let parked = parked.filter(|_| card.mode != "off" && target.is_some());
+    // Rooms' names stacked push what's under them down.
+    let rooms = !card.rooms.is_empty() && parked.is_none() && card.mode != "off" && (!nest.eco || setting);
+    let lower = if rooms { rooms_lower(fonts, card) } else { 0.0 };
+    let under_rooms = rooms && (card.active_preset().is_some() || nest.next_change.is_some());
+    let foot = if under_rooms { (UNDER_BASELINE + 58.0 + lower).min(432.0) } else { (UNDER_BASELINE + 29.0 + lower).max(392.0) };
     // At or past a limit: it says so where the preset goes, and where the
     // thermostat's name goes too if it has more to say.
     if !parked.as_ref().is_some_and(|edge| parked_words(&mut p, fonts, edge, PARKED_WORDS, soft)) {
         // At the foot, in the ring's gap: a hot water boost running, else
         // which thermostat this is.
         match nest.hot_water_boost {
-            Some(minutes) => line(&mut p, fonts, 392.0, &tr!("nest.hot_water_boost_for", minutes = minutes), soft),
-            // Rooms and a preset under the number: the name a little lower.
-            None => line(&mut p, fonts, if !card.rooms.is_empty() && (card.active_preset().is_some() || nest.next_change.is_some()) { 401.0 } else { 392.0 },
-                         &card.name, soft),
+            Some(minutes) => line(&mut p, fonts, foot, &tr!("nest.hot_water_boost_for", minutes = minutes), soft),
+            None => line(&mut p, fonts, foot, &card.name, soft),
         }
     }
     if card.mode == "off" {
@@ -1236,13 +1305,12 @@ fn nest_still(fonts: &Fonts, nest: &Nest, target: Option<f64>, setting: bool, no
         ].into_iter().flatten().collect();
         // Other rooms (#26) take the line under the number; the preset
         // and until when go under them.
-        let rooms = !card.rooms.is_empty() && parked.is_none();
         if rooms {
             room_legend(&mut p, fonts, card, UNDER_BASELINE, soft);
         }
         if !under.is_empty() && parked.is_none() {
             let icon_name = card.active_preset().map(preset_icon);
-            dial_words(&mut p, fonts, if rooms { UNDER_BASELINE + 29.0 } else { UNDER_BASELINE }, &under.join(" · "), soft, icon_name);
+            dial_words(&mut p, fonts, if rooms { UNDER_BASELINE + 28.0 + lower } else { UNDER_BASELINE }, &under.join(" · "), soft, icon_name);
         }
     }
     p
@@ -3032,9 +3100,11 @@ mod tests {
         use std::borrow::Cow;
         let fonts = paint::Fonts::built_in();
         let card = rooms_card(r##"{"name":"Kitchen","current":17.1,"colour":"#F0E442"},{"name":"Living","current":19.4,"colour":"#F49AC8"},{"name":"Garage","current":4.0,"colour":"#4C9AFF"}"##, 20.0, 18.6);
-        for theme in [paint::Theme::Nest, paint::Theme::Fledge] {
+        // One room in the way of the temperature now's number.
+        let beside = rooms_card(r##"{"name":"Nest","current":18.0,"colour":"#F0E442"}"##, 20.0, 18.6);
+        for (theme, card) in [paint::Theme::Nest, paint::Theme::Fledge].into_iter().flat_map(|t| [(t, &card), (t, &beside)]) {
             paint::set_theme(theme);
-            let nest = Nest::of_card(&card);
+            let nest = Nest::of_card(card);
             let screen = |target: f64| Screen::NestSet { nest: Cow::Borrowed(&nest), target, pulse: None, setting: false, shown: None };
             let still = super::still(&fonts, &screen(20.0));
             let (mut canvas, mut live) = (still.clone(), paint::Live::new(&still));

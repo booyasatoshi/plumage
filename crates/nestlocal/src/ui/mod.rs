@@ -3631,13 +3631,34 @@ mod shots {
         for theme in [paint::Theme::Nest, paint::Theme::Fledge] {
             paint::set_theme(theme);
             let look = if theme == paint::Theme::Nest { "nest" } else { "fledge" };
+            let long = r##""rooms":[{"name":"Nest Temp","current":19.4,"colour":"#F0E442"},{"name":"Living Room","current":16.5,"colour":"#F49AC8"},{"name":"Sigen Invert","current":12.0,"colour":"#4C9AFF"}]"##;
+            let beside = r##""rooms":[{"name":"Nest Temp","current":18.0,"colour":"#F0E442"},{"name":"Living Room","current":16.5,"colour":"#F49AC8"}]"##;
+            let mut long_away = climate("idle", long);
+            long_away.preset = Some("away".into());
+            long_away.presets = vec!["away".into()];
             let mut away = climate("idle", rooms);
             away.preset = Some("away".into());
             away.presets = vec!["away".into()];
             for (name, card) in [("heating", climate("heating", rooms)), ("idle", climate("idle", rooms)), ("edges", climate("heating", edges)),
-                                 ("preset", away)] {
+                                 ("preset", away), ("long", climate("heating", long)), ("long-preset", long_away), ("label", climate("idle", beside))] {
                 let screen = Screen::NestSet { nest: Cow::Owned(Nest::of_card(&card)), target: 20.0, pulse: None, setting: false, shown: None };
                 save(&screens::draw(&fonts, &screen, None), &format!("{out}/rooms-{look}-{name}.png"));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn fan_shots() {
+        let out = std::env::var("UNFR0ZEN_UI_SHOTS").expect("set UNFR0ZEN_UI_SHOTS");
+        let fonts = paint::Fonts::built_in();
+        let speeds = r#","speedable":true,"speeds":[{"value":33,"label":"low"},{"value":66,"label":"medium"},{"value":100,"label":"high"}]"#;
+        for (look, theme) in [("nest", paint::Theme::Nest), ("fledge", paint::Theme::Fledge)] {
+            paint::set_theme(theme);
+            for (name, on, value, extra) in [("percent", true, 40, r#","speedable":true"#), ("medium", true, 66, speeds),
+                                             ("unknown", true, 0, speeds), ("off", false, 0, speeds), ("switch", true, 0, "")] {
+                let card: model::FanCard = serde_json::from_str(&format!(r#"{{"id":"fan.a","name":"Bedroom fan","icon":"mdi:fan"{extra}}}"#)).unwrap();
+                save(&screens::draw(&fonts, &Screen::FanSet { card: &card, on, value }, None), &format!("{out}/fan-{look}-{name}.png"));
             }
         }
     }

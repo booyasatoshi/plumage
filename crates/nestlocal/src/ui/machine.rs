@@ -2358,6 +2358,10 @@ impl Machine {
         if self.floor.is_some_and(|(s, _, at)| s == slot && self.last_input.duration_since(at) < DETENT) {
             return;
         }
+        // As a light's: only where turning down past the lowest turns off.
+        if !self.cards.dim_off() {
+            return;
+        }
         self.floor = None;
         self.pending = None;
         out.push(Effect::ClickLow);
@@ -4461,6 +4465,21 @@ mod tests {
         assert_eq!(rig.machine.mode, Mode::FanSet { slot: 0, on: false, value: 0 });
         rig.turn(VALUE_STEP);
         assert_eq!(rig.machine.mode, Mode::FanSet { slot: 0, on: true, value: 33 }, "from off, the first stop");
+    }
+
+    #[test]
+    fn a_fan_stays_on_at_its_lowest_where_dimming_never_turns_off() {
+        let mut rig = deck_of(br#"{"dim_off":false,"cards":[
+            {"kind":"fan","id":"fan.dc","name":"DC","on":true,"speedable":true,"percentage":1},
+            {"kind":"fan","id":"fan.ac","name":"AC","on":true,"speedable":true,"percentage":33,
+             "speeds":[{"value":33,"label":"low"},{"value":100,"label":"high"}]}]}"#);
+        for (slot, lowest) in [(0, 1), (1, 33)] {
+            rig.machine.go(Mode::Chooser(slot + 1), &mut vec![]);
+            rig.press();
+            rig.now += DETENT * 2;
+            assert!(Rig::sends(&rig.turn(-VALUE_STEP)).is_empty());
+            assert_eq!(rig.machine.mode, Mode::FanSet { slot, on: true, value: lowest });
+        }
     }
 
     #[test]
