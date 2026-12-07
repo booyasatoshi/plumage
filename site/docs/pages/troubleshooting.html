@@ -25,6 +25,10 @@
 
 <h2 id="offline">Home Assistant shows the thermostat offline</h2>
 <p>It shows online only while the thermostat's app calls in to nestlocal and nestlocal is connected to the broker. Check that the thermostat is on Wi-Fi (Settings → Network on the Nest) and reaches the broker address you gave it, with the right user and password.</p>
+<p>To check the user and password without patching again, open the broker's log (for Home Assistant's own: Settings → Apps → Mosquitto broker → Log). A line refusing the Nest's IP address means the user or password is wrong; no line from it at all means the Nest isn't reaching that address. To change them, run <strong>Set up</strong> again over USB.</p>
+
+<h2 id="zigbee">It's in Zigbee2MQTT, but the Fledge integration doesn't find it</h2>
+<p>The integration talks to the thermostat over <strong>MQTT on Wi-Fi</strong>; Zigbee only carries the heating controls, not the screen's cards. Zigbee2MQTT using the same broker doesn't change that. Run <strong>Set up</strong> again with MQTT on.</p>
 
 <h2 id="h71">The Nest shows error H71 or H74</h2>
 <p>On a Heat Link model with no Heat Link (or with Zigbee or Thread on), the Nest has to be told it's wired to its base. Turn on the Nest's <strong>Works With Nest boiler</strong> switch in Home Assistant (the thermostat reboots into it), or patch again answering <em>Wired to the Nest's base, or no Heat Link</em> under Your heating.</p>
