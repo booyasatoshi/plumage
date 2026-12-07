@@ -91,7 +91,9 @@ use crate::tr;
 ///      PIN for Settings and the Nest's own dial) and show_settings
 ///  18  other rooms on a dial: a climate card's rooms, the thermostat's
 ///      own thermostat_rooms (each with its unit)
-pub const PROTOCOL: u32 = 18;
+///  19  the fan card (kind "fan": its speed on the ring; direction,
+///      oscillation and presets on its menu)
+pub const PROTOCOL: u32 = 19;
 
 /// The alerts the Nest has shown, as its log tells them (motion.rs):
 /// each hands it its own screen until it's done.
@@ -573,6 +575,7 @@ fn card_name(card: &Card) -> &str {
         Card::Camera(card) => &card.name,
         Card::Options(card) => &card.name,
         Card::Cover(card) => &card.name,
+        Card::Fan(card) => &card.name,
         Card::Alarm(card) => &card.name,
         Card::Face(card) => &card.name,
         Card::Focus(card) => &card.name,
@@ -1650,6 +1653,7 @@ impl Runtime {
                 Some(Card::Camera(card)) => card.name.clone(),
                 Some(Card::Options(card)) => card.name.clone(),
                 Some(Card::Cover(card)) => card.name.clone(),
+                Some(Card::Fan(card)) => card.name.clone(),
                 Some(Card::Alarm(card)) => card.name.clone(),
                 Some(Card::Face(card)) => card.name.clone(),
                 Some(Card::Focus(card)) => screens::card_name_or(card),
@@ -1788,6 +1792,7 @@ impl Runtime {
             Some(Card::Camera(card)) => Screen::CameraCard { card },
             Some(Card::Options(card)) => Screen::OptionsCard { card },
             Some(Card::Cover(card)) => Screen::CoverCard { card },
+            Some(Card::Fan(card)) => Screen::FanCard { card },
             Some(Card::Alarm(card)) => Screen::AlarmCard { card },
             Some(Card::Face(card)) => Screen::Glance { at: self.face_at(card) },
             Some(Card::Focus(card)) => Screen::Focus { card, at: focus_at(&self.machine), opened: false, far: false },
@@ -1843,6 +1848,10 @@ impl Runtime {
             Mode::LightHue { value, .. } => Some(*value as f32 / 360.0),
             Mode::CoverSet { slot, value } => match card(*slot) {
                 Some(Card::Cover(c)) => Some(ring_fraction(*value, c.position_ends())),
+                _ => None,
+            },
+            Mode::FanSet { slot, on: true, value } if *value > 0 => match card(*slot) {
+                Some(Card::Fan(c)) if c.speedable => Some(ring_fraction(*value, c.percentage_ends())),
                 _ => None,
             },
             Mode::Dial { of, target } => {
@@ -2186,6 +2195,20 @@ impl Runtime {
                 Card::Cover(card) => Screen::CoverSet { card, value: *value },
                 _ => return None,
             },
+            Mode::FanSet { slot, on, value } => match card(*slot)? {
+                Card::Fan(card) => Screen::FanSet { card, on: *on, value: *value },
+                _ => return None,
+            },
+            Mode::FanList { slot, selected } => match card(*slot)? {
+                Card::Fan(card) => Screen::OptionList { card: Cow::Owned(OptionsCard {
+                    id: card.id.clone(),
+                    name: format!("{} · {}", card.name, tr!("menu.presets")),
+                    icon: String::new(),
+                    options: card.presets.clone(),
+                    current: card.preset.clone(),
+                }), selected: *selected },
+                _ => return None,
+            },
             Mode::LightDim { slot, light, on, value } => match card(*slot)? {
                 Card::Lights(card) => Screen::LightDim { light: card.lights.get(*light)?, on: *on, value: *value },
                 _ => return None,
@@ -2299,6 +2322,7 @@ impl Runtime {
             Screen::LightDim { light, .. } => light.name.clone(),
             Screen::Volume { card, .. } | Screen::MediaCard { card, .. } => card.name.clone(),
             Screen::CoverSet { card, .. } => card.name.clone(),
+            Screen::FanSet { card, .. } => card.name.clone(),
             Screen::NestSet { nest, .. } => nest.card.name.clone(),
             Screen::AlarmView { card, .. } => card.name.clone(),
             Screen::ActionCard { card, .. } => card.name.clone(),
@@ -2312,6 +2336,16 @@ impl Runtime {
                     Some(Card::Media(card)) => card.source.clone().filter(|s| !s.is_empty()),
                     _ => None,
                 };
+            }
+            if let Mode::FanSet { slot, .. } = view {
+                if let Some(Card::Fan(card)) = self.machine.cards.cards.get(*slot) {
+                    return match action {
+                        Action::Presets => card.preset.clone().filter(|p| !p.is_empty()),
+                        Action::Direction => card.direction.as_ref().and_then(|way| way.as_deref()).map(screens::fan_speed_word),
+                        Action::Oscillate => card.oscillating.map(|on| if on { tr!("state.on") } else { tr!("state.off") }.to_owned()),
+                        _ => None,
+                    };
+                }
             }
             let (Action::Choose(list), Mode::Dial { of, .. }) = (action, view) else { return None };
             if let (ClimateChoice::HotWater, Some(minutes)) = (list, self.machine.nest.as_ref()?.hot_water_boost) {
@@ -2650,6 +2684,7 @@ fn sweep_key(mode: &Mode) -> Option<SweepKey> {
         Mode::LightWarmth { slot, light, .. } => Some((3, slot, light)),
         Mode::LightHue { slot, light, .. } => Some((4, slot, light)),
         Mode::CoverSet { slot, .. } => Some((5, slot, 0)),
+        Mode::FanSet { slot, .. } => Some((8, slot, 0)),
         Mode::Volume { slot, .. } => Some((1, slot, 0)),
         Mode::Dial { of: Dial::Card(slot), .. } => Some((2, slot, 0)),
         Mode::Dial { of: Dial::Nest, .. } => Some((6, 0, 0)),
@@ -2696,14 +2731,14 @@ type Transition = motion::Kind;
 fn depth(mode: &Mode, machine: &Machine) -> u8 {
     match mode {
         Mode::LightList { .. } | Mode::Dial { .. } | Mode::Volume { .. } | Mode::Camera { .. }
-        | Mode::OptionList { .. } | Mode::CoverSet { .. } | Mode::Settings { .. }
+        | Mode::OptionList { .. } | Mode::CoverSet { .. } | Mode::FanSet { .. } | Mode::Settings { .. }
         | Mode::AlarmView { .. } | Mode::ActionView { .. } | Mode::FaceView { .. } | Mode::FocusView { .. } => 1,
         // A lamp's own card opens straight to its dimmer; a room's, from its list.
         Mode::LightDim { slot, .. } => match machine.cards.cards.get(*slot) {
             Some(Card::Lights(card)) if card.lights.len() > 1 => 2,
             _ => 1,
         },
-        Mode::Members { .. } | Mode::Sources { .. } | Mode::DialList { .. } | Mode::SettingSet { .. } | Mode::ThemePick { .. } | Mode::Prompt { .. }
+        Mode::Members { .. } | Mode::Sources { .. } | Mode::FanList { .. } | Mode::DialList { .. } | Mode::SettingSet { .. } | Mode::ThemePick { .. } | Mode::Prompt { .. }
         | Mode::AlarmPad { .. } | Mode::AlarmOpen { .. } | Mode::AlarmModes { .. } => 2,
         Mode::SettingsPad { .. } => 1,
         Mode::LightWarmth { slot, light, .. } | Mode::LightHue { slot, light, .. } => {
@@ -2910,7 +2945,8 @@ mod tests {
     fn every_menu_action_has_an_icon_it_carries() {
         let actions = [Action::Back, Action::Switch(true), Action::Switch(false), Action::Play(true), Action::Play(false),
                        Action::Warmth, Action::Colour, Action::Next, Action::Previous, Action::Members, Action::Source,
-                       Action::Open, Action::Close, Action::NestDial, Action::Run, Action::Face(0)];
+                       Action::Open, Action::Close, Action::Direction, Action::Oscillate, Action::Presets,
+                       Action::NestDial, Action::Run, Action::Face(0)];
         for action in actions {
             let (icon, ..) = menu_item(action, None);
             assert!(icons::lookup(&icon, "").is_some(), "{action:?}: {icon}");
@@ -3075,6 +3111,27 @@ fn menu_item(action: Action, now: Option<String>) -> (String, String, String) {
         }
         Action::Open => ("mdi:arrow-up-bold", tr!("menu.open"), tr!("menu.open_hint")),
         Action::Close => ("mdi:arrow-down-bold", tr!("menu.close"), tr!("menu.close_hint")),
+        Action::Direction => {
+            let under = match now {
+                Some(now) => tr!("menu.choose_now", now = now),
+                None => tr!("menu.direction_hint").to_owned(),
+            };
+            return ("mdi:arrow-left-right".to_owned(), tr!("menu.direction").to_owned(), under);
+        }
+        Action::Oscillate => {
+            let under = match now {
+                Some(now) => tr!("menu.choose_now", now = now),
+                None => tr!("menu.choose").to_owned(),
+            };
+            return ("mdi:arrow-oscillating".to_owned(), tr!("menu.oscillate").to_owned(), under);
+        }
+        Action::Presets => {
+            let under = match now {
+                Some(now) => tr!("menu.choose_now", now = now),
+                None => tr!("menu.choose").to_owned(),
+            };
+            return ("mdi:tune-variant".to_owned(), tr!("menu.presets").to_owned(), under);
+        }
         Action::NestDial => ("mdi:thermometer", tr!("menu.nest_dial"), tr!("menu.nest_dial_hint")),
         Action::Run => ("mdi:play", tr!("menu.run"), tr!("menu.run_hint")),
         // Named by its face (face_item); this only if it went meanwhile.
