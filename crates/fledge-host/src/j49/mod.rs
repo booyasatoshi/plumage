@@ -15,14 +15,14 @@ pub mod usb;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fledge_core::j49::flasher::{self, Flasher, Nand};
 use fledge_core::j49::{jffs2, kernel};
 use fledge_core::j49::nand::{self as layout, Environment, PAGES_PER_BLOCK, PAGE_RAW};
 use fledge_core::j49::omap;
 use fledge_core::patch::{self, changes_text};
-use fledge_core::{Device, Result, Slot};
+use fledge_core::{Device, Error, Result, Slot};
 
 use crate::device::{CancelFlag, Unit, HOLD_BUTTON, WAIT_USB_BOOT_STAGE};
 use crate::flow::{failure, private_dir, screen_builder, seconds, start_log, stored_pki, Config, HandBack};
@@ -57,6 +57,24 @@ fn generation(wanted: Option<Device>, env: &Environment, usb: Device) -> Device 
     wanted.or_else(|| env.device()).unwrap_or(usb)
 }
 
+/// The boot ROM opened and its ASIC ID read. The ROM gives up on USB and
+/// comes back every few seconds until it's answered, so one opened as it
+/// leaves fails its first read (macOS: 0xe00002ed): it's opened again.
+/// Nothing has been sent to it yet.
+fn answering_rom() -> Result<(String, Pipe, Vec<u8>)> {
+    let until = Instant::now() + seconds(20);
+    loop {
+        let (port, mut rom) = usb::open_rom(seconds(10))?;
+        match omap::probe(&mut rom) {
+            Ok(asic) => return Ok((port, rom, asic)),
+            Err(Error::Io(error)) if Instant::now() < until => log::info!("OMAP boot ROM left USB: {error}; opening it again"),
+            Err(error) => return Err(error),
+        }
+        drop(rom);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 /// From the boot ROM to the flasher running from SDRAM: the ASIC ID,
 /// x-loader into SRAM, then x-loader (re-enumerated) loads the flasher.
 /// Returns the ASIC ID too. The one x-loader serves both generations: Nest's
@@ -66,8 +84,7 @@ pub(crate) fn load_flasher() -> Result<(Vec<u8>, Flasher<Pipe>)> {
     if assets::XLOADER.is_empty() {
         return Err(failure("this build has no x-loader (it needs Docker to build)"));
     }
-    let (port, mut rom) = usb::open_rom(seconds(10))?;
-    let asic = omap::probe(&mut rom)?;
+    let (port, mut rom, asic) = answering_rom()?;
     log::info!("OMAP boot ROM at {port}, ASIC ID {}", asic.iter().map(|b| format!("{b:02x}")).collect::<String>());
     omap::load_first_stage(&mut rom, assets::XLOADER)?;
     drop(rom);
