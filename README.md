@@ -1,446 +1,168 @@
+<p align="center">
+  <img src="assets/icon/plumage.png" width="128" height="128" alt="Plumage">
+</p>
+
 # Plumage
 
-Plumage brings local Home Assistant controls and Porcelain, Aurora, Cobalt,
-Juniper and Ember themes to
-Nest thermostat displays. It uses MQTT and includes its own Home Assistant
-integration, sidebar editor and previews. All themes share dimensional entity
-artwork, and an assigned HA area's photo can blend into the thermostat card.
-An unassigned Nest keeps the Nest artwork.
+Plumage turns a Nest thermostat running [Thaw](https://github.com/booyasatoshi/thaw)
+into a local Home Assistant controller. Choose the devices, arrange their cards,
+and decide what appears when someone approaches the Nest. Turn its ring to
+browse and adjust supported controls; use the Plumage sidebar to configure and
+preview the result.
 
-## Home Assistant integration
+The Home Assistant integration, sidebar editor, previews, artwork and schedule
+card ship together. They communicate with the thermostat over your MQTT broker.
+A Google account is not required for this local connection.
 
-Add this repository as an **Integration** custom repository in HACS, then
-install **Plumage**, restart Home Assistant and add the Plumage integration.
-The component lives at `custom_components/plumage`.
+## Why Plumage exists
 
-To replace an existing Fledge installation, stop Home Assistant and run
-`migrate_config.py --config /path/to/home-assistant` to preview the migration;
-add `--apply` to preserve the existing entries and settings under Plumage.
-Replace the old component directory with `custom_components/plumage`, then
-start Home Assistant. See [installation and migration](docs/PLUMAGE.md).
+Plumage is a fork of
+[sysmoon14's Fledge Home Assistant integration](https://github.com/sysmoon14/fledge-homeassistant),
+built on the thermostat work in [Fledge](https://github.com/sysmoon14/fledge)
+and [unfr0zen](https://github.com/unfr0zen/unfr0zen). The fork gives the Home
+Assistant companion its own identity and release cycle while supporting Thaw's
+expanded themes, shared dimensional artwork, room photographs and broader
+controller use.
 
-The firmware source inherited from [Fledge](https://github.com/sysmoon14/fledge)
-remains below. Current firmware development uses
-[Thaw](https://github.com/booyasatoshi/thaw), retaining unfr0zen's current sensor
-support and signed update engine.
+Plumage's work focuses on clear device names, useful configuration, consistent
+previews and honest reporting of what each thermostat supports. The inherited
+MQTT card protocol and saved identifiers remain compatible. The fork does not
+change the ownership or credit for its upstream foundations.
 
-## Fledge firmware reference
+## What it does
 
-<p align="center">
-  <img src="assets/icon/fledge.svg" width="128" height="128" alt="Fledge: a bird leaving the Nest's lit dial">
-</p>
+- Arrange cards for lights, climate devices, media players, locks, scenes,
+  cameras, alarms and supported status entities.
+- Preview Porcelain, Aurora, Cobalt, Juniper, Ember and the classic Nest look.
+  Change the physical display theme when the firmware exposes that capability.
+- Share dimensional device and weather artwork across themes, with state-aware
+  images for doors, gates, garages and curtains.
+- Use a Home Assistant area's photograph for the thermostat card, with a
+  transparent edge that blends into its theme.
+- Configure the glance, wake and presence behavior, notifications, timers and
+  schedule cards supported by the installed thermostat firmware.
+- Combine a forecast weather entity with live station measurements, including
+  Ambient Weather sensors, instead of depending only on a forecast provider.
+- Show friendly thermostat names, reported network addresses and paired Nest
+  temperature sensor details in the device editor.
 
-<h1 align="center">Fledge</h1>
+A status card does not imply control support. Features requiring a newer
+thermostat protocol are enabled only when the installed firmware supports them.
+See [configuration and compatibility](docs/PLUMAGE.md).
 
-<p align="center">
-  <b>Your Nest thermostat, out of the nest.</b><br>
-  Root a Nest Learning Thermostat over USB, cut it loose from Google's cloud, and put Home Assistant on its own screen.<br>
-  <a href="https://sysmoon14.github.io/fledge/">See it move: a 50-second walk through the screens</a> · <a href="https://sysmoon14.github.io/fledge/docs/"><b>Read the documentation</b></a>
-</p>
+## Install
 
-<p align="center">
-  <a href="https://github.com/sysmoon14/fledge/releases"><img src="https://img.shields.io/github/v/release/sysmoon14/fledge?color=F15A00&label=thermostat" alt="Latest thermostat release"></a>
-  <a href="https://github.com/sysmoon14/fledge-homeassistant"><img src="https://img.shields.io/github/v/release/sysmoon14/fledge-homeassistant?color=F15A00&label=home%20assistant" alt="Latest Home Assistant integration"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/sysmoon14/fledge?v=1" alt="GPL-3.0"></a>
-</p>
+Use Home Assistant **2026.3 or later**, its MQTT integration, and a compatible
+Thaw installation with panel support connected to the same broker.
 
-<p align="center">
-  <img src="assets/screens/fledge.png" width="100%" alt="Five screens in Fledge's look: the thermostat heating with 22 minutes to go, a lamp at 60%, a speaker's album art, the glance with the time and weather, and the thermostat's Settings.">
-</p>
+1. In HACS, add `https://github.com/booyasatoshi/plumage` as an
+   **Integration** custom repository and install **Plumage**.
+2. Restart Home Assistant.
+3. Open **Settings → Devices & services**, accept the discovered Plumage
+   thermostat or choose **Add integration → Plumage**.
+4. Open **Plumage** in the sidebar to choose cards and display settings.
 
-<p align="center">
-  <img src="assets/screens/cards.png" width="100%" alt="Five screens in the Nest's own look: the device chooser on a reading lamp's card, the lamp's warmth dial, another heating zone that is heating, a speaker's album art and progress, and the lamp's colour dial.">
-  <br>
-  <sub>Fledge's look (top) is the default. The Nest's own look (bottom) is one setting away: Settings → Theme on the thermostat.</sub>
-</p>
+For a manual installation, copy `custom_components/plumage` into the same path
+under your Home Assistant configuration directory. Alternatively, extract the
+release's `plumage.zip` into `custom_components/plumage` under your configuration
+directory. Restart Home Assistant afterward.
 
-The Nest's ring is the best physical control in the house. Fledge keeps it, and
-keeps everything the Nest does well (heating, learning, safety, its own menus),
-then hands it the rest of your home:
+### Migrating from Fledge
 
-- **Local, cloud-free control.** MQTT, Matter (over Wi-Fi or Thread) or
-  Zigbee, on your own network. No Google account, no internet needed.
-- **Home Assistant on the thermostat's screen.** Walk up, and your devices
-  show zoomed out around the thermostat: turn to browse, press to open. Dim
-  lights, set their warmth and colour, set other heating zones, turn a
-  speaker up and see what's playing, arm and disarm your alarm with its code
-  entered on the ring, all with the Nest's own clicks.
-- **A thermostat card and Settings of its own.** The thermostat's dial,
-  Eco, heating on or off and a hot water boost, and its everyday Settings
-  (Eco temperature, Home/Away Assist, Auto-Schedule, Early-On, Sunblock,
-  units, Fledge updates), in the same style. Nest's own menus are a press
-  away for the rest, and Nest's own dial is a setting.
-- **It feels native.** Drawn at 60 frames a second, in Fledge's own look or
-  the Nest's (Settings → Theme), in the language the Nest is set to (English
-  or Dutch are supported at this moment). On an open card, press for its options and long press to switch
-  a light, pause the music or run a scene.
-- **Updates from Home Assistant.** The thermostat's software updates from
-  an ordinary Home Assistant update entity, signed, with automatic rollback.
-
-The cards come with the **[Fledge integration for Home Assistant](https://github.com/sysmoon14/fledge-homeassistant)**:
-pick your devices, and choose (or automate) what the thermostat wakes to.
-
-> [!WARNING]
-> **Fledge has been tested on exactly one thermostat.** That's a Nest Learning
-> Thermostat (3rd generation) on Nest firmware **6.4-8**, a European model with
-> a Heat Link driving heating and hot water, set up with **MQTT and Home
-> Assistant**. Nothing else has been tested with Fledge: other generations, other
-> firmware versions, US or multi-stage wiring, heat pumps, cooling, Matter,
-> Zigbee and Thread. They may work, since Fledge builds on
-> [unfr0zen](https://github.com/unfr0zen/unfr0zen), which was tested more widely
-> ([Supported thermostats](#supported-thermostats)), but Fledge changes a lot on
-> top of it. If you run it on anything else, you are the first.
-
-> [!CAUTION]
-> **This rewrites the flash of the device that runs your heating.** A failed run
-> or a bad patch can leave the thermostat unbootable, or running without
-> controlling your heating or cooling. Back up the NAND before the first run
-> ([Undo it](#undo-it)) and have another way to heat or cool the house while you
-> test.
->
-> Claude Code has been used throughout Fledge's development. Fledge comes
-> **without any warranty**: you use it at your own risk ([Disclaimers](#disclaimers)).
-
-> [!TIP]
-> **[The documentation](https://sysmoon14.github.io/fledge/docs/)** covers
-> everything in more depth: [installing](https://sysmoon14.github.io/fledge/docs/install.html), [the Home Assistant
-> integration](https://sysmoon14.github.io/fledge/docs/integration.html), [the cards and ring](https://sysmoon14.github.io/fledge/docs/cards.html),
-> [the glance](https://sysmoon14.github.io/fledge/docs/glance.html), [the panel](https://sysmoon14.github.io/fledge/docs/panel.html),
-> [automations](https://sysmoon14.github.io/fledge/docs/automations.html), [updates](https://sysmoon14.github.io/fledge/docs/updates.html) and
-> [troubleshooting](https://sysmoon14.github.io/fledge/docs/troubleshooting.html).
-
-## How it works
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.svg">
-  <img alt="Inside the thermostat, Nest's nlclient app still runs the screen and drives the backplate's heating and cooling wires. nestlocal stands in for Nest's cloud on 127.0.0.1: it reaches an MQTT broker and Matter controllers over Wi-Fi, a Zigbee coordinator through the 802.15.4 radio over SPI, and a Thread border router through OpenThread's ot-daemon and the same radio, which carries Matter over Thread. Nest's and Google's servers are resolved to 0.0.0.0 in /etc/hosts." src="assets/overview-light.svg">
-</picture>
-
-Nest's own app, nlclient, keeps running the thermostat: the heating, the
-schedule, the learning. Fledge adds **nestlocal** beside it, which stands in for
-Google's cloud and speaks MQTT, Matter and Zigbee instead. For the home screen
-cards, nlclient hands its display and ring to nestlocal while the cards show,
-including the thermostat's own card and Settings; nestlocal sets the
-thermostat through the same settings Home Assistant uses. nlclient's own
-screens come back for Nest's dial and More Nest settings.
-
-## What you get
-
-| | Stock | With Fledge |
-|-|-|-|
-| Control from | the Nest/Google Home app, through Google's cloud | Home Assistant or any MQTT client, Matter controller or Zigbee coordinator, on your network |
-| On its screen | the thermostat | the thermostat, plus your lights, other heating zones and speakers (MQTT with Home Assistant); or only your cards, as a panel (turn off **Act as a thermostat**); or Home Assistant decides when to heat, from your radiator valves, with the Nest's own schedule as the fallback (**Heating control by Home Assistant**) |
-| Internet access | required | not needed: the unit only has to join your Wi-Fi |
-| Nest and Google servers | always contacted | blocked with Block cloud (`--block-cloud`) |
-| Integrations | none | MQTT, Matter over Wi-Fi or Thread, Zigbee router |
-| Updates | Google's | signed releases, installed from Home Assistant, rolled back if they fail |
-| Extras | none | SSH (`--ssh`), Doom (`--doom`), whole-NAND backup and restore |
-
-## Supported thermostats
-
-**Fledge supports the Nest Learning Thermostat (3rd and 2nd generation).**
-2nd generation support is new in v0.11.0: see below for what has been
-tested.
-
-> [!IMPORTANT]
-> **Not supported: the Nest Learning Thermostat (1st generation), the Nest
-> Thermostat E and newer Nests.** Fledge's app recognises them, tells you so,
-> and does nothing to them. **For those, use
-> [unfr0zen](https://github.com/unfr0zen/unfr0zen).**
-
-On a 2nd generation Nest, Fledge's cards run on its smaller, slower display
-with 58 MB of memory: the cards keep fewer screens ready, and the chooser's
-cards zoom without the glow round the chosen one. **More Nest settings** shows
-how to open the Nest's own Settings by hand (press, then choose Settings),
-as its firmware takes no press from Fledge.
-
-| Device | Codename | SoC | MQTT | Matter (Wi-Fi) | Matter (Thread) | Zigbee |
-|-|-|-|-|-|-|-|
-| Nest Learning Thermostat (3rd generation) | `diamond3` | i.MX6SoloX | Tested | Tested | Tested | Tested |
-| Nest Learning Thermostat (2nd generation) | `j49` | TI AM3703 | Tested with Fledge | Untested | Untested | Untested |
-
-*Tested*: on a unit, by upstream unfr0zen, before Fledge's changes. Fledge
-itself has been tested on these:
-
-| | Generation | Nest firmware | Setup |
-|-|-|-|-|
-| Tested with Fledge | 3rd | 6.4-8 | European, Heat Link, heating and hot water, MQTT with Home Assistant |
-| Tested with Fledge | 2nd | 5.9.4-5 | Two units: on the bench and as a panel without heating (Act as a thermostat off), MQTT with Home Assistant |
-| Tested by upstream unfr0zen | 3rd | 5.6-7, 5.9.1-6, 5.9.4-5, 5.9.5-2, 6.0-6, 6.2-27, 6.3-5, 6.4-8, 6.5-14 | |
-| Tested by upstream unfr0zen | 2nd | 5.9.1-6, 5.9.4-5 | |
-
-Upstream's rows are for unfr0zen's own code. Fledge carries the reviewed nlclient
-shapes for the 3rd generation's 5.9.4-5, 6.0-6, 6.3-5, 6.4-8 and both 6.5-14
-builds and the 2nd generation's 5.9.4-5.
-
-Other firmware versions aren't blocked: the patch finds what it changes by its
-structure and keeps the stock nlclient beside the run log. Running Fledge on
-something not in the first row? [Open an issue](https://github.com/sysmoon14/fledge/issues/new)
-with the run log, whether it worked or not.
-
-The home screen cards are developed and tested on the 3rd generation.
-
-- **Matter and sleep:** the thermostat sleeps and wakes for a controller's
-  messages, and a controller looking it up wakes it too.
-- **Thread and Zigbee** share the thermostat's 802.15.4 radio (an
-  EM357 or EM3581 on SPI), so only one of them can be on, and on European
-  models either one replaces the wireless Heat Link connection. Zigbee drives
-  it directly; Matter over Thread goes through OpenThread's `ot-daemon`.
-
-MQTT, Matter and Zigbee are nestlocal's: choosing any of them installs it on the
-thermostat. With MQTT or Matter, the thermostat reaches the broker or the
-controller over Wi-Fi, joined from its own menu (Settings → Network); the
-network doesn't need internet access.
-
-### Tested firmware
-
-| Device | Nest firmware |
-|-|-|
-| Nest Learning Thermostat (3rd generation) | 5.9.4-5, 6.3-5, 6.4-8, 6.5-14 |
-| Nest Learning Thermostat (2nd generation) | 5.9.4-5 |
-
-Other versions aren't blocked: Fledge patches them on their structure and
-keeps the stock nlclient beside the run log. Running a version not listed here?
-[Open an issue](https://github.com/sysmoon14/fledge/issues) with the run log.
-
-## Get started
-Step by step, with pictures: [Install on the thermostat](https://sysmoon14.github.io/fledge/docs/install.html), then [add it to Home Assistant](https://sysmoon14.github.io/fledge/docs/integration.html).
-
-
-1. **A micro-USB data cable.** Charge-only cables won't work.
-2. **The Fledge app.** Download it from the
-   [latest release](https://github.com/sysmoon14/fledge/releases/latest), under
-   Assets:
-
-   | Your computer | Download |
-   |-|-|
-   | Mac (macOS 13 or later) | `Fledge-macos-universal-<version>.zip` |
-   | Windows | `Fledge-windows-x86_64-<version>.zip`, or `-arm64` |
-   | Linux (glibc 2.28 or later) | `Fledge-linux-x86_64-<version>.tar.gz`, or `-arm64`, `-riscv64` |
-
-   Or build it yourself with the steps in [BUILDING.md](BUILDING.md).
-3. **Set it up:** open the app and follow **Set up**: connect the thermostat,
-   give it your Home Assistant's MQTT broker, choose its features, then review
-   and patch. Review offers to back up the whole NAND first (**Back up, then
-   patch**, the default); take it on the first run.
-4. **In Home Assistant:** the thermostat appears through MQTT. Add the
-   [Fledge integration](https://github.com/sysmoon14/fledge-homeassistant) to put
-   your devices on its screen: download it, restart Home Assistant, then add it.
-
-   [![Open the Fledge repository in Home Assistant's Marketplace (HACS)](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sysmoon14&repository=fledge-homeassistant&category=integration)
-   [![Add the Fledge integration to Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=fledge)
-
-<p align="center">
-  <img src="assets/screens/app.png" width="720" alt="The Fledge app's Set up page: Connect your thermostat, with the three steps and a 3rd generation thermostat found over USB.">
-</p>
-
-- **macOS:** the app is signed ad hoc, not notarized: run
-  `xattr -dr com.apple.quarantine Fledge.app`, or allow it under System Settings → Privacy & Security.
-- **Linux:** run it as your normal user, after the one-time USB setup below.
-
-<details>
-<summary>Linux: USB access and runtime dependencies</summary>
-
-Run both the app and CLI as your normal user, without `sudo`. Both need the
-same one-time udev setup below; neither requests elevated privileges. Keep the
-`70-` prefix: the rule has to run before systemd's `73-seat-late.rules` for
-`uaccess` to grant the active local user USB access.
+Stop Home Assistant, back up its configuration and run:
 
 ```sh
-sudo tee /etc/udev/rules.d/70-fledge.rules > /dev/null <<'EOF'
-# i.MX ROM serial download, recovery U-Boot
-ATTRS{idVendor}=="15a2", ATTRS{idProduct}=="0071", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-ATTRS{idVendor}=="18d1", ATTRS{idProduct}=="4ee0", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-# the recovery initramfs shell and the Nest application's console
-ATTRS{idVendor}=="0525", ATTRS{idProduct}=="a4a7", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-ATTRS{idVendor}=="0525", ATTRS{idProduct}=="b4a4", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-ATTRS{idVendor}=="2464", ATTRS{idProduct}=="0030", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-ATTRS{idVendor}=="2464", ATTRS{idProduct}=="0031", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-# 2nd generation: the OMAP boot ROM (and x-loader, the flasher), the Nest application's gadget
-ATTRS{idVendor}=="0451", ATTRS{idProduct}=="d00e", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-ATTRS{idVendor}=="2464", ATTRS{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-ATTRS{idVendor}=="2464", ATTRS{idProduct}=="0002", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
-EOF
-sudo udevadm control --reload-rules && sudo udevadm trigger
+python3 migrate_config.py --config /path/to/home-assistant
+python3 migrate_config.py --config /path/to/home-assistant --apply
 ```
 
-Reconnect the unit afterwards if it is already plugged in. The same rules cover
-both the USB device and its HID/serial interfaces as it switches recovery modes.
+The first command previews the migration. The second backs up the affected
+files and preserves existing entry, entity and device IDs, selected cards and
+options under the Plumage domain. Replace the old component with
+`custom_components/plumage` before restarting. Remove the old Fledge HACS
+record to prevent it reinstalling the previous component. See the
+[migration details](docs/PLUMAGE.md#replace-an-existing-fledge-installation).
 
-Logs go to `~/.local/share/fledge/logs/<timestamp>/fledge.log` (or under
-`$XDG_DATA_HOME` when set).
+## Versions and updates
 
-| Dependency | Why |
-|-|-|
-| A Wayland or X11 desktop with OpenGL or Vulkan drivers (Arch: `mesa`, or your GPU's driver) | Draws the window. |
-| `xdg-desktop-portal` and the backend for your desktop (Arch: `xdg-desktop-portal-gtk`, `-kde` or `-gnome`) | The file picker for the MQTT CA certificate. |
-| `libudev` (part of systemd) | USB access. |
+Plumage starts its own release series at **1.0.0**; the earlier **0.24.0**
+identifier was inherited from Fledge. The integration manifest is the single
+source for the Plumage version. The bundled sidebar and schedule card use the
+same release and are delivered together. Patch releases fix behavior, minor
+releases add compatible features, and major releases identify breaking changes.
 
-</details>
+**Thaw firmware has a separate version.** It runs on the thermostat and includes
+the device service and native display code. Nest's original system software
+and the MQTT card protocol have their own identifiers as well. The editor
+labels these explicitly; they are not additional Plumage card versions.
+Updating Plumage does not install or automatically check for thermostat firmware.
+Choose firmware updates separately through the thermostat's update entity.
 
-## The app and the command line
+See [the changelog](CHANGELOG.md) for improvements and compatibility notes.
 
-**App:** Set up is one guided flow: Connect, Home Assistant (the broker, and
-updates through it), Features (how the Nest switches your boiler, blocking Google, Matter, Zigbee, SSH with a key
-it can create, and password login off unless you allow it, the USB console,
-Doom), then Review, which shows the choices,
-offers the whole-NAND backup and folds away the developer options (dry run,
-slot, device, entry point, overlay, another cloud, backplate simulator). The run
-shows in place, and Done says what to do next. The sidebar's other pages are
-Backups (the whole-NAND images the app keeps, with back up, restore and delete),
-Logs (every run's steps and log), About and, under Tools, the 3rd generation's
-application boot and a serial console on a patched unit's USB root shell. The
-external temperature option isn't in the app: on a 3rd generation unit, turn it
-on from Home Assistant with the Nest's **External temperature** switch (the unit
-reboots into it), or patch with `--external-temperature`.
-On a Heat Link model with no Heat Link (or with Zigbee or Thread on), answer
-**Wired to the Nest's base, or no Heat Link** under Your heating, or turn on the
-Nest's **Works With Nest boiler** switch in Home Assistant later (the unit
-reboots into it); without it the Nest stops with error H71 or H74.
+## Remaining work
 
-**CLI (Linux and macOS):** the same executable, run with arguments, works from a
-terminal, over SSH or headless, with a few things the app doesn't have
-(`--nand-image`, `verify`, `uboot`, `nlclient`). The executable is `fledge`; on
-macOS it is `Fledge.app/Contents/MacOS/fledge`.
-Windows has the app only.
-```
-fledge [OPTIONS] [COMMAND]
+- Improve discovery and presentation of optional device diagnostics across
+  firmware families. An address or paired-sensor list can only be shown when
+  Home Assistant or the firmware reports it.
+- Expand artwork coverage and refine the browser preview as more entity types
+  and supported thermostat capabilities are added.
+- Keep the local weather configuration useful for station integrations with
+  incomplete device classes and unavailable readings.
+- Coordinate future display features with Thaw through explicit protocol
+  capabilities. Continuous camera video and reliable detached sensor operation
+  remain firmware work; the existing camera view uses periodically refreshed
+  JPEG images. This Plumage release does not resolve those firmware gaps.
 
-Commands:
-  backup    Back up the whole NAND to a file, checked with a second read
-  verify    Compare a NAND backup with the NAND
-  restore   Write a verified NAND backup back to the NAND
-  boot      Boot the application firmware (3rd generation)
-  uboot     Load recovery U-Boot over USB and leave it at its prompt (3rd generation)
-  nlclient  Patch a local stock nlclient, or restore it from its undo journal
+## Source layout and development
 
-Common options:
-  --device <GEN>         the generation, instead of the USB identity
-  --backup              Save the original root volume before patching
-  --dry-run             List the changes, write nothing
-  --mqtt <URL>          Relay to this MQTT broker
-  --updates             Install Fledge's signed releases from Home Assistant (needs --mqtt)
-  --matter              Serve the unit over Matter (default code 0347-100-5534)
-  --matter-thread       Serve Matter over Thread too (replaces Heat Link; excludes --zigbee)
-  --zigbee              Join a Zigbee network as a router (replaces Heat Link)
-  --external-temperature  Regulate from temperatures sent to it; turns off Bluetooth (3rd generation)
-  --doom                Install Doom, launched from the Fledge page in the Nest's settings
-  --ssh                 Run an SSH server on the unit
-  --ssh-key-only        SSH takes the --ssh-public-key only, refusing root's password
-  --block-cloud         Cut the unit off from Nest's and Google's servers
-```
-Run it with `--help` for every option.
+`custom_components/plumage` is the installable integration; its `frontend`
+directory contains the bundled browser modules and assets. `migrate_config.py`
+handles the Fledge-to-Plumage configuration migration. Installation, MQTT and
+development details are in [docs/PLUMAGE.md](docs/PLUMAGE.md).
 
-**On the thermostat:** Fledge adds a page to the Nest's own Settings for what
-you turned on: Matter's pairing code and QR, Zigbee pairing, and Doom.
+The repository retains historical Fledge firmware source and notices for
+provenance. Current thermostat firmware development and firmware releases live
+in [Thaw](https://github.com/booyasatoshi/thaw). Plumage's release workflow
+packages only the Home Assistant component as `plumage.zip`.
 
-## Updating
-More in [Updates](https://sysmoon14.github.io/fledge/docs/updates.html), including test releases.
+## Credits and license
 
+Plumage is maintained by [booyasatoshi](https://github.com/booyasatoshi) and
+retains the [GNU General Public License v3.0](LICENSE). Upstream authors retain
+their copyrights and all bundled third-party licenses remain in effect.
 
-- **The thermostat:** a unit patched with updates on (the app's default with
-  Home Assistant; `--updates` on the command line) shows a Home Assistant update
-  entity. Releases are signed; the unit checks the signature, installs, and
-  rolls back by itself if the new build doesn't come up. It checks daily, and
-  whenever the Fledge integration updates. With updates off it never checks,
-  shows no update entity (and removes one an earlier patch left), and only a new
-  patch from the app brings it a newer build.
-- **The app:** release builds check for a newer release when they start and
-  offer to install it. Development builds never update.
+- **[sysmoon14](https://github.com/sysmoon14)** created
+  [Fledge](https://github.com/sysmoon14/fledge) and
+  [Fledge Home Assistant](https://github.com/sysmoon14/fledge-homeassistant):
+  the local card protocol, Home Assistant editor and controls on which Plumage
+  builds. The integration was imported from commit
+  `2fc3bbda351d78e743b9a9156d4b2adb55b9ef7d`.
+- **Will, [will-tm](https://github.com/will-tm)**, wrote nearly all of
+  [unfr0zen](https://github.com/unfr0zen/unfr0zen), including the USB access,
+  recovery and NAND backup foundation, native-client patching, hardware reverse
+  engineering and `nestlocal` local MQTT, Matter and Zigbee support.
+  **[calin2k](https://github.com/calin2k)** also contributed to unfr0zen.
+- **[Home Assistant](https://www.home-assistant.io/)** and its contributors
+  provide the integration framework, registries, selectors, MQTT transport
+  and frontend components used here.
+- **[Bas Milius](https://github.com/basmilius/meteocons)** provides Meteocons
+  weather illustrations under the MIT license; the retained notice is beside
+  the [weather assets](custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt).
+- **The DM Sans and Outfit project authors** provide the bundled fonts under
+  the SIL Open Font License. Their notices remain in
+  [frontend/fonts](custom_components/plumage/frontend/fonts).
+  **[Pictogrammers](https://pictogrammers.com/library/mdi/)** and
+  **[Google](https://github.com/google/material-design-icons)** provide the
+  Material icon families used by the interface and inherited assets.
 
-## Undo it
-- **Before the first run:** Review's **Back up, then patch**, or the app's
-  Backups page, Back up unit (or `fledge backup`), saves the whole NAND to a
-  file, checked with a second read. `fledge verify` compares a backup with
-  the unit.
-- **To go back to stock:** Restore to unit (or `fledge restore`) writes
-  that backup back to the unit.
-- `--backup` also saves the original root volume before each patch.
+The retained firmware sources also credit NXP's U-Boot, BusyBox, Project CHIP's
+rs-matter, OpenThread, Silicon Labs' Gecko SDK/EmberZNet, ozkl's doomgeneric,
+id Software's DOOM, Quarkslab's security research, evan-hoddinott's diamond3
+loader and ajb142's cuckoo loader. Those components keep their own licenses,
+including GPL-2.0-family terms and the DOOM shareware terms where applicable.
 
-## When something is wrong
-**The app doesn't see the thermostat.** Use a USB cable that carries data:
-charge-only cables are the usual cause. Connect to the USB port on the back of
-the detached display, not the power-only USB port on a European stand or Heat
-Link base. On Linux, add the
-[udev rule](#get-started) and reconnect the unit.
-
-**Windows stops with `ACM interface for 18d1:4ee0 did not appear` (3rd generation).**
-An Android driver installed earlier has claimed the recovery device, so its
-console gets no COM port. While the thermostat is in recovery, open Device
-Manager, find **Android Bootloader Interface**, choose Update driver → Browse
-my computer → Let me pick → Universal Serial Bus devices → **USB Composite
-Device**. The choice persists; run again.
-
-**macOS won't open the app.** It is signed ad hoc, not notarized: run
-`xattr -dr com.apple.quarantine Fledge.app`, or allow it under System
-Settings → Privacy & Security.
-
-**Home Assistant shows the thermostat offline.** The availability topic is
-online only while the thermostat's app calls in to nestlocal and nestlocal is
-connected to the broker. Check that the unit is on Wi-Fi (Settings → Network)
-and that it reaches the broker URL you gave it.
-
-More in [Troubleshooting](https://sysmoon14.github.io/fledge/docs/troubleshooting.html). Still stuck? [Open an issue](https://github.com/sysmoon14/fledge/issues/new) with:
-- How you ran it (app or CLI, with the options used) and the OS of your computer
-- The full log of the run
-- What the thermostat screen showed
-
-## Disclaimers
-Fledge is provided **as is, without any warranty**. We are **NOT** responsible
-for any data loss, a bricked thermostat, damage to your heating or cooling
-system, or anything else that happens to your device. By using Fledge you
-accept full responsibility for the result.
-- Modifying the thermostat voids its warranty and may break Google's services for it.
-- Matter uses the test vendor ID (0xFFF1) and test attestation; controllers treat the unit as uncertified.
-- Fledge is not affiliated with, endorsed or sponsored by Google LLC or Nest Labs.
-  Nest and Nest Learning Thermostat are trademarks of Google LLC.
-
-## Building
-See [BUILDING.md](BUILDING.md).
-
-## License
-Fledge is licensed under the [GNU General Public License v3.0](LICENSE).
-Bundled third-party components keep their own licenses: U-Boot and its patches
-(GPL-2.0+), busybox (GPL-2.0), doomgeneric (GPL-2.0), the `zbwake` kernel
-module (GPL-2.0). DOOM1.WAD is id Software's shareware episode, redistributed
-under its shareware terms.
-
-## Acknowledgements
-
-Fledge is a fork of **[unfr0zen](https://github.com/unfr0zen/unfr0zen)**, and
-it owes almost everything to **Will ([@will-tm](https://github.com/will-tm))**,
-who wrote nearly all of unfr0zen and did the hard part:
-
-- **Getting in.** Rooting the Nest over USB through the i.MX ROM's recovery
-  mode, the gen 3 entry points and loaders, and an app that handles stalled
-  serial links, refusing ROMs and secure-boot revisions it can't touch.
-- **Doing it safely.** Full NAND backups (bad blocks and all), a patch to
-  `nlclient` that finds its own way round each firmware and can always be undone,
-  and a stock client left in place whenever a firmware isn't supported.
-- **nestlocal.** Local control without Google's cloud over MQTT, Matter (Wi-Fi
-  and Thread) and Zigbee, down to the radio, hot water
-  boost, Works with Nest boilers and regulating from an external sensor.
-- **Knowing the hardware.** Reverse engineering the Nest's client, screen and
-  radios, and testing it all on real thermostats across firmware versions.
-
-Fledge's own work, Home Assistant on the thermostat's screen and its releases,
-sits on top of that foundation, and every Fledge release still carries it.
-Thanks also to [@calin2k](https://github.com/calin2k) for their contributions
-to unfr0zen.
-
-If Fledge is useful to you, please
-[star unfr0zen](https://github.com/unfr0zen/unfr0zen) too.
-
-## Credits
-
-- U-Boot (i.MX) — [NXP](https://github.com/nxp-imx/uboot-imx)
-- BusyBox — [the BusyBox project](https://busybox.net)
-- rs-matter — [Project CHIP](https://github.com/project-chip/rs-matter)
-- OpenThread — [the OpenThread project](https://github.com/openthread/openthread)
-- Gecko SDK / EmberZNet — [Silicon Labs](https://github.com/SiliconLabs/gecko_sdk)
-- doomgeneric — [ozkl](https://github.com/ozkl/doomgeneric)
-- DOOM — [id Software](https://github.com/id-Software/DOOM)
-- Material Design Icons — [Pictogrammers](https://pictogrammers.com/library/mdi/), and Material Symbols — [Google](https://github.com/google/material-design-icons)
-- CVE-2017-7932 and CVE-2017-7936 — [Quarkslab](https://quarkslab.com)
-- diamond3 official loader — [@evan-hoddinott](https://github.com/evan-hoddinott)
-- cuckoo loader (diamond/j49) — [@ajb142](https://github.com/ajb142)
+Plumage's replacement logo and project artwork have their own sources and
+provenance in this repository; the Fledge logo belongs to the upstream project.
+Plumage and Thaw are independent projects and are not affiliated with Google
+or Nest. Nest and Nest Learning Thermostat are trademarks of Google LLC.

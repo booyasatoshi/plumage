@@ -4,13 +4,29 @@
 // integration over the plumage/* websocket commands (panel.py).
 
 // Plumage's documentation, and the page for each of the panel's tabs.
-const DOCS = "https://sysmoon14.github.io/fledge/docs/";
+const DOCS = "https://github.com/booyasatoshi/plumage/blob/main/docs/PLUMAGE.md#";
+// Optional live station readings; forecast providers remain available separately.
+const WEATHER_SENSOR_FIELDS = [
+  ["temperature", "Outside temperature"],
+  ["humidity", "Outside humidity"],
+  ["apparent_temperature", "Feels like"],
+  ["dew_point", "Dew point"],
+  ["pressure", "Barometric pressure"],
+  ["wind_speed", "Wind speed"],
+  ["wind_gust_speed", "Wind gust speed"],
+  ["wind_bearing", "Wind direction"],
+  ["uv_index", "UV index"],
+  ["solar_irradiance", "Solar irradiance"],
+  ["rain_rate", "Rain rate"],
+  ["rain_total", "Rain total"],
+  ["cloud_coverage", "Cloud cover"],
+];
 const DOC_PAGES = {
-  cards: "panel.html#cards",
-  wake: "automations.html#wake-to",
-  glance: "glance.html",
-  notify: "notifications.html",
-  thermostat: "panel.html#thermostat",
+  cards: "artwork-and-room-photos",
+  wake: "mqtt-card-interface",
+  glance: "live-weather-stations",
+  notify: "mqtt-card-interface",
+  thermostat: "thermostat-names-and-details",
 };
 const ICONS = {
   light: "mdi:lightbulb",
@@ -2503,6 +2519,7 @@ class PlumagePanel extends HTMLElement {
     const mine = [...(t.own || []), ...Object.values(t.entities || {})].filter(Boolean);
     if (mine.some((id) => hass.states[id] !== this._seen[id])) {
       for (const id of mine) this._seen[id] = hass.states[id];
+      this._refreshMetadata();
       this._render();
     }
   }
@@ -2666,6 +2683,7 @@ class PlumagePanel extends HTMLElement {
       dim_off: options.dim_off !== false,
       show_thermostat: options.show_thermostat !== false,
       weather: options.weather || null,
+      weather_sensors: { ...(options.weather_sensors || {}) },
       outdoor_temperature: options.outdoor_temperature || null,
       room_sensor: options.room_sensor || null,
       names: { ...(options.names || {}) },
@@ -2856,6 +2874,21 @@ class PlumagePanel extends HTMLElement {
     this._timer = setTimeout(() => this._refresh(), 400);
   }
 
+  async _refreshMetadata() {
+    if (this._metadataBusy || Date.now() - (this._metadataAt || 0) < 2000) return;
+    this._metadataBusy = true;
+    this._metadataAt = Date.now();
+    try {
+      const result = await this._hass.callWS({ type: "plumage/thermostats" });
+      if (result.thermostats?.length) this._thermostats = result.thermostats;
+      this._render();
+    } catch (_) {
+      // Existing card controls remain usable during a metadata refresh.
+    } finally {
+      this._metadataBusy = false;
+    }
+  }
+
   async _refresh() {
     if (!this._draft || !this._current) {
       this._render();
@@ -2863,6 +2896,7 @@ class PlumagePanel extends HTMLElement {
     }
     const climate = this._current.climate;
     const d = this._draft;
+    this._refreshMetadata();
     try {
       this._preview = await this._hass.callWS({
         type: "plumage/preview",
@@ -2872,6 +2906,7 @@ class PlumagePanel extends HTMLElement {
         faces: this._facesOf(),
         glance: d.glance,
         weather: d.weather || null,
+        weather_sensors: d.weather_sensors,
         limits: this._limitsFor(this._entities()),
         focus: d.focus,
         cameras: d.cameras,
@@ -2916,6 +2951,7 @@ class PlumagePanel extends HTMLElement {
         dim_off: d.dim_off,
         show_thermostat: d.show_thermostat,
         weather: d.weather || null,
+        weather_sensors: d.weather_sensors,
         outdoor_temperature: d.outdoor_temperature || null,
         room_sensor: d.room_sensor || null,
         names: Object.fromEntries(Object.entries(d.names).filter(([, v]) => v.trim())),
@@ -2985,7 +3021,7 @@ class PlumagePanel extends HTMLElement {
     return entityIcon(id, this._hass.states[id]);
   }
 
-  // The Plumage build on the Nest: its update entity's installed version.
+  // Thaw runs on the Nest; Plumage and its bundled frontend use t.version.
   _build(short = false) {
     const t = this._current;
     const update = t.update && this._hass.states[t.update];
@@ -3200,7 +3236,9 @@ class PlumagePanel extends HTMLElement {
     for (const picker of this.shadowRoot.querySelectorAll("ha-entity-picker[data-pick]")) {
       picker.hass = this._hass;
       picker.includeDomains = picker.dataset.domain.split(",");
-      if (picker.dataset.class) picker.includeDeviceClasses = [picker.dataset.class];
+      if (picker.dataset.class) {
+        picker.entityFilter = (state) => this._matchesDeviceClass(state, picker.dataset.class);
+      }
       picker.value = picker.dataset.value || "";
       picker.label = picker.dataset.label;
       picker.disabled = picker.hasAttribute("data-disabled");
@@ -3218,6 +3256,12 @@ class PlumagePanel extends HTMLElement {
     }
   }
 
+  _matchesDeviceClass(state, deviceClass) {
+    if (!deviceClass) return true;
+    if (state?.attributes.device_class === deviceClass) return true;
+    return deviceClass === "temperature" && ["°C", "°F", "C", "F", "K"].includes(state?.attributes.unit_of_measurement);
+  }
+
   // An entity choice: Home Assistant's picker when it's loaded, else a list.
   _entityField(key, domain, label, value, disabled = false, deviceClass = "") {
     if (this._pickers) {
@@ -3228,7 +3272,7 @@ class PlumagePanel extends HTMLElement {
       .filter(
         (id) =>
           domains.includes(domainOf(id)) &&
-          (!deviceClass || this._hass.states[id].attributes.device_class === deviceClass),
+          this._matchesDeviceClass(this._hass.states[id], deviceClass),
       )
       .sort();
     return `<div class="field"><label for="pick-${key}">${esc(label)}</label><select id="pick-${key}" class="pick wide" data-input="pick" data-key="${key}" ${disabled ? "disabled" : ""}>
@@ -3296,12 +3340,12 @@ class PlumagePanel extends HTMLElement {
     let status = "";
     if (t) {
       const online = this._online(t);
-      const build = this._build(true);
+      const build = t.version;
       status = `<span class="pill ${online ? "ok" : "bad"}"><span class="dotlet"></span>${online ? "Online" : "Offline"}${build ? ` · Plumage ${esc(build)}` : ""}</span>`;
     }
     const wake = t?.entities?.wake_screen ? `<button class="btn ghost" data-act="wakenow">Wake screen</button>` : "";
-    const help = `<a class="icon" href="${DOCS}${DOC_PAGES[this._tab] || "panel.html"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this tab"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
-    return `<header class="toolbar">${menu}<h1>Plumage</h1>${picker}<span class="grow"></span>${status}${wake}${help}</header>`;
+    const help = `<a class="icon" href="${DOCS}${DOC_PAGES[this._tab] || "install"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this tab"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
+    return `<header class="toolbar">${menu}<img src="/plumage_static/plumage-logo.png?v=${esc(t?.version || "")}" width="36" height="36" alt="" style="object-fit:contain"><h1>Plumage</h1>${picker}<span class="grow"></span>${status}${wake}${help}</header>`;
   }
 
   _tabs() {
@@ -3331,7 +3375,7 @@ class PlumagePanel extends HTMLElement {
       );
     else if (t.protocol != null && t.protocol < t.needs)
       out.push(
-        `<div class="banner warn">The Nest runs an older Plumage build than this integration needs: some cards may not work until it updates (Thermostat tab).</div>`,
+        `<div class="banner warn">The Nest runs an older firmware build than this integration needs: some cards may not work until it updates (Thermostat tab).</div>`,
       );
     return out.join("");
   }
@@ -3475,7 +3519,7 @@ class PlumagePanel extends HTMLElement {
         }
         ${this._acting() ? this._limitSettings(OWN_LIMITS, "climate", this._ownRange()) : ""}
         ${this._acting() ? this._roomSettings(OWN_LIMITS) : ""}
-        ${old ? `<div class="banner warn inline">The Nest's Plumage build keeps it first until it updates (Thermostat tab).</div>` : ""}
+        ${old ? `<div class="banner warn inline">The thermostat firmware keeps it first until it updates (Thermostat tab).</div>` : ""}
         <div class="actions">${this._moves()}
           ${t.climate ? `<button class="btn ghost" data-act="more" data-id="${esc(t.climate)}">Open</button>` : ""}</div>
       </section>`;
@@ -3583,7 +3627,7 @@ class PlumagePanel extends HTMLElement {
       <div class="who"><span class="ico big"><ha-icon icon="mdi:timer-outline"></ha-icon></span>
         <span class="text"><span class="name big">${esc(this._name(id))}</span><span class="sub">Pomodoro and busy · runs on the Nest</span></span>
         ${doing ? `<span class="chip warm">${esc(doing)}</span>` : ""}</div>
-      ${old ? `<div class="banner warn inline">The Nest's Plumage build is older than the Focus card: it leaves this card out until it updates (Thermostat tab).</div>` : ""}
+      ${old ? `<div class="banner warn inline">The thermostat firmware is older than the Focus card: it leaves this card out until it updates (Thermostat tab).</div>` : ""}
       <div class="field"><label for="cardname">Name on the Nest</label>
         <input id="cardname" type="text" maxlength="40" placeholder="Focus" value="${esc(d.names[id] || "")}" data-input="name"></div>
       <div class="group"><div class="muted small">Lengths</div><div class="lengths">${lengths}</div>
@@ -3654,7 +3698,7 @@ class PlumagePanel extends HTMLElement {
     return `<section class="card detail" aria-label="Selected card">
       <div class="who"><span class="ico big"><ha-icon icon="${esc(this._icon(id))}"></ha-icon></span>
         <span class="text"><span class="name big">${esc(this._name(id))}</span><span class="sub">Glance face · nothing to control</span></span></div>
-      ${old ? `<div class="banner warn inline">The Nest's Plumage build is older than face cards: it leaves this card out until it updates (Thermostat tab).</div>` : ""}
+      ${old ? `<div class="banner warn inline">The thermostat firmware is older than face cards: it leaves this card out until it updates (Thermostat tab).</div>` : ""}
       <div class="field"><label for="cardname">Name on the Nest</label>
         <input id="cardname" type="text" maxlength="40" placeholder="${esc(FACE_NAMES[face.layout] || "Clock")}" value="${esc(d.names[id] || "")}" data-input="name"></div>
       <div class="group">
@@ -3712,7 +3756,7 @@ class PlumagePanel extends HTMLElement {
           aria-label="${esc(`${label}: ${word.toLowerCase()}`)}">
         ${
           value != null
-            ? `<div class="kv flat"><span class="small">Can be pushed past${old && push[end] ? `<span class="sub">Needs a newer Plumage on the Nest</span>` : ""}</span>
+            ? `<div class="kv flat"><span class="small">Can be pushed past${old && push[end] ? `<span class="sub">Needs newer thermostat firmware</span>` : ""}</span>
           <button class="switch ${push[end] ? "on" : ""}" role="switch" aria-checked="${!!push[end]}" aria-label="${esc(`${label}: ${word.toLowerCase()} can be pushed past`)}"
             data-act="limitpush" data-what="${what}" data-end="${end}"><span class="knob"></span></button></div>`
             : ""
@@ -3730,7 +3774,7 @@ class PlumagePanel extends HTMLElement {
           limits.temperature &&
           this._current.protocol != null &&
           this._current.protocol < OWN_LIMITS_PROTOCOL
-            ? `<div class="banner warn inline">The Nest's Plumage build is older than limits on its own card: it turns as far as it goes until it updates (Thermostat tab).</div>`
+            ? `<div class="banner warn inline">The thermostat firmware is older than limits on its own card: it turns as far as it goes until it updates (Thermostat tab).</div>`
             : ""
         }
         ${rows}
@@ -3763,7 +3807,7 @@ class PlumagePanel extends HTMLElement {
         <p class="muted small">Read-only: each room is a coloured tick at its temperature, named under the number.</p>
         ${rows.map(row).join("")}
         ${rows.length < ROOMS_MAX ? `<button class="btn ghost" data-act="roomadd">Add a room</button>` : ""}
-        ${old ? `<div class="banner warn inline">The Nest needs Plumage v0.14.0-rc.2 for this (Thermostat tab).</div>` : ""}
+        ${old ? `<div class="banner warn inline">This feature needs newer thermostat firmware (Thermostat tab).</div>` : ""}
       </div>`;
   }
 
@@ -3773,7 +3817,7 @@ class PlumagePanel extends HTMLElement {
     const shown = this._draft.cameras[id]?.show_name !== false;
     const old = !shown && this._current.protocol != null && this._current.protocol < LOCK_PROTOCOL;
     return `<div class="kv"><span>Show its name when opened<span class="sub">${shown ? "Over the bottom of the picture" : "The picture alone, edge to edge"}</span></span>${this._switch("camname", shown, "Show its name when opened")}</div>
-      ${old ? `<div class="banner warn inline">The Nest needs Plumage v0.14.0 for this (Thermostat tab).</div>` : ""}`;
+      ${old ? `<div class="banner warn inline">This feature needs newer thermostat firmware (Thermostat tab).</div>` : ""}`;
   }
 
   // Why the PIN being typed can't be saved, or "".
@@ -3812,7 +3856,7 @@ class PlumagePanel extends HTMLElement {
       }
       ${wrong ? `<p class="badtext small">${esc(wrong)}</p>` : ""}
       <p class="muted small">4 to 8 digits, entered on the ring. Five wrong tries lock it for five minutes. It keeps guests out of the Nest's menus, nothing more: it reaches the Nest over your MQTT broker as a salted hash, and Home Assistant doesn't keep the PIN itself.</p>
-      ${old ? `<div class="banner warn inline">The Nest needs Plumage v0.14.0 for these (Thermostat tab).</div>` : ""}
+      ${old ? `<div class="banner warn inline">These controls need newer thermostat firmware (Thermostat tab).</div>` : ""}
     </section>`;
   }
 
@@ -4029,6 +4073,7 @@ class PlumagePanel extends HTMLElement {
         glance: this._glanceSent(),
         night,
         weather: this._draft.weather || null,
+        weather_sensors: this._draft.weather_sensors,
         entities: this._entities().filter((id) => !isFace(id)),
       });
       this._gpreview = { ...preview, of };
@@ -4299,8 +4344,8 @@ class PlumagePanel extends HTMLElement {
       extras = `<div class="kv flat"><span>Colour the screen while heating or cooling<span class="sub">Orange or blue, as the Nest's own Farsight</span></span>${sw("gcolour", target.colour !== false, "Colour the screen while heating or cooling")}</div>`;
     } else if (layout === "agenda" && !g.calendars.length) {
       extras = `<p class="now muted">Choose a calendar below.</p>`;
-    } else if (layout === "weather" && !d.weather) {
-      extras = `<p class="now muted">Choose a weather entity below.</p>`;
+    } else if (layout === "weather" && !d.weather && !Object.keys(d.weather_sensors).length) {
+      extras = `<p class="now muted">Choose a weather provider below, or live station readings on the Thermostat tab.</p>`;
     }
     const nightNow = this._gpreview?.night_now;
     const when = face
@@ -4362,7 +4407,7 @@ class PlumagePanel extends HTMLElement {
         ${designing}
         ${cardNote}
         ${unshown ? `<div class="banner warn inline">Nothing shows the glance yet. Choose it for someone across the room or close up. <button class="btn text" data-act="tab" data-tab="wake">Wake &amp; presence</button></div>` : ""}
-        ${old ? `<div class="banner warn inline">${face ? "The Nest's Plumage build is older than face cards: it leaves them out until it updates." : "The Nest's Plumage build is older than these layouts: it shows the clock as before until it updates."} <button class="btn text" data-act="tab" data-tab="thermostat">Thermostat</button></div>` : ""}
+        ${old ? `<div class="banner warn inline">${face ? "The thermostat firmware is older than face cards: it leaves them out until it updates." : "The thermostat firmware is older than these layouts: it shows the clock as before until it updates."} <button class="btn text" data-act="tab" data-tab="thermostat">Thermostat</button></div>` : ""}
         ${face ? "" : `<div class="segs wide" role="group" aria-label="Which glance">${seg("gday", !night, "Day glance")}${seg("gnight", night, "Night glance")}</div>`}
         ${when}
         <h2>Layout</h2>
@@ -4379,7 +4424,7 @@ class PlumagePanel extends HTMLElement {
         ${usesWeather || d.weather ? this._entityField("weather", "weather", "Weather (also the Nest's own weather screen)", d.weather) : ""}
         ${calendarFields}
         ${dateFields}
-        ${t.protocol === 11 ? `<p class="now muted">The Nest's Plumage build is a little older than this panel: the date's words and order and how dim the night is wait for its update.</p>` : ""}
+        ${t.protocol === 11 ? `<p class="now muted">The thermostat firmware is a little older than this panel: the date's words and order and how dim the night is wait for its update.</p>` : ""}
         <p class="muted small">Automations can change the day's layout with the Glance layout entity. Night glance says which one is up.</p>
       </section>
     </div>`;
@@ -4457,7 +4502,7 @@ class PlumagePanel extends HTMLElement {
           <input type="radio" name="alertsound" value="${k}" ${d.alert_sound === k ? "checked" : ""} data-input="alertsound">
           <span class="text"><span class="name">${esc(label)}</span><span class="sub">${esc(sub)}</span></span></label>`,
         ).join("")}
-        ${old ? `<div class="banner warn inline">The Nest needs Plumage v0.14.0 for this (Thermostat tab).</div>` : ""}
+        ${old ? `<div class="banner warn inline">This feature needs newer thermostat firmware (Thermostat tab).</div>` : ""}
       </section>
     </div>`;
   }
@@ -4476,7 +4521,7 @@ class PlumagePanel extends HTMLElement {
     if (update) {
       const available = update.state === "on";
       const busy = update.attributes.in_progress;
-      updateRow = `<div class="kv"><span>Plumage update<span class="sub">${busy ? "Installing…" : available ? `${esc(update.attributes.latest_version)} available` : "Up to date"}</span></span>
+      updateRow = `<div class="kv"><span>Thaw firmware update<span class="sub">${busy ? "Installing…" : available ? `${esc(update.attributes.latest_version)} available` : "Up to date"}</span></span>
         <span class="actions">${check ? `<button class="btn ghost" data-act="check">Check for updates</button>` : ""}
         ${available ? `<button class="btn solid" data-act="install" ${busy ? "disabled" : ""}>Install</button>` : `<button class="btn ghost" data-act="more" data-id="${esc(t.update)}">Details</button>`}</span></div>`;
     }
@@ -4486,10 +4531,13 @@ class PlumagePanel extends HTMLElement {
         <h2>${esc(this._thermostatName())}</h2>
         ${this._nameField("devname")}
         <div class="kv"><span class="muted">Serial</span><span>${esc(t.serial)}</span></div>
-        <div class="kv"><span class="muted">Plumage on the Nest<span class="sub">nestlocal</span></span><span class="mono">${esc(this._build() || "–")}</span></div>
+        <div class="kv"><span class="muted">IP address</span><span class="mono">${esc(t.ip_address || "Not reported")}</span></div>
+        <div class="kv"><span class="muted">MAC address</span><span class="mono">${esc(t.mac_address || "Not reported")}</span></div>
+        <div class="kv"><span class="muted">Thaw firmware<span class="sub">Installed on the thermostat</span></span><span class="mono">${esc(this._build() || "Not reported")}</span></div>
         <div class="kv"><span class="muted">Nest software<span class="sub">nlclient</span></span><span>${esc(t.sw_version || "–")}</span></div>
         <div class="kv"><span class="muted">Card protocol</span><span class="${t.protocol != null && t.protocol < t.needs ? "badtext" : ""}">${esc(protocol)}</span></div>
-        <div class="kv"><span class="muted">Integration</span><span>${esc(t.version || "–")}</span></div>
+        <div class="kv"><span class="muted">Plumage<span class="sub">Integration and bundled editor</span></span><span>${esc(t.version || "–")}</span></div>
+        ${this._pairedSensors()}
         ${updateRow}
         <div class="actions">
           ${device ? `<a class="btn ghost" href="${device}" data-act="nav" data-href="${device}">Heating, hot water and sensors</a>` : ""}
@@ -4502,6 +4550,15 @@ class PlumagePanel extends HTMLElement {
     </div>`;
   }
 
+  _pairedSensors() {
+    const t = this._current;
+    const sensors = t.paired_sensors || [];
+    const body = sensors.length
+      ? sensors.map((sensor) => `<div class="kv"><span>${esc(sensor.name)}<span class="sub mono">${esc(sensor.id)}</span></span><span>${sensor.active ? "In use" : "Paired"}</span></div>`).join("")
+      : `<p class="muted small">${t.paired_sensors_reported ? "No paired Bluetooth temperature sensors." : "Paired Bluetooth sensors have not been reported by this thermostat."}</p>`;
+    return `<h3>Bluetooth temperature sensors</h3>${body}`;
+  }
+
   // Whether the Nest is a thermostat at all, or a panel on the wall with its
   // heating off.
   _role() {
@@ -4512,7 +4569,7 @@ class PlumagePanel extends HTMLElement {
       t.capabilities?.acting === false
         ? `<p class="muted small">Thermostat control uses the device’s existing settings. Changing its thermostat role is unavailable in this build.</p>`
         : !id
-          ? `<p class="muted small">Update Plumage on the Nest to use it only as a panel, without its thermostat.</p>`
+          ? `<p class="muted small">Thermostat role control has not been reported by this firmware.</p>`
           : acting
             ? `<p class="muted small">Using something else for your heating? Turn this off to keep the Nest as a panel for your cards. Its heating ${this._hotWater() ? "and hot water switch" : "switches"} off, and it stops being a thermostat in Home Assistant.</p>`
             : `<div class="banner warn inline"><span><b>Not a thermostat.</b> Its heating is off (its hot water too, if it has it), and Home Assistant has only its sensors. Turn this back on to heat again as before.</span></div>`;
@@ -4599,14 +4656,16 @@ class PlumagePanel extends HTMLElement {
     return `<section class="card pad">
         <h2>Weather and temperature</h2>
         <p class="muted small">The Nest's own weather screen and the glance show this weather.</p>
-        ${this._entityField("weather", "weather", "Weather", d.weather)}
-        ${this._entityField("outdoor_temperature", "sensor", "Outside thermometer (optional)", d.outdoor_temperature, false, "temperature")}
+        ${this._entityField("weather", "weather", "Forecast and condition provider (optional)", d.weather)}
+        <h3>Live weather station readings</h3>
+        <p class="muted small">Choose Ambient Weather or other sensor entities below. Available live readings override the provider; forecasts continue to use the weather entity. Add any of these sensors as a card or a glance line to show its reading on the Nest.</p>
+        ${WEATHER_SENSOR_FIELDS.map(([key, label]) => this._entityField(`weather_sensor_${key}`, "sensor", label, d.weather_sensors[key] || (key === "temperature" ? d.outdoor_temperature : null))).join("")}
         <h2>Room thermometer</h2>
         <p class="muted small">The Nest regulates from this sensor instead of its own, and goes back to its own if the readings stop.
         ${can ? "" : this._current.capabilities?.paired_sensors === true ? " It needs the external temperature option; existing paired Nest sensors remain available." : " It needs the Nest's external temperature option, which turns off its Bluetooth: real Nest Temperature Sensors stop working."}</p>
         ${option ? `<div class="kv"><span>External temperature option<span class="sub">${optionOn === can ? "Reboots the Nest when changed" : "Rebooting the Nest into it…"}</span></span>${this._switch("extoption", optionOn, "External temperature option")}</div>` : ""}
         ${this._entityField("room_sensor", "sensor", "Room thermometer (optional)", d.room_sensor, false, "temperature")}
-        ${d.room_sensor && !can ? `<p class="badtext small">This Nest runs without the external temperature option, so it ignores the readings for now.${option ? "" : " Update its Plumage to turn the option on from here."}</p>` : ""}
+        ${d.room_sensor && !can ? `<p class="badtext small">The external temperature option is off, so this Nest ignores the selected room thermometer.${option ? "" : " This firmware does not expose that option here."}</p>` : ""}
       </section>`;
   }
 
@@ -5435,6 +5494,16 @@ class PlumagePanel extends HTMLElement {
     if (key.startsWith("g")) {
       this._render();
       this._glanceSoon();
+      return;
+    }
+    if (key.startsWith("weather_sensor_")) {
+      const field = key.slice("weather_sensor_".length);
+      if (value) this._draft.weather_sensors[field] = value;
+      else delete this._draft.weather_sensors[field];
+      if (field === "temperature") this._draft.outdoor_temperature = null;
+      this._render();
+      this._glanceSoon();
+      this._refreshSoon();
       return;
     }
     if (["weather", "outdoor_temperature", "room_sensor"].includes(key)) {

@@ -20,6 +20,13 @@ CONF_WAKE_DEVICE = "wake_device"
 # the weather entity it shows.
 CONF_GLANCE = "glance"
 CONF_WEATHER = "weather"
+# Optional current observations; the weather entity remains the forecast source.
+CONF_WEATHER_SENSORS = "weather_sensors"
+WEATHER_SENSOR_FIELDS = (
+    "temperature", "humidity", "apparent_temperature", "dew_point", "pressure",
+    "wind_speed", "wind_gust_speed", "wind_bearing", "uv_index",
+    "solar_irradiance", "rain_rate", "rain_total", "cloud_coverage",
+)
 # The glance's layout, clock, lines and night (glance.SCHEMA).
 CONF_GLANCE_SETTINGS = "glance_settings"
 # The weather entity also feeds the Nest's own weather screen; an outdoor
