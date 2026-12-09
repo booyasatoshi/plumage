@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 — 2026-12-09
+
+- Accept thermostat capability reports containing theme metadata alongside
+  feature flags, restoring accurate feature visibility and paired Bluetooth
+  sensor reporting. This changes the integration only.
+
 ## 1.0.0 — 2026-12-09
 
 The first independent Plumage release replaces the inherited Fledge version
