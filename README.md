@@ -1,3 +1,31 @@
+# Plumage
+
+Plumage brings local Home Assistant controls and Porcelain, Aurora, Cobalt,
+Juniper and Ember themes to
+Nest thermostat displays. It uses MQTT and includes its own Home Assistant
+integration, sidebar editor and previews. All themes share dimensional entity
+artwork, and an assigned HA area's photo can blend into the thermostat card.
+An unassigned Nest keeps the Nest artwork.
+
+## Home Assistant integration
+
+Add this repository as an **Integration** custom repository in HACS, then
+install **Plumage**, restart Home Assistant and add the Plumage integration.
+The component lives at `custom_components/plumage`.
+
+To replace an existing Fledge installation, stop Home Assistant and run
+`migrate_config.py --config /path/to/home-assistant` to preview the migration;
+add `--apply` to preserve the existing entries and settings under Plumage.
+Replace the old component directory with `custom_components/plumage`, then
+start Home Assistant. See [installation and migration](docs/PLUMAGE.md).
+
+The firmware source inherited from [Fledge](https://github.com/sysmoon14/fledge)
+remains below. Current firmware development uses
+[Thaw](https://github.com/booyasatoshi/thaw), retaining unfr0zen's current sensor
+support and signed update engine.
+
+## Fledge firmware reference
+
 <p align="center">
   <img src="assets/icon/fledge.svg" width="128" height="128" alt="Fledge: a bird leaving the Nest's lit dial">
 </p>
