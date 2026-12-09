@@ -77,10 +77,23 @@ area. The Nest's own card checks its thermostat device's area, then its climate
 entity's area. If neither supplies an area, it uses the explicitly assigned
 area of its linked Plumage cards device. An assigned area without a usable
 photo keeps normal artwork; it does not select a different room's photo.
-The image is cropped square and given a transparent circular edge. Changing
+The photograph fills the upper screen, with a smooth transparent fade into
+the active theme below it. Room photos are prepared at 480 by 480 pixels;
+the source scene is fitted into the upper 330 rows, with its alpha fading
+between rows 250 and 330. Both the browser preview and Thaw composite this
+image over their selected theme and clip it to the circular screen. Changing
 these area assignments or removing/replacing a photo updates the card.
 No area is guessed or reassigned; user photographs remain outside the
 repository catalogue.
+
+The climate status row distinguishes the selected HVAC mode from its current
+action, including emergency heat when reported. Fan status uses an actual
+running report: its icon rotates when running, stays still when off, and shows
+an unknown status when no report is available. An automatic fan setting does
+not establish that the fan is running. Cards without a usable photo retain
+their theme's usual artwork and layout with the same status row. Plumage 1.2.0
+includes the preview and supplies the photograph/status fields; the physical
+photo layout requires Thaw 1.3.0.
 
 ## Wake, presence and glance
 

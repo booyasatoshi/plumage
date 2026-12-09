@@ -529,6 +529,21 @@ class Thermostat:
         """Only successfully decoded room pictures reach the browser preview."""
         return self._area_photos.get(key)
 
+    def thermostat_status(self) -> dict[str, Any]:
+        """Keep selected HVAC mode separate from measured fan and relay activity."""
+        state = self.device_state
+        running = state.get("fan_running")
+        status: dict[str, Any] = {
+            "status_revision": time.monotonic_ns(),
+            "fan_running": running if isinstance(running, bool) else None,
+            "emergency_heat": state.get("emer_heat_enable") is True or state.get("emergency_heat") is True,
+        }
+        for key in ("mode", "action"):
+            value = state.get(key)
+            if isinstance(value, str) and value and value not in ("unknown", "unavailable"):
+                status[key] = value
+        return status
+
     def _area_photo_source(self, entity: str | None = None) -> dict[str, str] | None:
         registry = er.async_get(self.hass)
         registered = registry.async_get(entity) if entity else None
@@ -685,6 +700,7 @@ class Thermostat:
             key: state[key] for key in (
                 "local_ip", "ip_address", "mac_address", "mac", "paired_sensors",
                 "paired_sensor", "temperature_source",
+                "mode", "action", "fan_running", "emer_heat_enable", "emergency_heat",
             ) if key in state
         }
         self.device_state_received = True

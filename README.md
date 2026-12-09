@@ -145,8 +145,12 @@ it does not claim every icon offered by Home Assistant exists on the thermostat.
 ### Room photographs
 
 A thermostat or climate card can use the photograph of its explicitly assigned
-Home Assistant area. The image is cropped square and its circular edge is
-feathered into transparency so the same photograph blends into each theme.
+Home Assistant area. The photograph fills the upper part of the circular
+screen and fades smoothly into the selected theme behind the temperature
+controls. The room name sits above the scene; the HVAC mode, current action
+and fan status sit above the target and current room temperatures. The fan
+indicator rotates only when the fan reports running. An unreported fan status
+is shown as unknown, independently of its automatic scheduling setting.
 Entity area assignments take priority over device assignments for climate
 cards. For the Nest's own card, Plumage checks the thermostat device's area,
 then its climate entity's area, then the linked Plumage cards device's area.
@@ -157,6 +161,10 @@ assignments or removing or replacing the area photograph updates the card.
 
 Room photos are local user data, not repository assets. Plumage does not guess
 an area from a device's name or assign a thermostat to a room for you.
+Plumage 1.2.0 includes this browser preview and supplies its prepared photograph
+and status fields; Thaw 1.3.0 renders the matching layout on the thermostat.
+Without a usable photo, each theme keeps its regular artwork and layout with
+the same HVAC and fan status indicators.
 
 ## Local weather and thermostat information
 

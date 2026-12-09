@@ -1116,10 +1116,7 @@ class Face {
       const state = illustration?.startsWith("weather-")
         ? { kind: "weather", powered: true, active: true, level: 100 }
         : this.artState || { kind: "device", powered: true, active: false, level: 100 };
-      const photo = this.plumage && size >= 100 && this.roomPhoto
-        ? this.roomPhoto.image || this.roomPhoto.picture
-        : null;
-      this.icons.push({ name, cx, cy, size: photo ? 184 : size, c: this.plumage ? porcelainInk(c, this.palette) : c, illustration, fallback, photo, feathered: !!this.roomPhoto?.image, state });
+      this.icons.push({ name, cx, cy, size, c: this.plumage ? porcelainInk(c, this.palette) : c, illustration, fallback, state });
     }
   }
 
@@ -1145,7 +1142,7 @@ class Face {
     const icons = this.icons
       .map((i) =>
         i.illustration
-          ? `<img class="nart asset-${i.illustration.replace(".png", "")} ${i.photo ? "room-photo" : ""} ${i.feathered ? "photo-prepared" : ""} ${i.state.powered ? "is-on" : "is-off"} ${i.state.active ? "is-active" : ""} kind-${i.state.kind}" src="${esc(i.photo || `/plumage_static/artwork/${i.illustration}`)}" data-art-fallback="${esc(`/plumage_static/artwork/${i.fallback || "thermostat.png"}`)}" alt="" style="left:${r1((i.cx - i.size / 2) / 4.8)}%;top:${r1((i.cy - i.size / 2) / 4.8)}%;width:${r1(i.size / 4.8)}%;height:${r1(i.size / 4.8)}%;--art-brightness:${i.state.powered ? r1(0.72 + (Math.max(0, Math.min(100, i.state.level)) / 100) * 0.34) : 0.48};--art-saturation:${i.state.powered ? 1 : 0.4};--art-glow:${i.state.active ? 8 : 0}px;--art-glow-colour:${css(i.c, 0.25)}">`
+          ? `<img class="nart asset-${i.illustration.replace(".png", "")} ${i.state.powered ? "is-on" : "is-off"} ${i.state.active ? "is-active" : ""} kind-${i.state.kind}" src="${esc(`/plumage_static/artwork/${i.illustration}`)}" data-art-fallback="${esc(`/plumage_static/artwork/${i.fallback || "thermostat.png"}`)}" alt="" style="left:${r1((i.cx - i.size / 2) / 4.8)}%;top:${r1((i.cy - i.size / 2) / 4.8)}%;width:${r1(i.size / 4.8)}%;height:${r1(i.size / 4.8)}%;--art-brightness:${i.state.powered ? r1(0.72 + (Math.max(0, Math.min(100, i.state.level)) / 100) * 0.34) : 0.48};--art-saturation:${i.state.powered ? 1 : 0.4};--art-glow:${i.state.active ? 8 : 0}px;--art-glow-colour:${css(i.c, 0.25)}">`
           : `<ha-icon class="nicon" icon="${esc(i.name)}" style="left:${r1(i.cx / 4.8)}%;top:${r1(i.cy / 4.8)}%;--s:${r1(i.size / 4.8)};color:${css(i.c)}"></ha-icon>`,
       )
       .join("");
@@ -1197,6 +1194,7 @@ function porcelainHeader(f, _category, icon, name, status, accent, hint = "") {
     f.text(240, (lines.length > 1 ? 70 : 86) + 36 * i, line, 32, { weight: 500, c: P.INK, max: 300 });
   });
   f.icon(icon, 240, 187, 156, accent, `${hint} ${name || ""}`);
+  if (status === null) return;
   const state = previewFit(String(status || "Ready"), 24, 0, 280);
   const width = Math.max(74, previewWidth(state, 24) + 34);
   if (f.aurora) {
@@ -1210,14 +1208,13 @@ function porcelainValueSurface(_f) {
   // Values sit directly on the selected theme: no enclosing plates or rails.
 }
 
-function porcelainValue(f, value, unit = "") {
-  const P = f.palette;
+function porcelainValue(f, value, unit = "", baseline = 391, colour = f.palette.INK) {
   porcelainValueSurface(f);
   const word = String(value ?? "—");
   const numeric = /^[-−]?\d+(?:[.:]\d+)*$/.test(word);
   if (!numeric) {
     const size = word.length > 10 ? 42 : word.length > 6 ? 58 : 80;
-    f.text(240, 381, word, size, { weight: 500, c: P.INK, max: 300 });
+    f.text(240, baseline - 10, word, size, { weight: 500, c: colour, max: 300 });
     return;
   }
   const unitWidth = unit ? previewWidth(unit, 38) + 11 : 0;
@@ -1227,9 +1224,9 @@ function porcelainValue(f, value, unit = "") {
   const width = previewWidth(word, size, 500, -2);
   const left = 240 - (width + unitWidth) / 2;
   f.svg.push(
-    `<text x="${r1(left)}" y="391" text-anchor="start" font-family="${f.font("regular")}" font-size="${r1(size)}" font-weight="500" letter-spacing="-2" fill="${css(P.INK)}">${esc(word)}</text>`,
+    `<text x="${r1(left)}" y="${baseline}" text-anchor="start" font-family="${f.font("regular")}" font-size="${r1(size)}" font-weight="500" letter-spacing="-2" fill="${css(colour)}">${esc(word)}</text>`,
   );
-  if (unit) f.text(left + width + 11, 384, unit, 38, { weight: 500, c: P.INK, anchor: "start", max: 90 });
+  if (unit) f.text(left + width + 11, baseline - 7, unit, 38, { weight: 500, c: colour, anchor: "start", max: 90 });
 }
 
 function porcelainRail(f, fraction, accent, marker = null, active = true) {
@@ -1252,12 +1249,68 @@ function porcelainRail(f, fraction, accent, marker = null, active = true) {
     );
 }
 
+function climateMode(card) {
+  if (card.emergency_heat === true && ["heat", "heat_cool", "emergency_heat", "aux_heat"].includes(card.mode))
+    return "Emergency heat";
+  return {
+    heat: "Heat", cool: "Cool", heat_cool: "Heat/cool", auto: "Auto",
+    dry: "Dry", fan_only: "Fan only", off: "Off", emergency_heat: "Emergency heat",
+  }[card.mode] || capitalise(String(card.mode || "Unknown").replace(/_/g, " "));
+}
+
+function climateStatus(f, card, baseline = 296) {
+  const P = f.palette;
+  const mode = climateMode(card);
+  const action = capitalise(String(card.action || "").replace(/_/g, " "));
+  const label = action && action.toLowerCase() !== mode.toLowerCase() ? `${mode} · ${action}` : mode;
+  const colour = f.plumage ? P.INK : N.WHITE;
+  f.text(205, baseline, label, 20, { weight: 500, c: colour, max: 250 });
+  const on = card.fan_running === true;
+  const known = typeof card.fan_running === "boolean";
+  const fanColour = f.plumage ? on ? P.FAN : P.MUTED : on ? N.WHITE : N.GREY;
+  const fanLabel = known ? on ? "On" : "Off" : "—";
+  const blade = "M0,-3C-7,-7 -9,-17 -1,-19C7,-21 13,-13 6,-5L3,-1Z";
+  f.svg.push(
+    `<g transform="translate(350 ${baseline - 8}) scale(.57)" fill="${css(fanColour)}"><title>${known ? `Fan ${on ? "on" : "off"}` : "Fan status unreported"}</title><g${on ? ' class="climate-fan-spin"' : ""}><rect x="-22" y="-22" width="44" height="44" fill="transparent"/>${[0, 120, 240].map((angle) => `<path d="${blade}" transform="rotate(${angle})"/>`).join("")}<circle r="3.5"/></g></g>`,
+  );
+  f.text(380, baseline - 1, fanLabel, 18, { c: fanColour, max: 40 });
+}
+
+function climatePhoto(f, card, ctx = {}) {
+  const photo = card.area_photo || ctx.nest?.photo;
+  // Only the decoded, prepared image from Home Assistant is a room background.
+  if (!photo?.image) return false;
+  const P = f.palette;
+  const cooling = card.action === "cooling" || card.mode === "cool";
+  const accent = f.plumage ? cooling ? P.COOL : P.CLIMATE : cooling ? N.COOL : N.HEAT;
+  f.face(f.plumage ? f.aurora ? accent : N.BLACK : climateColours(card)[0]);
+  f.svg.push(`<image class="climate-room-photo" href="${esc(photo.image)}" x="0" y="0" width="480" height="480" preserveAspectRatio="xMidYMid slice"/>`);
+  const scrim = f.id();
+  f.defs.push(`<linearGradient id="${scrim}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".46"/><stop offset=".29" stop-color="#000" stop-opacity="0"/></linearGradient>`);
+  f.svg.push(`<rect width="480" height="480" fill="url(#${scrim})"/>`);
+  const name = previewFit(card.name || photo.name || "Thermostat", 30, 0, 310);
+  f.svg.push(`<text x="240" y="72" text-anchor="middle" font-family="${f.font("regular")}" font-size="30" font-weight="500" fill="#fff">${esc(name)}</text>`);
+  climateStatus(f, card);
+  const off = card.mode === "off";
+  const controlled = ctx.nest?.asked;
+  const value = off ? "Off" : ctx.nest?.eco ? "Eco" : controlled ? card.action === "heating" ? "Heating" : "Idle" : card.target ?? "—";
+  const unit = off || ctx.nest?.eco || controlled || card.target == null ? "" : card.unit || "°";
+  porcelainValue(f, value, unit, 398, f.plumage ? P.INK : N.WHITE);
+  if (f.plumage) {
+    const fraction = off || card.target == null ? 0 : (card.target - card.min) / Math.max(.5, card.max - card.min);
+    const marker = card.current == null ? null : (card.current - card.min) / Math.max(.5, card.max - card.min);
+    porcelainRail(f, fraction, accent, marker);
+  }
+  if (card.current != null) f.text(240, 450, `${Number(card.current.toFixed(1))}${card.unit || "°"} in the room`, 23, { c: f.plumage ? P.MUTED : N.GREY, max: 250 });
+  return true;
+}
+
 function porcelainCard(f, card, ctx = {}) {
   const P = f.palette;
   const kind = card.kind || "action";
   f.artState = artworkState(kind, card);
   f.cardArtwork = card.artwork || card.lights?.[0]?.artwork || null;
-  f.roomPhoto = kind === "climate" ? card.area_photo || ctx.nest?.photo || null : null;
+  if (kind === "climate" && climatePhoto(f, card, ctx)) return;
   if (kind === "media") {
     const accent = P.MEDIA;
     const playing = card.state === "playing";
@@ -1466,7 +1519,8 @@ function porcelainCard(f, card, ctx = {}) {
     accent = P.SCENE;
     footer = "Open, then hold to run";
   }
-  porcelainHeader(f, category, icon, name, status, accent, card.id || "");
+  porcelainHeader(f, category, icon, name, kind === "climate" ? null : status, accent, card.id || "");
+  if (kind === "climate") climateStatus(f, card);
   if (kind === "camera" && ctx.art) {
     const clip = f.id();
     f.defs.push(`<clipPath id="${clip}"><rect x="60" y="310" width="360" height="94" rx="30"/></clipPath>`);
@@ -1761,8 +1815,10 @@ const FACES = {
   },
   climate(f, card) {
     if (f.plumage) return porcelainCard(f, { ...card, kind: "climate" });
+    if (climatePhoto(f, card)) return;
     const [bg, active] = climateColours(card);
     f.face(bg);
+    climateStatus(f, card, 105);
     const target = card.target;
     f.label(150, card.name, active ? N.WHITE : N.GREY);
     if (target == null || card.mode === "off") f.text(240, 300, "OFF", 96, { kind: "digits" });
@@ -1903,7 +1959,9 @@ const FACES = {
   // and why. No setpoint: the rooms are set elsewhere.
   nestStatus(f, nest) {
     if (f.plumage) return porcelainCard(f, { ...nest.card, kind: "climate" }, { nest });
+    if (climatePhoto(f, nest.card, { nest })) return;
     f.face(N.BLACK);
+    climateStatus(f, nest.card, 76);
     const row = (y, icon, doing, why, on) => {
       f.icon(icon, 240, y - 58, 44, on ? HEAT_ON : N.GREY);
       f.text(240, y, doing, 34, { weight: 500, kind: "medium" });
@@ -1936,6 +1994,7 @@ const FACES = {
   // This thermostat's own card (screens.rs nest_card).
   nest(f, nest) {
     if (f.plumage) return porcelainCard(f, { ...nest.card, kind: "climate" }, { nest });
+    if (climatePhoto(f, nest.card, { nest })) return;
     if (nest.asked) {
       FACES.nestStatus(f, nest);
       return;
@@ -1943,6 +2002,7 @@ const FACES = {
     const card = nest.card;
     const [bg, active] = climateColours(card);
     f.face(bg);
+    climateStatus(f, card, 105);
     const soft = active ? N.SOFT : N.GREY;
     const off = card.mode === "off";
     const target = off ? null : card.target;
@@ -2437,6 +2497,16 @@ class PlumagePanel extends HTMLElement {
     this._busy = false;
     this._themeRequests = new Map();
     this._themeTimers = new Map();
+    this._liveStatus = new Map();
+    this._statusInFlight = false;
+    this._statusEpoch = 0;
+    this._statusVisible = () => {
+      if (!document.hidden) {
+        this._liveStatus.clear();
+        this._statusAt = 0;
+        this._pollStatus();
+      }
+    };
     this._error = "";
     this._notice = "";
     // The Glance tab's preview: night or day, close or across the room, and
@@ -2537,7 +2607,20 @@ class PlumagePanel extends HTMLElement {
     return this._thermostats?.[this._index];
   }
 
+  connectedCallback() {
+    clearInterval(this._statusTimer);
+    this._liveStatus.clear();
+    this._statusAt = 0;
+    document.addEventListener("visibilitychange", this._statusVisible);
+    this._statusTimer = setInterval(() => this._pollStatus(), 2000);
+    this._pollStatus();
+  }
+
   disconnectedCallback() {
+    clearInterval(this._statusTimer);
+    document.removeEventListener("visibilitychange", this._statusVisible);
+    this._statusEpoch += 1;
+    this._liveStatus.clear();
     for (const timer of this._themeTimers.values()) clearTimeout(timer);
     this._themeTimers.clear();
     this._themeRequests.clear();
@@ -2874,6 +2957,43 @@ class PlumagePanel extends HTMLElement {
     this._timer = setTimeout(() => this._refresh(), 400);
   }
 
+  _acceptStatus(entryId, status) {
+    if (!status || !Number.isFinite(status.status_revision)) return false;
+    const previous = this._liveStatus.get(entryId);
+    if (previous && status.status_revision < previous.status_revision) return false;
+    const next = { status_revision: status.status_revision };
+    const fields = ["fan_running", "emergency_heat", "mode", "action"];
+    for (const field of fields) if (Object.hasOwn(status, field)) next[field] = status[field];
+    const changed = !previous || fields.some((field) => next[field] !== previous[field]);
+    this._liveStatus.set(entryId, next);
+    if (this._current?.entry_id === entryId) this._current.thermostat_status = next;
+    return changed;
+  }
+
+  async _pollStatus() {
+    const t = this._current;
+    if (!this.isConnected || document.hidden || !t?.loaded || !this._hass) return;
+    if (this._hass.connection?.connected === false) {
+      this._liveStatus.clear();
+      return;
+    }
+    if (this._statusInFlight || Date.now() - (this._statusAt || 0) < 2000) return;
+    this._statusInFlight = true;
+    this._statusAt = Date.now();
+    const entryId = t.entry_id;
+    const epoch = this._statusEpoch;
+    try {
+      const status = await this._hass.callWS({ type: "plumage/status", entry_id: entryId });
+      if (!this.isConnected || document.hidden || epoch !== this._statusEpoch || this._current?.entry_id !== entryId)
+        return;
+      if (this._acceptStatus(entryId, status)) this._render();
+    } catch (_) {
+      // Keep the last report during a temporary connection interruption.
+    } finally {
+      this._statusInFlight = false;
+    }
+  }
+
   async _refreshMetadata() {
     if (this._metadataBusy || Date.now() - (this._metadataAt || 0) < 2000) return;
     this._metadataBusy = true;
@@ -2895,14 +3015,16 @@ class PlumagePanel extends HTMLElement {
       return;
     }
     const climate = this._current.climate;
+    const entryId = this._current.entry_id;
+    const epoch = this._statusEpoch;
     const d = this._draft;
     this._refreshMetadata();
     try {
-      this._preview = await this._hass.callWS({
+      const preview = await this._hass.callWS({
         type: "plumage/preview",
         entities: this._entities(),
         climate: climate || null,
-        entry_id: this._current.entry_id,
+        entry_id: entryId,
         faces: this._facesOf(),
         glance: d.glance,
         weather: d.weather || null,
@@ -2913,6 +3035,9 @@ class PlumagePanel extends HTMLElement {
         rooms: this._roomsFor(this._entities()),
         names: Object.fromEntries(Object.entries(d.names).filter(([k, v]) => (isFace(k) || isFocus(k)) && v.trim())),
       });
+      if (this._current?.entry_id !== entryId || epoch !== this._statusEpoch) return;
+      this._preview = preview;
+      this._acceptStatus(entryId, preview.thermostat);
     } catch (err) {
       this._error = err?.message || String(err);
     }
@@ -3069,6 +3194,7 @@ class PlumagePanel extends HTMLElement {
     // As the Nest names its own card: the name given here, else "Thermostat".
     const named = {
       ...card,
+      ...this._liveStatus.get(t.entry_id),
       name: this._draft.device_name.trim() || "Thermostat",
       rooms: this._preview.thermostat_rooms || [],
     };
@@ -3215,14 +3341,6 @@ class PlumagePanel extends HTMLElement {
         const url = image.dataset.artFallback;
         if (!url) return;
         delete image.dataset.artFallback;
-        if (image.classList.contains("room-photo")) {
-          const left = parseFloat(image.style.left) + (184 - 156) / 9.6;
-          const top = parseFloat(image.style.top) + (184 - 156) / 9.6;
-          image.style.left = `${left}%`;
-          image.style.top = `${top}%`;
-          image.style.width = image.style.height = `${156 / 4.8}%`;
-        }
-        image.classList.remove("room-photo", "photo-prepared");
         image.src = url;
       };
       image.addEventListener("error", fallback, { once: true });
@@ -5826,8 +5944,9 @@ h2{font-size:16px;letter-spacing:-.2px}
 .porcelain text,.aurora text{font-variant-numeric:tabular-nums}
 .nart{position:absolute;object-fit:contain;pointer-events:none;user-select:none;--art-animation:none;animation:var(--art-animation);filter:brightness(var(--art-brightness,1)) saturate(var(--art-saturation,1)) drop-shadow(0 6px 8px rgba(0,0,0,.18)) drop-shadow(0 0 var(--art-glow,0px) var(--art-glow-colour,transparent));transition:filter .45s ease,opacity .45s ease;transform-origin:50% 75%}
 .nart.is-off{opacity:.78}
-.nart.room-photo{object-fit:cover;border-radius:50%;filter:none;opacity:1;animation:none;mask-image:radial-gradient(ellipse at center,#000 48%,rgba(0,0,0,.86) 65%,transparent 98%)}
-.nart.room-photo.photo-prepared{mask-image:none}
+.climate-room-photo{pointer-events:none}
+.climate-fan-spin{transform-box:fill-box;transform-origin:center;animation:climate-fan-spin 1.25s linear infinite}
+@keyframes climate-fan-spin{to{transform:rotate(360deg)}}
 .theme-controls .segs{display:flex;flex-wrap:wrap;justify-content:center;gap:2px}
 .nart.kind-light.is-active{--art-animation:light-alive 4s ease-in-out infinite alternate}
 .nart.asset-fan.is-active{--art-animation:fan-running 2.2s ease-in-out infinite alternate}
