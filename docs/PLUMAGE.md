@@ -72,11 +72,15 @@ theme or image pack when a theme is selected. Home Assistant and Thaw render
 Material icon names through their respective icon systems.
 
 Thermostat and climate cards can use the photograph of their explicitly assigned
-Home Assistant area. An entity's assigned area takes priority over its device's
-area. The image is cropped square and given a transparent circular edge. An
-unassigned device or an area without a usable image keeps normal artwork.
-No area is guessed or reassigned. Removing/replacing a photo updates the card;
-user photographs remain outside the repository catalogue.
+Home Assistant area. A climate card's entity area takes priority over its device
+area. The Nest's own card checks its thermostat device's area, then its climate
+entity's area. If neither supplies an area, it uses the explicitly assigned
+area of its linked Plumage cards device. An assigned area without a usable
+photo keeps normal artwork; it does not select a different room's photo.
+The image is cropped square and given a transparent circular edge. Changing
+these area assignments or removing/replacing a photo updates the card.
+No area is guessed or reassigned; user photographs remain outside the
+repository catalogue.
 
 ## Wake, presence and glance
 
