@@ -68,17 +68,21 @@ preserving real Home Assistant entity IDs, existing selected cards and options.
 The migration utility takes an explicit source integration domain.
 
 No new thermostat firmware is included or deployed by this repository cleanup.
-Detached sensor operation and continuous video remain companion firmware work.
+Detached sensor behavior and continuous video remain companion firmware concerns.
 
-## Firmware line through Thaw v1.2.1
+## Firmware line through Thaw v1.2.2
 
 For context, the companion firmware line combines the current local thermostat,
 sensor and signed-update foundation with the native controller and six themes.
 It also carries local brightness settings, Wi-Fi address display, shared artwork
 and area-photo rendering, portable-power indicators/charging confirmation,
 persistent clock format and default real-sensor/approach initialization.
+Version 1.2.2 also corrects detached Gen 3 sensor reception and reporter keepalive,
+and applies native presence/wake settings before detached sleep while preserving
+the attached thermostat control path.
 
 These are firmware capabilities, not changes that can be delivered by installing
-an integration archive. Attached approach behavior has been observed; dependable
-detached sensor behavior remains unresolved. The current camera card is a JPEG
+an integration archive. Attached approach behavior has been observed. The
+detached correction is released, but physical walk-up wake from detached sleep
+has not yet been confirmed. The current camera card is a JPEG
 snapshot view rather than a continuous video player.

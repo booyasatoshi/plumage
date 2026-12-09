@@ -213,7 +213,7 @@ mixing them with thermostat firmware releases.
 ## What Thaw contributes
 
 Thaw is the companion firmware project. The released line through
-[v1.2.1](https://github.com/booyasatoshi/thaw/releases/tag/v1.2.1) includes:
+[v1.2.2](https://github.com/booyasatoshi/thaw/releases/tag/v1.2.2) includes:
 
 - The current local thermostat and sensor foundation, including existing paired
   Nest sensor handling and the authenticated signed bundle/update engine.
@@ -228,6 +228,9 @@ Thaw is the companion firmware project. The released line through
   screens and native custom clocks and survives incoming card updates.
 - Clearing legacy sensor simulation during setup/startup and restored default
   real motion/approach wake behavior while honoring explicit display choices.
+- The v1.2.2 correction for detached Gen 3 sensor reception, bounded reporter
+  keepalive while awake, and native presence/wake configuration before sleep.
+  It preserves physical base detection and the attached thermostat control path.
 
 The signed updater is inherited infrastructure that Thaw retains and configures
 for its own releases; Plumage does not provide a second firmware updater.
@@ -235,8 +238,9 @@ Brightness, charging feedback, boot graphics, sensor initialization and native
 rendering are firmware responsibilities. They are described here so users know
 how the two projects fit together; installing Plumage does not install them.
 
-**Known firmware limits:** attached sensor/approach operation has been observed;
-reliable operation when detached from the base remains unresolved. The battery
+**Known firmware limits:** attached sensor/approach operation has been observed.
+The detached correction is published in v1.2.2, but physical walk-up wake from
+detached sleep has not yet been confirmed. The battery
 percentage is a voltage estimate, not a calibrated capacity measurement. Camera
 cards request JPEG snapshots about every three seconds while open; continuous
 H.264, RTSP and WebRTC playback is not implemented. Do not infer hardware testing
@@ -328,8 +332,8 @@ unrelated files in every integration checkout.
 Further work includes more reliable optional diagnostics across firmware
 families, additional semantic artwork coverage, closer preview/native matching,
 and useful presentation of station measurements on firmware screens that do not
-yet consume them. Detached sensor reception and continuous camera video require
-Thaw work and remain separate from this release.
+yet consume them. Confirmation of the detached wake correction and future
+continuous camera video remain Thaw work, separate from this integration release.
 
 ## Credits and license
 

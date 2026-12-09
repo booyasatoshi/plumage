@@ -246,7 +246,9 @@ user's explicit verification constraints for a task.
 
 Hardware verification is separate from browser or integration checks. The
 attached approach behavior observed in the current firmware does not establish
-reliable detached sensor operation. Current camera display refreshes JPEGs
+physical walk-up wake from detached sleep. Thaw v1.2.2 includes a correction for
+detached sensor reception and wake configuration; that physical wake behavior
+still awaits confirmation. Current camera display refreshes JPEGs
 about every three seconds while open; full continuous video is unresolved
 firmware work. No portable runtime benchmark follows from these software checks.
 
