@@ -196,6 +196,41 @@ sensors. With no usable pairing report, the UI says the thermostat has not
 reported its pairings. It does not guess sensor membership from room names or
 nearby Bluetooth devices.
 
+## Firmware update progress
+
+The Thermostat tab retains the existing **Check** and **Install** actions.
+Plumage 1.3.2 can display the progress emitted by Thaw 1.4.1's local updater:
+
+- **Downloading:** actual package bytes received. When the server supplies a
+  positive total size, the bar and percentage follow those counts. Otherwise
+  the total and percentage remain unknown.
+- **Verifying:** the download is present and the updater is checking the signed
+  package and compatibility. A full download is not an installed update.
+- **Installing:** named milestones describe work actually reached by the
+  installer. The bar is indeterminate because there is no measured overall
+  percentage for preparing, writing and verifying files.
+- **Restarting:** installation was verified and a restart was requested.
+  Completion waits for the requested version to report after restart.
+- **Complete**, **Error** or **Interrupted:** the outcome reported by the
+  updater, with its detail when available.
+
+**Last progress** measures time since actual bytes or a milestone advanced.
+**Device update report** follows publication or heartbeat time; **HA receipt**
+shows when Home Assistant received that record. **Device contact** follows
+live packets from the thermostat. A heartbeat can refresh contact while the
+current stage stays unchanged. Cached MQTT reports,
+connection loss and old reports are identified; a slow stage or missing report
+alone does not prove that the Nest has failed. A restart normally causes a
+temporary connection gap. Follow the reported version and outcome rather than
+treating a 100% download bar as completion.
+
+The firmware already installed on the Nest must support this telemetry.
+Older builds keep their existing update controls and a generic busy indicator;
+Plumage does not synthesize a percentage or stage. Separate recovery and
+administrative upload tools do not automatically supply this updater record.
+Installing or upgrading Plumage alone never starts a firmware update. Existing
+device identities, settings and firmware update entities remain in place.
+
 ## Notifications and actions
 
 The inherited notification service can show text, an icon or an available image,
@@ -227,6 +262,9 @@ All topics below are relative to `nestlocal/<serial>`.
 | `set/alert` | HA → Nest | Notification payload |
 | `set/alarm_result` | HA → Nest | Alarm action result |
 | `set/glance_try` | HA → Nest | Temporary glance preview |
+| `update` | Nest → HA | Existing firmware update state; download percentage when measured |
+| `update/progress` | Nest → HA | Actual byte counts, phase, milestone/detail and timestamps |
+| `set/update` | HA → Nest | Explicit request to the thermostat's local updater |
 
 Thaw 1.4.0 supplies card protocol 23 and controller renderer API 1. Earlier
 compatible builds continue using their existing protocol 22 features. Extra
@@ -247,6 +285,9 @@ separate installed components. Plumage 1.3.0 uses Thaw 1.4.0 for controller
 visual packs, while older compatible firmware retains its established card and
 native-theme features. Updating the integration does not flash a thermostat or
 request an automatic firmware update check.
+Plumage 1.3.2 displays actual firmware update progress when Thaw 1.4.1 or a
+compatible newer build reports it. Without those reports, older update controls
+remain available and no percentage is invented.
 
 For a release, update the manifest and changelog, then publish the matching
 `vX.Y.Z` tag. The workflow refuses mismatched versions and packages

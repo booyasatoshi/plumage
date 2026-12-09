@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.2 — 2026-12-09
+
+- Show Thaw's actual download byte counts and download percentage when the
+  package size is known, with separate verification, installation and restart
+  stages. This telemetry is supplied by Thaw 1.4.1 or a compatible newer build.
+- Distinguish the last actual progress from a live status heartbeat, and show
+  cached reports, connection loss, reported failures and interrupted updates
+  without treating a slow stage as proof of device failure.
+- Preserve the existing firmware update entity and older-firmware fallback.
+  Installing Plumage alone never starts a thermostat firmware update.
+
 ## 1.3.1 — 2026-12-09
 
 - Start acknowledged package delivery immediately after saving a new selection,
