@@ -147,9 +147,13 @@ it does not claim every icon offered by Home Assistant exists on the thermostat.
 A thermostat or climate card can use the photograph of its explicitly assigned
 Home Assistant area. The image is cropped square and its circular edge is
 feathered into transparency so the same photograph blends into each theme.
-Entity area assignments take priority over device assignments. An unassigned
-device, an area without a photo, or an unusable image keeps the normal device
-artwork. Removing or replacing the area photograph updates the card.
+Entity area assignments take priority over device assignments for climate
+cards. For the Nest's own card, Plumage checks the thermostat device's area,
+then its climate entity's area, then the linked Plumage cards device's area.
+The cards device supplies an area only when the thermostat and its climate
+entity have no assigned area. An unassigned device, an area without a photo,
+or an unusable image keeps the normal device artwork. Changing these area
+assignments or removing or replacing the area photograph updates the card.
 
 Room photos are local user data, not repository assets. Plumage does not guess
 an area from a device's name or assign a thermostat to a room for you.

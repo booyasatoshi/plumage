@@ -462,14 +462,14 @@ class Thermostat:
 
     @callback
     def _device_changed(self, event: Event) -> None:
-        """The thermostat renamed: its own card on the Nest, and the cards'
-        device, say so straight away."""
+        """Refresh linked names and room art when the thermostat or cards change."""
         thermostat = thermostats(self.hass).get(self.serial)
+        companion = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, self.serial)})
         changed = event.data.get("device_id")
         if thermostat is not None and changed == thermostat.id:
             self._link()
             self.hass.async_create_task(self._publisher.async_call())
-        elif changed in {
+        elif (companion is not None and changed == companion.id) or changed in {
             entry.device_id
             for entity in [*self.entities, *self._members()]
             if (entry := er.async_get(self.hass).async_get(entity)) is not None
@@ -549,6 +549,9 @@ class Thermostat:
                 ),
                 None,
             )
+        if not area_id and entity is None:
+            companion = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, self.serial)})
+            area_id = companion.area_id if companion else None
         area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
         if area is None or not area.picture:
             return None

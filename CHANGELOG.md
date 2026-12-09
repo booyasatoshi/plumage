@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 — 2026-12-09
+
+- Use the linked Plumage cards device's explicitly assigned area for the Nest's
+  own room photo when its thermostat device and climate entity have no area.
+  Preserve existing thermostat and climate area precedence.
+- Refresh room photos when the linked cards device's area assignment changes.
+
 ## 1.1.0 — 2026-12-09
 
 - Restructure the active tree as a Home Assistant integration repository; remove
