@@ -683,10 +683,11 @@ class Thermostat:
                 capabilities = json.loads(message.payload)
             except (TypeError, ValueError):
                 return
-            if not isinstance(capabilities, dict) or not all(
-                isinstance(name, str) and isinstance(enabled, bool) for name, enabled in capabilities.items()
-            ):
+            if not isinstance(capabilities, dict):
                 return
+            # Feature flags share the roster with theme descriptions and other
+            # metadata. A richer roster must not discard its supported flags.
+            capabilities = {name: enabled for name, enabled in capabilities.items() if isinstance(enabled, bool)}
         if capabilities != self.capabilities:
             self.capabilities = capabilities
             for listener in list(self.capability_listeners):
