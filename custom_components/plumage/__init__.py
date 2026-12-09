@@ -25,7 +25,7 @@ import voluptuous as vol
 from homeassistant.components import mqtt
 from homeassistant.components.media_player import DATA_COMPONENT as MEDIA_PLAYERS
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
+from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse, State, SupportsResponse, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
@@ -40,7 +40,6 @@ from homeassistant.helpers.event import (
     async_track_template_result,
     async_track_time_interval,
 )
-from homeassistant.helpers.storage import Store
 from homeassistant.helpers.template import Template
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
@@ -53,7 +52,6 @@ from .const import (
     ART_TOPIC,
     CAPABILITIES_TOPIC,
     CARDS_TOPIC,
-    CHECK_TOPIC,
     COMMAND_TOPIC,
     CONF_ALARMS,
     CONF_ALERT_SOUND,
@@ -69,6 +67,8 @@ from .const import (
     CONF_LIMITS,
     CONF_MEDIA,
     CONF_NAMES,
+    CONF_OUTDOOR,
+    CONF_ROOM_SENSOR,
     CONF_ROOMS,
     CONF_SERIAL,
     CONF_SETTINGS_PIN,
@@ -78,6 +78,7 @@ from .const import (
     CONF_WAKE,
     CONF_WAKE_DEVICE,
     CONF_WEATHER,
+    CONF_WEATHER_SENSORS,
     DOCS,
     DOMAIN,
     EVENT_NOTIFICATION,
@@ -262,6 +263,9 @@ async def _reload(hass: HomeAssistant, entry: PlumageConfigEntry) -> None:
         thermostat is not None
         and list(entry.options.get(CONF_ENTITIES, [])) == thermostat.entities
         and entry.options.get(CONF_WEATHER) == thermostat.weather
+        and entry.options.get(CONF_WEATHER_SENSORS, {}) == thermostat.feeds.weather_sensors
+        and entry.options.get(CONF_OUTDOOR) == thermostat.feeds.thermometer
+        and entry.options.get(CONF_ROOM_SENSOR) == thermostat.feeds.room
     ):
         await thermostat.async_wake_changed()
         return
@@ -335,6 +339,8 @@ class Thermostat:
         self.capabilities: dict[str, bool] | None = None
         self.capability_listeners: list[Any] = []
         self.version = ""
+        self.device_state: dict[str, Any] = {}
+        self.device_state_received = False
         # Called as what it wakes to changes (the Wake to select).
         self.wake_listeners: list[Any] = []
         # The notifications shown and not yet answered, by tag, until when an
@@ -399,6 +405,9 @@ class Thermostat:
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.command_topic, self._command))
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.protocol_topic, self._protocol))
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
+        self._unsubscribe.append(
+            await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
+        )
         self._unsubscribe.append(mqtt.async_subscribe_connection_status(self.hass, self._connection_changed))
         self._unsubscribe.append(self.hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._device_changed))
         self._unsubscribe.append(self.hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._area_changed))
@@ -406,25 +415,12 @@ class Thermostat:
         # A build from before it said: older than this integration needs.
         self._unsubscribe.append(async_call_later(self.hass, 60, self._check_protocol))
         self.version = str((await async_get_integration(self.hass, DOMAIN)).version or "")
-        await self._updated()
         self._link()
         self._watch_glance()
         await self._publish()
         await self.feeds.async_start()
         await self.focus_feed.async_start()
         await self._watch_busy()
-
-    async def _updated(self) -> None:
-        """This integration just updated: the thermostat checks for its own
-        update now, rather than at its daily check, as the two often come
-        out together. The version each thermostat last saw is kept."""
-        store: Store[dict[str, str]] = Store(self.hass, 1, f"{DOMAIN}.versions")
-        seen = await store.async_load() or {}
-        if seen.get(self.serial) == self.version:
-            return
-        _LOGGER.info("Plumage %s: asking thermostat %s to check for its update", self.version, self.serial)
-        await mqtt.async_publish(self.hass, CHECK_TOPIC.format(prefix=TOPIC_PREFIX, serial=self.serial), "PRESS")
-        await store.async_save({**seen, self.serial: self.version})
 
     @callback
     def _link(self) -> None:
@@ -434,6 +430,9 @@ class Thermostat:
         integration, so this can't be the thermostat's own."""
         thermostat = thermostats(self.hass).get(self.serial)
         name = (thermostat.name_by_user or thermostat.name) if thermostat else None
+        title = name or "Nest Thermostat"
+        if self.entry.title != title:
+            self.hass.config_entries.async_update_entry(self.entry, title=title)
         devices = dr.async_get(self.hass)
         device = devices.async_get_or_create(
             config_entry_id=self.entry.entry_id,
@@ -623,13 +622,14 @@ class Thermostat:
         given: str | None = None,
         weather: Any = False,
         entities: list[str] | None = None,
+        weather_sensors: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """A glance face's card as the Nest takes it: drawn as the glance
         is, with the glance's shared settings (`shared`: the panel's unsaved
         ones, else the saved)."""
         if shared is None:
             shared = self.entry.options.get(CONF_GLANCE_SETTINGS)
-        shown, _ = self.glance_for(faces.glance_raw(face, shared), False, weather, entities)
+        shown, _ = self.glance_for(faces.glance_raw(face, shared), False, weather, entities, weather_sensors)
         _pictured(shown, f"battery:{face_id}")
         return faces.card(face_id, face, shown, self.hass.states.get, given)
 
@@ -656,6 +656,23 @@ class Thermostat:
     def supports(self, feature: str) -> bool:
         """Earlier Plumage builds advertise features through their entities."""
         return self.capabilities is None or self.capabilities.get(feature) is True
+
+    @callback
+    def _device_state(self, message: mqtt.ReceiveMessage) -> None:
+        """Read diagnostics already published by the thermostat, without commands."""
+        try:
+            state = json.loads(message.payload)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(state, dict):
+            return
+        self.device_state = {
+            key: state[key] for key in (
+                "local_ip", "ip_address", "mac_address", "mac", "paired_sensors",
+                "paired_sensor", "temperature_source",
+            ) if key in state
+        }
+        self.device_state_received = True
 
     @callback
     def _capabilities(self, message: mqtt.ReceiveMessage) -> None:
@@ -805,7 +822,11 @@ class Thermostat:
         self._glance_changed()
 
     def glance_sources(
-        self, chosen: dict[str, Any], weather: str | None, entities: list[str] | None = None
+        self,
+        chosen: dict[str, Any],
+        weather: str | None,
+        entities: list[str] | None = None,
+        weather_sensors: dict[str, str] | None = None,
     ) -> glance.Sources:
         """What the glance's lines are worked out from, for `chosen` settings."""
         wanted = glance.calendars(chosen)
@@ -821,6 +842,7 @@ class Thermostat:
             skip_all_day=chosen["skip_all_day"],
             words=chosen.get("words"),
             month_first=glance.month_first(self.hass, chosen["date"]),
+            current_weather=self.feeds.current_weather(weather, weather_sensors),
         )
 
     def glance_for(
@@ -829,6 +851,7 @@ class Thermostat:
         night: bool | None = None,
         weather: Any = False,
         entities: list[str] | None = None,
+        weather_sensors: dict[str, str] | None = None,
     ) -> tuple[dict[str, Any], bool]:
         """The glance as the Nest takes it, from glance settings `raw` (the
         saved ones, or the panel's to try), at night as the settings say
@@ -839,8 +862,8 @@ class Thermostat:
             night = chosen["night"]["mode"] != "off" and glance.is_night(self.hass, chosen["night"])
         offset = dt_util.now().utcoffset()
         entity = self.entry.options.get(CONF_WEATHER) if weather is False else weather
-        base = cards.glance(self.hass.states.get(entity) if entity else None, offset.total_seconds() if offset else 0)
-        return glance.build(self.glance_sources(chosen, entity, entities), chosen, night, base), night
+        base = cards.glance(self.feeds.current_weather(entity, weather_sensors), offset.total_seconds() if offset else 0)
+        return glance.build(self.glance_sources(chosen, entity, entities, weather_sensors), chosen, night, base), night
 
     async def async_try_glance(self, raw: dict[str, Any] | None, night: bool) -> None:
         """Shows the panel's glance (unsaved) on the Nest for a while."""
@@ -911,13 +934,22 @@ class Thermostat:
         async with self._publish_lock:
             await self._publish_locked()
 
+    def card_state(
+        self, entity_id: str, weather: Any = False, weather_sensors: dict[str, str] | None = None
+    ) -> State | None:
+        """The selected weather provider's card includes current station overrides."""
+        weather_id = self.weather if weather is False else weather
+        if weather_id and entity_id == weather_id:
+            return self.feeds.current_weather(weather_id, weather_sensors)
+        return self.hass.states.get(entity_id)
+
     async def _publish_locked(self) -> None:
         options = self.entry.options
         sun = self.hass.states.get("sun.sun")
         night = sun is not None and sun.state == "below_horizon"
         shown = cards.cards(
             self.entities,
-            self.hass.states.get,
+            self.card_state,
             options.get(CONF_WAKE, WAKE_CHOOSER),
             options.get(CONF_WAKE_DEVICE),
             night,

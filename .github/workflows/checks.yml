@@ -1,47 +1,44 @@
 name: Checks
 
-# On every push and pull request: what runs without the firmware build (the
-# app's crates embed the firmware, so they are tested before a release, by
-# hand or in the Apps workflow's build): nestlocal's tests and lints, and the
-# Fledge page's navigation, in the build image (utils/ci/Dockerfile).
-
 on:
   push:
+    paths:
+      - custom_components/plumage/**
+      - migrate_config.py
+      - .github/workflows/**
+      - hacs.json
   pull_request:
 
 permissions:
   contents: read
-  packages: read
 
 jobs:
-  nestlocal:
+  syntax:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/cache@v4
+      - uses: actions/setup-python@v5
         with:
-          path: |
-            .work/cargo/registry
-            target
-          key: checks-${{ hashFiles('Cargo.lock', 'utils/ci/Dockerfile') }}
-          restore-keys: checks-
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Tests and lints, in the build image
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Parse Python and JSON files
         run: |
-          image=ghcr.io/sysmoon14/fledge-build@sha256:b6a69cc0a5d416b6021b64e57df79bbc069b718f6d3fd514fd1646129cb071cd
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" -e CARGO_HOME="$PWD/.work/cargo" -e CARGO_BUILD_JOBS=4 "$image" sh -ec '
-            git config --global --add safe.directory "$PWD"
-            cargo test -p nestlocal --locked
-            rustup component add clippy > /dev/null 2>&1 || true
-            cargo clippy -p nestlocal --locked --all-targets -- -D warnings
-            clang -std=c11 -Wall -Wextra -Werror platform/common/nlclient/tests/custom_flow_test.c -o /tmp/custom-flow-test
-            /tmp/custom-flow-test'
+          python - <<'PYTHON'
+          import ast
+          import json
+          from pathlib import Path
+          component = Path('custom_components/plumage')
+          for path in [Path('migrate_config.py'), *component.rglob('*.py')]:
+              ast.parse(path.read_text(), filename=str(path))
+          for path in [Path('hacs.json'), *component.rglob('*.json')]:
+              json.loads(path.read_text())
+          PYTHON
 
-      - name: Leave the cache readable
-        if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" .work target 2> /dev/null || true
+      - name: Parse bundled JavaScript
+        run: |
+          node --check custom_components/plumage/frontend/plumage-panel.js
+          node --check custom_components/plumage/frontend/plumage-schedule-card.js

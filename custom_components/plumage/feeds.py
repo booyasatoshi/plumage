@@ -29,6 +29,8 @@ from .const import (
     CONF_OUTDOOR,
     CONF_ROOM_SENSOR,
     CONF_WEATHER,
+    CONF_WEATHER_SENSORS,
+    WEATHER_SENSOR_FIELDS,
     DOCS,
     DOMAIN,
     HUMIDITY_TOPIC,
@@ -198,6 +200,7 @@ class Feeds:
         self._forecasts_changed = forecasts_changed
         self.serial = serial
         self.weather: str | None = options.get(CONF_WEATHER)
+        self.weather_sensors: dict[str, str] = dict(options.get(CONF_WEATHER_SENSORS) or {})
         self.thermometer: str | None = options.get(CONF_OUTDOOR)
         self.room: str | None = options.get(CONF_ROOM_SENSOR)
         self._unsubscribe: list[Any] = []
@@ -214,8 +217,10 @@ class Feeds:
     async def async_start(self) -> None:
         self._unsubscribe.append(self.hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, self._config_changed))
         await self.async_send_time_zone()
-        if self.weather or self.thermometer:
-            watched = [e for e in (self.weather, self.thermometer) if e]
+        if self.weather or self.thermometer or self.weather_sensors:
+            watched = list(dict.fromkeys(
+                e for e in (self.weather, self.thermometer, *self.weather_sensors.values()) if e
+            ))
             self._unsubscribe.append(async_track_state_change_event(self.hass, watched, self._outside_changed))
             self._unsubscribe.append(async_track_time_interval(self.hass, self._every_quarter, WEATHER_EVERY))
             self.hass.async_create_task(self.async_send_weather())
@@ -252,18 +257,85 @@ class Feeds:
 
     # Outside.
 
+    def current_weather(self, entity: Any = False, weather_sensors: dict[str, str] | None = None) -> State | None:
+        """Current station readings with the weather provider as a fallback.
+
+        Temperatures keep the provider's display unit (HA's unit when no
+        provider exists). Other observations carry their sensor's unit.
+        """
+        weather_id = self.weather if entity is False else entity
+        source = self.hass.states.get(weather_id) if weather_id else None
+        attributes = dict(source.attributes) if source else {}
+        chosen = self.weather_sensors if weather_sensors is None else weather_sensors
+        unit = attributes.get("temperature_unit") or self.hass.config.units.temperature_unit
+        attributes["temperature_unit"] = unit
+        supplied = False
+        for key in WEATHER_SENSOR_FIELDS:
+            sensor_id = chosen.get(key)
+            if key == "temperature" and not sensor_id:
+                sensor_id = self.thermometer
+            state = self.hass.states.get(sensor_id) if sensor_id else None
+            reading = _number(state.state) if state else None
+            if reading is None:
+                continue
+            sensor_unit = state.attributes.get("unit_of_measurement")
+            if key in ("temperature", "apparent_temperature", "dew_point"):
+                reading = celsius(reading, sensor_unit)
+                if unit == UnitOfTemperature.FAHRENHEIT:
+                    reading = reading * 9 / 5 + 32
+                elif unit == UnitOfTemperature.KELVIN:
+                    reading += 273.15
+                reading = round(reading, 2)
+            elif sensor_unit:
+                attributes[f"{key}_unit"] = sensor_unit
+            attributes[key] = reading
+            supplied = True
+        if source is None and not supplied:
+            return None
+        # A station reading does not imply sunny/cloudy conditions. Only the
+        # provider supplies a condition; temperature can still be shown alone.
+        condition = source.state if source and source.state not in ("unknown", "unavailable") else "unknown"
+        return State(weather_id or f"weather.plumage_{self.serial.lower()}", condition, attributes)
+
+    def _weather_payload(self, weather: State | None, hourly: list[dict], daily: list[dict]) -> dict[str, Any]:
+        current = self.current_weather()
+        if weather is not None:
+            payload = forecast(weather, self.hass.states.get("sun.sun"), hourly, daily)
+        else:
+            payload = {"condition": "unknown", "hourly": [], "daily": []}
+        if current is not None:
+            observations = {}
+            for key in WEATHER_SENSOR_FIELDS:
+                value = current.attributes.get(key)
+                if _number(value) is None:
+                    continue
+                unit = current.attributes.get(f"{key}_unit")
+                if key in ("temperature", "apparent_temperature", "dew_point"):
+                    value = celsius(value, current.attributes.get("temperature_unit"))
+                    unit = UnitOfTemperature.CELSIUS
+                observations[key] = {"value": value, "unit": unit}
+            payload["observations"] = observations
+        return payload
+
     @callback
     def _outside_changed(self, _event: Event) -> None:
-        self.hass.async_create_task(self.async_send_outside())
+        self.hass.async_create_task(self._observations_changed())
+
+    async def _observations_changed(self) -> None:
+        await self.async_send_outside()
+        weather = self.hass.states.get(self.weather) if self.weather else None
+        payload = json.dumps(self._weather_payload(weather, self.hourly, self.daily), separators=(",", ":"), default=str)
+        await self._publish(self._topic(WEATHER_TOPIC), payload, retain=True)
+        if self._forecasts_changed is not None:
+            self._forecasts_changed()
 
     async def _every_quarter(self, _now: Any) -> None:
         await self.async_send_weather()
 
     async def async_send_outside(self) -> None:
         """The temperature and humidity now; a missing one leaves the last."""
-        weather = self.hass.states.get(self.weather) if self.weather else None
-        thermometer = self.hass.states.get(self.thermometer) if self.thermometer else None
-        temperature, humidity = outdoor(weather, thermometer)
+        weather = self.current_weather()
+        temperature, humidity = outdoor(weather, None)
         if temperature is not None:
             await self._publish(self._topic(OUTDOOR_TOPIC), str(temperature), retain=True)
         if humidity is not None:
@@ -274,6 +346,8 @@ class Feeds:
         await self.async_send_outside()
         weather = self.hass.states.get(self.weather) if self.weather else None
         if weather is None or weather.state in ("unavailable", "unknown"):
+            if self.weather_sensors or self.thermometer:
+                await self._observations_changed()
             return
         features = int(weather.attributes.get("supported_features") or 0)
         hourly = await self._forecasts("hourly") if features & HOURLY else []
@@ -283,7 +357,7 @@ class Feeds:
             if self._forecasts_changed is not None:
                 self._forecasts_changed()
         payload = json.dumps(
-            forecast(weather, self.hass.states.get("sun.sun"), hourly, daily), separators=(",", ":"), default=str
+            self._weather_payload(weather, hourly, daily), separators=(",", ":"), default=str
         )
         await self._publish(self._topic(WEATHER_TOPIC), payload, retain=True)
 

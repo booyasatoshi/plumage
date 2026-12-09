@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
@@ -39,6 +40,8 @@ from .const import (
     CONF_WAKE,
     CONF_WAKE_DEVICE,
     CONF_WEATHER,
+    CONF_WEATHER_SENSORS,
+    WEATHER_SENSOR_FIELDS,
     DOCS,
     DOMAIN,
     DOMAINS,
@@ -101,7 +104,16 @@ def _cards_schema(hass: HomeAssistant, serial: str, current: dict[str, Any]) -> 
     )
     device = selector.EntitySelector(selector.EntitySelectorConfig(domain=DOMAINS))
     far, near, idle = presence(current)
-    thermometer = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="temperature"))
+    # Ambient Weather and template sensors may have units without a device class.
+    temperatures = [
+        state.entity_id for state in hass.states.async_all("sensor")
+        if state.attributes.get("device_class") == "temperature"
+        or state.attributes.get("unit_of_measurement") in (
+            UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN
+        )
+    ]
+    thermometer = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", include_entities=temperatures))
+    observations = current.get(CONF_WEATHER_SENSORS) or {}
 
     def choose(key, options):
         return selector.SelectSelector(
@@ -134,6 +146,11 @@ def _cards_schema(hass: HomeAssistant, serial: str, current: dict[str, Any]) -> 
             ): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
             vol.Optional(CONF_OUTDOOR, description={"suggested_value": current.get(CONF_OUTDOOR)}): thermometer,
             vol.Optional(CONF_ROOM_SENSOR, description={"suggested_value": current.get(CONF_ROOM_SENSOR)}): thermometer,
+            **{
+                vol.Optional(f"weather_sensor_{key}", description={"suggested_value": observations.get(key)}):
+                    selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+                for key in WEATHER_SENSOR_FIELDS
+            },
         }
     )
 
@@ -166,6 +183,14 @@ def options_from(
     for key in (CONF_WEATHER, CONF_OUTDOOR, CONF_ROOM_SENSOR, CONF_GLANCE_SETTINGS):
         if user_input.get(key):
             options[key] = user_input[key]
+    observations = user_input.get(CONF_WEATHER_SENSORS) or {}
+    chosen_weather = {
+        key: value for key in WEATHER_SENSOR_FIELDS
+        if isinstance(value := user_input.get(f"weather_sensor_{key}", observations.get(key)), str)
+        and value.startswith("sensor.")
+    }
+    if chosen_weather:
+        options[CONF_WEATHER_SENSORS] = chosen_weather
     place = user_input.get(CONF_THERMOSTAT)
     if isinstance(place, int) and place > 0:
         options[CONF_THERMOSTAT] = min(place, len(options[CONF_ENTITIES]))
@@ -215,7 +240,7 @@ def with_faces(picked: list[str], before: list[str]) -> list[str]:
 def _title(hass: HomeAssistant, serial: str) -> str:
     device = thermostats(hass).get(serial)
     name = device and (device.name_by_user or device.name)
-    return f"{name or 'Nest Thermostat'} ({serial})"
+    return name or "Nest Thermostat"
 
 
 class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -234,7 +259,7 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         self._serial = parts[1]
         await self.async_set_unique_id(self._serial)
         self._abort_if_unique_id_configured()
-        self.context["title_placeholders"] = {"serial": self._serial}
+        self.context["title_placeholders"] = {"name": _title(self.hass, self._serial)}
         return await self.async_step_confirm()
 
     async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

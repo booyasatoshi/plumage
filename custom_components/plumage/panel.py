@@ -47,6 +47,8 @@ from .const import (
     CONF_WAKE,
     CONF_WAKE_DEVICE,
     CONF_WEATHER,
+    CONF_WEATHER_SENSORS,
+    WEATHER_SENSOR_FIELDS,
     DOMAIN,
     DOMAINS,
     FAR_DARK,
@@ -122,7 +124,6 @@ async def async_show(hass: HomeAssistant, version: str) -> None:
     would, without touching the dashboards' own resources."""
     if hass.http is None:
         return
-    version = f"{version}-artwork-1"
     if not hass.data.get(_STATIC):
         hass.data[_STATIC] = True
         await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(FRONTEND), cache_headers=False)])
@@ -152,6 +153,54 @@ def async_hide(hass: HomeAssistant, leaving: ConfigEntry) -> None:
             frontend.remove_extra_js_url(hass, url)
 
 
+def _device_details(hass: HomeAssistant, device: Any, own: list[Any], running: Any) -> dict[str, Any]:
+    """Use reported device metadata without inferring physical sensor pairings."""
+    reported = getattr(running, "device_state", {}) if running else {}
+    received = bool(running and getattr(running, "device_state_received", False))
+    address = reported.get("local_ip") or reported.get("ip_address")
+    mac = reported.get("mac_address") or reported.get("mac")
+    if device and not mac:
+        mac = next((value for kind, value in device.connections if kind == "mac"), None)
+    for entity in own:
+        state = hass.states.get(entity.entity_id)
+        if state is None:
+            continue
+        if not address and (entity.unique_id or "").endswith(("_local_ip", "_ip_address")):
+            if state.state not in ("unknown", "unavailable", ""):
+                address = state.state
+        mac = mac or state.attributes.get("mac_address") or state.attributes.get("mac")
+    # Router integrations may know network identity before thermostat discovery does.
+    serial = device.serial_number if device else None
+    for tracker in hass.states.async_all("device_tracker"):
+        attributes = tracker.attributes
+        host = attributes.get("host_name") or attributes.get("hostname")
+        tracker_ip = attributes.get("ip") or attributes.get("ip_address")
+        if (address and tracker_ip == address) or (serial and host and str(host).upper() == str(serial).upper()):
+            address = address or tracker_ip
+            mac = mac or attributes.get("mac") or attributes.get("mac_address")
+            if address and mac:
+                break
+    if isinstance(mac, str):
+        compact = mac.replace(":", "").replace("-", "").lower()
+        if len(compact) == 12 and all(c in "0123456789abcdef" for c in compact):
+            mac = ":".join(compact[i:i + 2] for i in range(0, 12, 2))
+    choices = reported.get("paired_sensors")
+    sensors = [
+        {"id": str(choice["id"]), "name": str(choice.get("label") or choice["id"]),
+         "active": choice["id"] == reported.get("paired_sensor")}
+        for choice in choices if isinstance(choice, dict) and choice.get("id")
+        and choice["id"] != "backplate" and choice.get("label") != "External thermometer"
+    ] if isinstance(choices, list) else []
+    capable = bool(running and (running.capabilities or {}).get("paired_sensors"))
+    return {
+        "ip_address": address,
+        "mac_address": mac,
+        "paired_sensors": sensors,
+        "paired_sensors_reported": received and (capable or isinstance(choices, list)),
+        "temperature_source": reported.get("temperature_source"),
+    }
+
+
 def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """One thermostat as the panel shows it: its options, its own entities
     (the Nest's, over MQTT) and Plumage's, and what its build understands."""
@@ -166,6 +215,7 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         return next((e.entity_id for e in own if e.domain == domain), None)
 
     return {
+        **_device_details(hass, device, own, running),
         "entry_id": entry.entry_id,
         "title": entry.title,
         "serial": serial,
@@ -179,7 +229,10 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "climate": first("climate"),
         "thermostat_picture": "@thermostat" if running and running.photo_preview() else None,
         "thermostat_photo": running.photo_preview() if running else None,
-        "update": first("update"),
+        "update": next(
+            (e.entity_id for e in own if e.domain == "update" and (e.unique_id or "").endswith("_unfr0zen")),
+            first("update"),
+        ),
         # A native MQTT select confirms the real, persisted screen theme.
         # Match its unique ID so the user's entity renaming stays supported.
         "theme_select": next(
@@ -257,6 +310,7 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         vol.Optional(CONF_FACES, default={}): {cv.entity_id: dict},
         vol.Optional("glance"): dict,
         vol.Optional("weather"): vol.Any(None, cv.entity_id),
+        vol.Optional(CONF_WEATHER_SENSORS): {vol.In(WEATHER_SENSOR_FIELDS): cv.entity_id},
         vol.Optional(CONF_LIMITS, default={}): {cv.entity_id: dict},
         vol.Optional(CONF_FOCUS): dict,
     }
@@ -339,9 +393,9 @@ def _face_preview(
     face = faces.settings(msg[CONF_FACES].get(face_id))
     shared = msg.get("glance") if msg.get("glance") is not None else running.entry.options.get(CONF_GLANCE_SETTINGS)
     weather = msg["weather"] if "weather" in msg else running.entry.options.get(CONF_WEATHER)
-    card = running.face_card(face_id, face, shared, given, weather, devices)
+    card = running.face_card(face_id, face, shared, given, weather, devices, weather_sensors=msg.get(CONF_WEATHER_SENSORS))
     chosen = glance.settings(faces.glance_raw(face, shared))
-    sources = running.glance_sources(chosen, weather, devices)
+    sources = running.glance_sources(chosen, weather, devices, weather_sensors=msg.get(CONF_WEATHER_SENSORS))
     climate = _thermostat(hass, running.entry)["climate"]
     said = [
         sources.preview(spec, hass.states.get(climate) if climate else None)
@@ -364,6 +418,7 @@ def _face_preview(
         vol.Optional(CONF_DIM_OFF): bool,
         vol.Optional(CONF_SHOW_THERMOSTAT): bool,
         vol.Optional(CONF_WEATHER): vol.Any(None, cv.entity_id),
+        vol.Optional(CONF_WEATHER_SENSORS): {vol.In(WEATHER_SENSOR_FIELDS): cv.entity_id},
         vol.Optional(CONF_OUTDOOR): vol.Any(None, cv.entity_id),
         vol.Optional(CONF_ROOM_SENSOR): vol.Any(None, cv.entity_id),
         vol.Optional(CONF_NAMES, default={}): {cv.entity_id: str},
@@ -442,6 +497,10 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     if msg.get(CONF_WEATHER) and not msg[CONF_WEATHER].startswith("weather."):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Not a weather entity")
         return
+    for sensor in msg.get(CONF_WEATHER_SENSORS, {}).values():
+        if not sensor.startswith("sensor."):
+            connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Not a weather sensor")
+            return
     for key in (CONF_OUTDOOR, CONF_ROOM_SENSOR):
         if msg.get(key) and not msg[key].startswith("sensor."):
             connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Not a sensor")
@@ -484,6 +543,7 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 else entry.options.get(CONF_SHOW_THERMOSTAT, True)
             ),
             CONF_WEATHER: msg.get(CONF_WEATHER),
+            CONF_WEATHER_SENSORS: msg.get(CONF_WEATHER_SENSORS, entry.options.get(CONF_WEATHER_SENSORS, {})),
             # An older panel doesn't send these: kept.
             CONF_OUTDOOR: msg[CONF_OUTDOOR] if CONF_OUTDOOR in msg else entry.options.get(CONF_OUTDOOR),
             CONF_ROOM_SENSOR: msg[CONF_ROOM_SENSOR] if CONF_ROOM_SENSOR in msg else entry.options.get(CONF_ROOM_SENSOR),
@@ -529,6 +589,7 @@ def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         vol.Required("glance"): dict,
         vol.Optional("night", default=False): bool,
         vol.Optional("weather"): vol.Any(None, cv.entity_id),
+        vol.Optional(CONF_WEATHER_SENSORS): {vol.In(WEATHER_SENSOR_FIELDS): cv.entity_id},
         vol.Optional("entities"): [cv.entity_id],
     }
 )
@@ -549,8 +610,8 @@ def ws_glance_preview(hass: HomeAssistant, connection: websocket_api.ActiveConne
     layout = nights["layout"] if night else chosen["layout"]
     specs = glance.lines_for(nights["lines"] if night else chosen["lines"], layout, night)
     climate = _thermostat(hass, running.entry)["climate"]
-    sources = running.glance_sources(chosen, weather, entities)
-    shown, _ = running.glance_for(msg["glance"], night, weather, entities)
+    sources = running.glance_sources(chosen, weather, entities, weather_sensors=msg.get(CONF_WEATHER_SENSORS))
+    shown, _ = running.glance_for(msg["glance"], night, weather, entities, weather_sensors=msg.get(CONF_WEATHER_SENSORS))
     connection.send_result(
         msg["id"],
         {

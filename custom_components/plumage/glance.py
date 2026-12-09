@@ -471,6 +471,7 @@ class Sources:
         skip_all_day: bool = False,
         words: dict[str, list[str]] | None = None,
         month_first: bool = False,
+        current_weather: State | None = None,
     ) -> None:
         # The calendars' coming events (Thermostat keeps them); None: only
         # what the calendar entity itself says.
@@ -484,6 +485,7 @@ class Sources:
         self.hourly = hourly or []
         self.daily = daily or []
         self.weather = weather
+        self.current_weather = current_weather
         self.calendar = calendar
         self.now = dt_util.as_local(now or dt_util.now())
 
@@ -500,7 +502,9 @@ class Sources:
         source = spec.get("source", "none")
         if source == "weather":
             # The Nest's own, but with no weather it has nothing to say.
-            weather = self.hass.states.get(self.weather) if self.weather else None
+            weather = self.current_weather
+            if weather is None and self.weather:
+                weather = self.hass.states.get(self.weather)
             return (
                 {"kind": source}
                 if weather is not None and weather.state not in ("unavailable", "unknown")
@@ -534,7 +538,9 @@ class Sources:
         kind = out.get("kind")
         if kind is None:
             return out
-        weather = self.hass.states.get(self.weather) if self.weather else None
+        weather = self.current_weather
+        if weather is None and self.weather:
+            weather = self.hass.states.get(self.weather)
         attrs = climate.attributes if climate is not None else {}
         text, icon = "", None
         if kind in ("date", "date_short"):
@@ -581,7 +587,9 @@ class Sources:
     def _rain(self, _spec: dict) -> tuple[str, str] | None:
         if not self.hourly:
             return None
-        weather = self.hass.states.get(self.weather) if self.weather else None
+        weather = self.current_weather
+        if weather is None and self.weather:
+            weather = self.hass.states.get(self.weather)
 
         def wet(f: dict) -> bool:
             return f.get("condition") in WET or (f.get("precipitation_probability") or 0) >= 50
