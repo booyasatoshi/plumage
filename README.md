@@ -1,8 +1,11 @@
 # Plumage
 
-Plumage brings local Home Assistant controls and Porcelain/Aurora themes to
+Plumage brings local Home Assistant controls and Porcelain, Aurora, Cobalt,
+Juniper and Ember themes to
 Nest thermostat displays. It uses MQTT and includes its own Home Assistant
-integration, sidebar editor and previews.
+integration, sidebar editor and previews. All themes share dimensional entity
+artwork, and an assigned HA area's photo can blend into the thermostat card.
+An unassigned Nest keeps the Nest artwork.
 
 ## Home Assistant integration
 
