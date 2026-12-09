@@ -10,6 +10,8 @@ from io import BytesIO
 SIZE = 168
 SCREEN = 480
 AREA_SIZE = SCREEN
+# Leave room for the MQTT topic and packet headers in older 256 KiB clients.
+AREA_PNG_BYTES = 240 * 1024
 
 
 def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
@@ -19,6 +21,8 @@ def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
     rows 250 and 330. The renderer clips the screen's circle and composites
     this alpha once over its selected theme. Apply EXIF orientation and retain
     existing transparency; never bake a theme or circular mask into the photo.
+    Keep the RGBA PNG within the room-art transport budget, reducing only RGB
+    precision when lossless encoding is too large. Alpha and geometry stay exact.
     """
     try:
         from PIL import Image, ImageChops, ImageOps
@@ -44,9 +48,19 @@ def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
         fitted.putalpha(ImageChops.multiply(fitted.getchannel("A"), mask))
     except (OSError, ValueError, Image.DecompressionBombError):
         return None
-    out = BytesIO()
-    fitted.save(out, "PNG", optimize=True)
-    return out.getvalue()
+    alpha = fitted.getchannel("A")
+    rgb = fitted.convert("RGB")
+    for bits in range(8, 0, -1):
+        candidate = fitted if bits == 8 else ImageOps.posterize(rgb, bits).convert("RGBA")
+        if bits < 8:
+            candidate.putalpha(alpha)
+        out = BytesIO()
+        candidate.save(out, "PNG", optimize=True, compress_level=9)
+        png = out.getvalue()
+        if len(png) <= AREA_PNG_BYTES:
+            return png
+    # An unusable picture clears room art instead of disconnecting the client.
+    return None
 
 
 def thumbnail(data: bytes, size: int = SIZE) -> bytes | None:

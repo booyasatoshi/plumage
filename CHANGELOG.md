@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 — 2026-12-09
+
+- Bound prepared room-photo PNGs to 240 KiB so older thermostat MQTT clients
+  can receive them without losing their connection.
+- Preserve the 480-pixel photo layout and exact alpha fade; reduce RGB precision
+  only when lossless encoding exceeds the transport budget.
+
 ## 1.2.0 — 2026-12-09
 
 - Fill the upper thermostat screen with its assigned room photograph, fading
