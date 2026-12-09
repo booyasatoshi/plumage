@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 2026-12-09
+
+- Fill the upper thermostat screen with its assigned room photograph, fading
+  smoothly into the selected theme behind the temperature controls.
+- Show HVAC mode and current action separately, including emergency heat,
+  alongside a fan indicator that rotates only when the fan reports running.
+  Keep unreported fan status distinct from off.
+- Supply the same room photo and status fields to Thaw 1.3.0 for the physical
+  thermostat layout; the bundled editor includes the matching preview.
+
 ## 1.1.1 — 2026-12-09
 
 - Use the linked Plumage cards device's explicitly assigned area for the Nest's

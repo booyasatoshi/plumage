@@ -347,6 +347,9 @@ def climate(state: State, limits: Mapping[str, Any] | None = None) -> dict[str, 
     # Its limits, and how far it goes at all (protocol 14).
     limited = {"temperature_whole": list(whole), **_push(limits, "temperature")} if (low, high) != whole else {}
     target = attributes.get(f"target_temp_{end}") if end else attributes.get("temperature")
+    fan_running = attributes.get("fan_running")
+    if not isinstance(fan_running, bool):
+        fan_running = True if attributes.get("hvac_action") == "fan" else None
     return {
         "kind": "climate",
         "id": state.entity_id,
@@ -369,6 +372,9 @@ def climate(state: State, limits: Mapping[str, Any] | None = None) -> dict[str, 
         "modes": list(attributes.get("hvac_modes") or []),
         "fan_modes": list(attributes.get("fan_modes") or []),
         "fan_mode": attributes.get("fan_mode"),
+        "fan_running": fan_running,
+        "emergency_heat": attributes.get("emergency_heat") is True
+        or attributes.get("preset_mode") in ("emergency_heat", "emergency", "em_heat"),
         "preset_modes": list(attributes.get("preset_modes") or []),
         "swing_modes": list(attributes.get("swing_modes") or []),
         "swing_mode": attributes.get("swing_mode"),

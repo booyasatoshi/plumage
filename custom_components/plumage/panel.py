@@ -112,6 +112,7 @@ def alarm_settings(alarms: dict[str, Any]) -> dict[str, Any]:
 def async_setup(hass: HomeAssistant) -> None:
     """The panel's websocket commands."""
     websocket_api.async_register_command(hass, ws_thermostats)
+    websocket_api.async_register_command(hass, ws_status)
     websocket_api.async_register_command(hass, ws_preview)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_glance_preview)
@@ -229,6 +230,7 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "climate": first("climate"),
         "thermostat_picture": "@thermostat" if running and running.photo_preview() else None,
         "thermostat_photo": running.photo_preview() if running else None,
+        "thermostat_status": running.thermostat_status() if running else {},
         "update": next(
             (e.entity_id for e in own if e.domain == "update" and (e.unique_id or "").endswith("_unfr0zen")),
             first("update"),
@@ -292,6 +294,20 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
             "domains": DOMAINS,
         },
     )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "plumage/status", vol.Required("entry_id"): str}
+)
+@websocket_api.require_admin
+@callback
+def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Small live HVAC status for previews, without resending room photographs."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
+        return
+    connection.send_result(msg["id"], entry.runtime_data.thermostat_status())
 
 
 @websocket_api.websocket_command(
@@ -366,6 +382,8 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     )
     if own_card is not None:
         own_card["artwork"] = "thermostat"
+        if running:
+            own_card.update(running.thermostat_status())
         if running and (photo := running.photo_preview()):
             own_card["picture"] = "@thermostat"
             own_card["area_photo"] = photo

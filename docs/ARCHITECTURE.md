@@ -103,12 +103,25 @@ installs or when the user changes a theme.
 
 ## Areas and photos
 
-Photos come from explicitly assigned Home Assistant areas. An entity's area
-takes precedence over its device's area. No assignment is inferred from a room
-name and no area is changed as a side effect. The selected photo is cropped
-square and blended into a transparent circular edge. Without a usable photo,
-the card keeps its semantic/default artwork. Private photos are not copied
-into the source repository or asset catalogue.
+Photos come from explicitly assigned Home Assistant areas. A climate card's
+entity area takes precedence over its device area. The Nest's own card checks
+its physical device, its climate entity and then its linked Plumage cards
+device, stopping at the first assigned area. No assignment is inferred from a
+room name and no area is changed as a side effect.
+
+The selected scene is fitted into the upper 330 rows of a 480 by 480 RGBA
+image, with a smooth alpha fade between rows 250 and 330. The browser and
+Thaw 1.3.0 composite that image once over their active theme and clip the
+result to the circular screen. HVAC mode, current action and reported fan
+running status remain separate fields; a fan scheduling mode does not imply
+that the fan is running. Without a usable photo, the card keeps its
+semantic/default artwork and theme layout with the status indicators.
+Private photos are not copied into the source repository or asset catalogue.
+
+While the panel is visible and connected, its selected thermostat's small
+status snapshot is refreshed every two seconds independently of Home Assistant
+entity changes. Polls do not overlap or resend photographs. Snapshot revisions
+keep an older preview response from replacing a newer mode or fan report.
 
 ## Weather and sensors
 

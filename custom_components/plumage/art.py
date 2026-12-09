@@ -9,14 +9,16 @@ from io import BytesIO
 # display; nestlocal takes up to 480).
 SIZE = 168
 SCREEN = 480
-AREA_SIZE = 256
+AREA_SIZE = SCREEN
 
 
 def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
-    """A room photograph with a soft circular alpha edge, without a plate.
+    """A full-width room photograph fading into the screen's lower theme.
 
-    Keep the centre opaque and blend the outer 24% smoothly into any theme.
-    EXIF orientation is applied before cropping; existing alpha is retained.
+    Fit the scene into the upper 330/480 of the display, then fade between
+    rows 250 and 330. The renderer clips the screen's circle and composites
+    this alpha once over its selected theme. Apply EXIF orientation and retain
+    existing transparency; never bake a theme or circular mask into the photo.
     """
     try:
         from PIL import Image, ImageChops, ImageOps
@@ -25,16 +27,18 @@ def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
     try:
         with Image.open(BytesIO(data)) as image:
             image.draft("RGB", (size, size))
-            fitted = ImageOps.fit(
-                ImageOps.exif_transpose(image).convert("RGBA"), (size, size), Image.Resampling.LANCZOS
+            height = max(1, round(size * 330 / SCREEN))
+            scene = ImageOps.fit(
+                ImageOps.exif_transpose(image).convert("RGBA"), (size, height), Image.Resampling.LANCZOS
             )
-        radius = (size - 1) / 2
+        fitted = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        fitted.paste(scene, (0, 0))
+        fade_start = size * 250 / SCREEN
+        fade_end = size * 330 / SCREEN
         values = []
         for y in range(size):
-            for x in range(size):
-                distance = ((x - radius) ** 2 + (y - radius) ** 2) ** 0.5 / radius
-                t = max(0.0, min(1.0, (distance - 0.76) / 0.24))
-                values.append(round(255 * (1 - t * t * (3 - 2 * t))))
+            t = max(0.0, min(1.0, (y - fade_start) / (fade_end - fade_start)))
+            values.extend([round(255 * (1 - t * t * (3 - 2 * t)))] * size)
         mask = Image.new("L", (size, size))
         mask.putdata(values)
         fitted.putalpha(ImageChops.multiply(fitted.getchannel("A"), mask))
