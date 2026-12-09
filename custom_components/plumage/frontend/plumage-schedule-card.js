@@ -482,7 +482,7 @@
       this._sig = sig;
       const today = DAYS[todayIdx()];
       let body;
-      if (this._err) body = `<div class="hint">${esc(this._config.entity)} isn't a Nest running Plumage.</div>`;
+      if (this._err) body = `<div class="hint">${esc(this._config.entity)} isn't a compatible Nest configured in Plumage.</div>`;
       else if (!week)
         body = `<div class="hint">${this._ids ? `No ${this.kind === HEATING ? "heating" : "hot water"} schedule from this Nest yet.` : "Loading…"}</div>`;
       else {
@@ -807,7 +807,7 @@
       if (!this._day) this._day = DAYS[todayIdx()];
       const heat = this.kind === HEATING;
       let body;
-      if (this._err) body = `<div class="hint">${esc(this._config.entity)} isn't a Nest running Plumage.</div>`;
+      if (this._err) body = `<div class="hint">${esc(this._config.entity)} isn't a compatible Nest configured in Plumage.</div>`;
       else if (!week) body = `<div class="hint">${this._ids ? "No schedule from this Nest yet." : "Loading…"}</div>`;
       else body = this._mode === "copy" ? this._copyView(week) : this._editView(week);
       this.shadowRoot.innerHTML = `<style>${BASE_CSS}${EDITOR_CSS}</style><ha-card${this._config.bare ? ' style="box-shadow:none;border:none;background:transparent;padding:0"' : ""}>${body}</ha-card>`;

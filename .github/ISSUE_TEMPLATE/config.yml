@@ -1,11 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Home Assistant cards, notifications or schedule cards
-    url: https://github.com/sysmoon14/fledge-homeassistant/issues/new/choose
-    about: Problems and ideas for the Fledge integration in Home Assistant.
-  - name: A security problem
-    url: https://github.com/sysmoon14/fledge/security/advisories/new
-    about: Report it privately, please, not in a public issue.
-  - name: Running unfr0zen, not Fledge?
-    url: https://github.com/unfr0zen/unfr0zen
-    about: Fledge is a fork. Problems with stock unfr0zen belong with its maintainers.
+  - name: Thermostat firmware
+    url: https://github.com/booyasatoshi/thaw/issues
+    about: Report native display, hardware, firmware installation and sensor issues in Thaw.
+  - name: Documentation and complete artwork catalogue
+    url: https://github.com/booyasatoshi/plumage/blob/main/README.md
+    about: Architecture, release history, configuration and the bundled asset library.

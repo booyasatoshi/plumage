@@ -62,7 +62,7 @@ from .const import (
 
 
 def thermostats(hass: HomeAssistant) -> dict[str, dr.DeviceEntry]:
-    """Nests running Plumage that Home Assistant knows, by serial: the devices
+    """Nests running Thaw that Home Assistant knows, by serial: the devices
     nestlocal announces over MQTT discovery."""
     found = {}
     devices = dr.async_get(hass)
@@ -252,7 +252,7 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         self._serial: str | None = None
 
     async def async_step_mqtt(self, discovery_info: MqttServiceInfo) -> ConfigFlowResult:
-        """A Nest running Plumage came online: nestlocal/<serial>/availability."""
+        """A Nest running Thaw came online: nestlocal/<serial>/availability."""
         parts = discovery_info.topic.split("/")
         if len(parts) != 3 or parts[0] != TOPIC_PREFIX or not parts[1]:
             return self.async_abort(reason="not_plumage")

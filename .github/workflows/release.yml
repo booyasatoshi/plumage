@@ -1,0 +1,45 @@
+name: Plumage release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag matching the integration manifest (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plumage-release-${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Inspect component and asset inventory
+        run: python tools/verify_package.py
+
+      - name: Package the integration and complete artwork library
+        run: python tools/package_release.py --tag "$RELEASE_TAG"
+
+      - name: Upload the Plumage release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$RELEASE_TAG" dist/plumage.zip dist/plumage-artwork.zip dist/component-files.sha256 dist/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

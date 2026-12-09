@@ -194,7 +194,7 @@ def ws_schedule(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
         serial = _serial(hass, msg["entity_id"])
     except ServiceValidationError:
         connection.send_error(
-            msg["id"], websocket_api.ERR_NOT_FOUND, f"{msg['entity_id']} isn't a Nest running Plumage"
+            msg["id"], websocket_api.ERR_NOT_FOUND, f"{msg['entity_id']} isn't a Nest running Thaw"
         )
         return
     connection.send_result(msg["id"], {"serial": serial, **entities(hass, serial)})

@@ -1,4 +1,4 @@
-"""Rename an installed Fledge integration to Plumage while HA is stopped."""
+"""Migrate a named source integration to Plumage while HA is stopped."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import shutil
 import tempfile
 from datetime import UTC, datetime
@@ -13,11 +14,11 @@ from pathlib import Path
 from typing import Any
 
 
-def migrate_registries(documents: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def migrate_registries(documents: dict[str, Any], source_domain: str) -> tuple[dict[str, Any], list[str]]:
     """Keep config entry, entity and device IDs, and all user options."""
     result = copy.deepcopy(documents)
     entries = result["core.config_entries"]["data"]["entries"]
-    legacy = [entry for entry in entries if entry.get("domain") == "fledge"]
+    legacy = [entry for entry in entries if entry.get("domain") == source_domain]
     current = [entry for entry in entries if entry.get("domain") == "plumage"]
     for entry in legacy:
         serial = entry.get("data", {}).get("serial")
@@ -28,46 +29,46 @@ def migrate_registries(documents: dict[str, Any]) -> tuple[dict[str, Any], list[
     if not ids:
         return result, []
     for entity in result.get("core.entity_registry", {}).get("data", {}).get("entities", []):
-        if entity.get("platform") == "fledge" and entity.get("config_entry_id") in ids:
+        if entity.get("platform") == source_domain and entity.get("config_entry_id") in ids:
             entity["platform"] = "plumage"
     for device in result.get("core.device_registry", {}).get("data", {}).get("devices", []):
         device["identifiers"] = [
-            ["plumage", *identifier[1:]] if identifier and identifier[0] == "fledge" else identifier
+            ["plumage", *identifier[1:]] if identifier and identifier[0] == source_domain else identifier
             for identifier in device.get("identifiers", [])
         ]
-        if device.get("manufacturer") == "Fledge":
+        if device.get("manufacturer") == source_domain.title():
             device["manufacturer"] = "Plumage"
     return result, ids
 
 
-def rewrite_references(text: str) -> str:
+def rewrite_references(text: str, source_domain: str) -> str:
     """Update service, event and dashboard component references in place."""
     for old, new in (
-        ("fledge.", "plumage."),
-        ("fledge_notification", "plumage_notification"),
-        ("custom:fledge-", "custom:plumage-"),
-        ("/fledge_static/", "/plumage_static/"),
-        ("fledge-schedule-card.js", "plumage-schedule-card.js"),
-        ("fledge-panel.js", "plumage-panel.js"),
-        ("--fledge-", "--plumage-"),
+        (f"{source_domain}.", "plumage."),
+        (f"{source_domain}_notification", "plumage_notification"),
+        (f"custom:{source_domain}-", "custom:plumage-"),
+        (f"/{source_domain}_static/", "/plumage_static/"),
+        (f"{source_domain}-schedule-card.js", "plumage-schedule-card.js"),
+        (f"{source_domain}-panel.js", "plumage-panel.js"),
+        (f"--{source_domain}-", "--plumage-"),
     ):
         text = text.replace(old, new)
     return text
 
 
-def plan(config: Path) -> tuple[dict[Path, bytes], list[Path], list[str]]:
+def plan(config: Path, source_domain: str) -> tuple[dict[Path, bytes], list[Path], list[str]]:
     storage = config / ".storage"
     names = ("core.config_entries", "core.entity_registry", "core.device_registry")
     documents = {name: json.loads((storage / name).read_text()) for name in names if (storage / name).is_file()}
     if "core.config_entries" not in documents:
         raise ValueError("The configuration directory has no .storage/core.config_entries")
-    migrated, entries = migrate_registries(documents)
+    migrated, entries = migrate_registries(documents, source_domain)
     writes: dict[Path, bytes] = {}
     for name, document in migrated.items():
         if document != documents[name]:
             writes[storage / name] = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode()
     removals: list[Path] = []
-    versions = storage / "fledge.versions"
+    versions = storage / f"{source_domain}.versions"
     if entries and versions.is_file():
         target = storage / "plumage.versions"
         data = json.loads(versions.read_text())
@@ -83,7 +84,7 @@ def plan(config: Path) -> tuple[dict[Path, bytes], list[Path], list[str]]:
         candidates += [path for path in storage.glob("lovelace*") if path.is_file()]
         for path in candidates:
             original = path.read_text()
-            changed = rewrite_references(original)
+            changed = rewrite_references(original, source_domain)
             if changed != original:
                 writes[path] = changed.encode()
     return writes, removals, entries
@@ -120,11 +121,14 @@ def apply(config: Path, writes: dict[Path, bytes], removals: list[Path]) -> Path
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path, help="Home Assistant configuration directory")
+    parser.add_argument("--source-domain", required=True, help="Installed integration domain to migrate")
     parser.add_argument("--apply", action="store_true", help="Write the migration; Home Assistant must be stopped")
     args = parser.parse_args()
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", args.source_domain) or args.source_domain == "plumage":
+        parser.error("--source-domain must name a different valid integration domain")
     config = args.config.resolve()
     try:
-        writes, removals, entries = plan(config)
+        writes, removals, entries = plan(config, args.source_domain)
         backup = apply(config, writes, removals) if args.apply else None
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"Migration failed: {error}\n")

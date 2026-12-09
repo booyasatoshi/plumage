@@ -5,6 +5,8 @@ on:
     paths:
       - custom_components/plumage/**
       - migrate_config.py
+      - tools/**
+      - assets/**
       - .github/workflows/**
       - hacs.json
   pull_request:
@@ -32,7 +34,7 @@ jobs:
           import json
           from pathlib import Path
           component = Path('custom_components/plumage')
-          for path in [Path('migrate_config.py'), *component.rglob('*.py')]:
+          for path in [Path('migrate_config.py'), *Path('tools').glob('*.py'), *component.rglob('*.py')]:
               ast.parse(path.read_text(), filename=str(path))
           for path in [Path('hacs.json'), *component.rglob('*.json')]:
               json.loads(path.read_text())
@@ -42,3 +44,6 @@ jobs:
         run: |
           node --check custom_components/plumage/frontend/plumage-panel.js
           node --check custom_components/plumage/frontend/plumage-schedule-card.js
+
+      - name: Inspect component and complete asset inventory
+        run: python tools/verify_package.py

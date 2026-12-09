@@ -1,3 +1,0 @@
-# cargo nextest's profile for CI: a JUnit report at target/nextest/ci/junit.xml.
-[profile.ci.junit]
-path = "junit.xml"

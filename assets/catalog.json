@@ -1,0 +1,2868 @@
+{
+  "schema_version": 1,
+  "file_count": 132,
+  "counts": {
+    "artwork_png": 95,
+    "illustration_svg": 21,
+    "font_ttf": 3,
+    "brand_exports_png": 5,
+    "brand_master_png": 1,
+    "themes": 6,
+    "symbol_glyphs": 4298
+  },
+  "artwork_catalog": "custom_components/plumage/frontend/artwork/catalog.json",
+  "theme_catalog": "custom_components/plumage/frontend/themes/catalog.json",
+  "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its artwork/theme/symbol catalogues and bundled licence notices, and the original Plumage brand master. Per-installation room photos and remote album art are private runtime content and are excluded.",
+  "files": [
+    {
+      "path": "assets/icon/plumage.png",
+      "group": "plumage-brand-master",
+      "category": "branding",
+      "description": "Original transparent Plumage three-feather brand master",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-plumage-brand",
+        "record": "assets/icon/PLUMAGE.md"
+      },
+      "sha256": "0090c3cc6829a2ddc7ddb8cc5f24f2eaef665b4e6e52371e7fe3a5f649961b02",
+      "bytes": 1124271,
+      "size": [
+        1254,
+        1254
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/brand/icon.png",
+      "group": "plumage-brand",
+      "category": "plumage-brand",
+      "description": "icon asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "plumage-brand-export",
+        "master": "assets/icon/plumage.png",
+        "record": "assets/icon/PLUMAGE.md"
+      },
+      "sha256": "ad7d1c1f3d5e52cf9c075e758ad74992fcd2004bb9b7db25d0db4a11e4ac2315",
+      "bytes": 56116,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/brand/icon@2x.png",
+      "group": "plumage-brand",
+      "category": "plumage-brand",
+      "description": "icon@2x asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "plumage-brand-export",
+        "master": "assets/icon/plumage.png",
+        "record": "assets/icon/PLUMAGE.md"
+      },
+      "sha256": "357040f80ce8becf938a82388225e6ff00a8a89aaa907e6544c83da97cb4fe7a",
+      "bytes": 192930,
+      "size": [
+        512,
+        512
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/brand/logo.png",
+      "group": "plumage-brand",
+      "category": "plumage-brand",
+      "description": "logo asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "plumage-brand-export",
+        "master": "assets/icon/plumage.png",
+        "record": "assets/icon/PLUMAGE.md"
+      },
+      "sha256": "ad7d1c1f3d5e52cf9c075e758ad74992fcd2004bb9b7db25d0db4a11e4ac2315",
+      "bytes": 56116,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/brand/logo@2x.png",
+      "group": "plumage-brand",
+      "category": "plumage-brand",
+      "description": "logo@2x asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "plumage-brand-export",
+        "master": "assets/icon/plumage.png",
+        "record": "assets/icon/PLUMAGE.md"
+      },
+      "sha256": "357040f80ce8becf938a82388225e6ff00a8a89aaa907e6544c83da97cb4fe7a",
+      "bytes": 192930,
+      "size": [
+        512,
+        512
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/air-quality.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "air quality asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "609315a857a4cf6bca866ca714e21ca953415ac69ebc9639a230a7a6c6bbb775",
+      "bytes": 76500,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/apple-tv.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "apple tv asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9b370d5858e1809848188f1cba0dde2c492296342bb3baf1e7941278b68f64b7",
+      "bytes": 61653,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/battery.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "battery asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c3125fce0f6da40047c138069fd9cc7c95cba03004fc41f54d5531cd727f9718",
+      "bytes": 53053,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/bitcoin.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "bitcoin asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "377e3cdde67650d7b2f63d03d1c2411125ef4df87bda84c6b8b108816f8ed1b0",
+      "bytes": 125246,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/blinds.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "blinds asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "5b1b5e720156cf443d49316163b7d40d49f9274e536a8cd5c4b7bca74931fa01",
+      "bytes": 189805,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/bluetooth.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "bluetooth asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "1fdff8ce28f27398f788e95b7bc1d2036591ecfc63254909789c3ef714b45813",
+      "bytes": 55189,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/calendar.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "calendar asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "2758a7c550d4486cfa18b27db075d53cb4e4afd66661256ba60204672846589b",
+      "bytes": 84621,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/camera.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "camera asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9a49cd95272a5f7cca22c87b70bebe26074e53d9b7ce7b4199c40020bbf6ddf0",
+      "bytes": 122101,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/cat-feeder.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "cat feeder asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "3f2eb0ea6ecafbe60ac12aaf06d930aa76cdbc13230fea3b46c56a583ec58eb2",
+      "bytes": 67411,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/catalog.json",
+      "group": "artwork-catalogue",
+      "category": "artwork-catalogue",
+      "description": "catalog asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "artwork-catalogue",
+        "record": "custom_components/plumage/frontend/artwork/catalog.json"
+      },
+      "sha256": "4669e6d80ecb3b4e19554cd9abf49aadfe54f57d921918cbb39372be3b86b10c",
+      "bytes": 161630
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/ceiling-fan.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "ceiling fan asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9b367369ca83b2cb35577bf6f3ae300c1c96e6b48a8989ba7d8e07895413a782",
+      "bytes": 43738,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/chandelier.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "chandelier asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "5c65b43e97c240ca06ed3f2e0930687e1944086cb8581d8bd876bf07a72dfe89",
+      "bytes": 64209,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/co2.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "co2 asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "316a644908aaf4daaadf655785bc721e4728bbc76658bf525a9ce6dedd33ed77",
+      "bytes": 83557,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/coffee-maker.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "coffee maker asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "738e74a0727b47f544a1f1b7997a3816c042c5cbb882d465e6112473a33ef977",
+      "bytes": 90243,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/curtains-closed.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "curtains closed asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "8c84a302e5338f42dde09da83f9c56cbd3881803371f84e79121c3c1cb49d5fc",
+      "bytes": 87285,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/curtains-open.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "curtains open asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "388299904d1e52bddbd4ad25526804b90f50d886cb4df7d841a707cb75b14328",
+      "bytes": 80593,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/delivery.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "delivery asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "76e1afd3962440b76b1aaa5917439a1b16641f02215384effe13d239d2535f52",
+      "bytes": 99349,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/diffuser.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "diffuser asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "6a637292cbe4ec994002c5b68d83cbb258544901c62e9f6a4dddbb5f92f65956",
+      "bytes": 48142,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/door-closed.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "door closed asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "0a96562ab59f441a865ad2faa07655f963d0efbf49db88f6c15674d02484b62c",
+      "bytes": 60702,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/door-open.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "door open asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "2ce46ffd0d2c2491c9729d5f4c0011b0f2c54c1cc10d74ba6a17f0e74e678160",
+      "bytes": 57482,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/doorbell-camera.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "doorbell camera asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "dec46747f7ee00013e3df5999c77f64fc448372e760416bc68eaaf7e63fc595e",
+      "bytes": 54407,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/dryer.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "dryer asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "b95d94fe78ecf90f173c8a720622ce8f2a8573f7db2012ccf9604163459a5c3d",
+      "bytes": 93647,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/email.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "email asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "23b582efa7530e738efe6dc8a941ed401eea8128fb6cbf88b6f2d273e134c55c",
+      "bytes": 90921,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/ev-charger.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "ev charger asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "a1ab3c61a5725f75aa7e5cb4aad91dee3c0c4053058d43bbedb3f714664237ac",
+      "bytes": 63831,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/fan.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "fan asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "4a878c5bb2d1c5e2ce69d215d0392c9254f830faee4b015734d322fdef25f384",
+      "bytes": 213162,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/flood-lights.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "flood lights asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "5e38ac737a21ac5a5d4f6b5be19348e1e8d2a9e5b3cdeaad0f57781de6024e9b",
+      "bytes": 71876,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/formula-one.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "formula one asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "b8564a7a1281419d0da0ef278e6cc2a30fb6c01ee7e8977327a4983ce3c640d8",
+      "bytes": 92969,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/fridge.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "fridge asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "2d1ea745e5550f36f4967c41a84f12b5195da101a6e8c590085fb92f7e5d46ba",
+      "bytes": 60504,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/garage-closed.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "garage closed asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "649343ba129706c82adc2f9dd31e027012c60836b48a36096bf52dc6eb0fcb28",
+      "bytes": 76099,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/garage-open.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "garage open asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "b9c1297ea1eba4d718ed397c42e28e58ea9936a80bdd5623539718a360ddd402",
+      "bytes": 78852,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/gate-closed.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "gate closed asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "a402e8f0c77cd39718d6090ff9f3a8f689eac9cd0432fd38faf3320b8e178933",
+      "bytes": 67258,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/gate-open.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "gate open asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "00662f2ce2600920fff7214dca9141f41d36ccc584d859578e0e801d007a0a2a",
+      "bytes": 65348,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/hue-bulb.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "hue bulb asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c65e5a55285fb2c2c197a853590c904051a802ac9e1de12f3dcc3abc784f9539",
+      "bytes": 41653,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/humidity.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "humidity asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "e110b8a21e712d0a0450b24183f21269497e38a1a593f828934c97facc442a17",
+      "bytes": 72834,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/irrigation-valve.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "irrigation valve asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "7a2e224bd78906f6bf7ba35df4df2fa53afd6fe57a2e1a6605916c1a56487566",
+      "bytes": 73884,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/lamp.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "lamp asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "d6bc519d56bc226cf8cf7fca2a65cb88f72aaffc37d157b3bf2de030a6c2e964",
+      "bytes": 68134,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/laser-printer.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "laser printer asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "d13e2748d09528778c60301bd894b9c1ef838ceff36d2d7666586a4e62bec945",
+      "bytes": 69445,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/light-bulb.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "light bulb asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "ff6670f8bb50ad06d6b1dcbfd83a307c3911c38b79639c5942220cfe4e7c7398",
+      "bytes": 38232,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/location-pin.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "location pin asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "99e918e493d56fd0c78a6705d868c5d090d13e658364eabee2b6fbb2395a7a0e",
+      "bytes": 64751,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/motion.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "motion asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "30fecc22f8b9a924d96971b4c01dd0e5f7c19c0c60711c56fd16beaff05581a7",
+      "bytes": 73175,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/outdoor-light.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "outdoor light asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "40d410f7a4ec4600e10810c5783a87cc2b393627875075883a93e471d46df4f2",
+      "bytes": 138599,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/pin-pad.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "pin pad asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "2d6011f266dadbeff2511f43377749f7a10afef5077120e17d2909018b4ce28b",
+      "bytes": 69917,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/plex.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "plex asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "67293a3166d72d8bf0549046081ecf32b306ba171fe6002cfe9dfa7ae9c4e06e",
+      "bytes": 73031,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/pool-pump.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "pool pump asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "679e5875b3425edf2f99bd792a263dfbfa1b787d099a97b661e278e8d36910f8",
+      "bytes": 101724,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/power-plug.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "power plug asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "4df34d0117e0e90632587acf5c56fa77a4f523897197a715502448b76677cf53",
+      "bytes": 66142,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/pushover.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "pushover asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "eeb7318724d3c4ffcfcca4112c0638f38b44cd6136422420cf66ac6e4bc67c8e",
+      "bytes": 68026,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/scene.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "scene asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c85fb5caaa3a0f81038342d679b66ad453ab0f309ef9a59857ca19bced072073",
+      "bytes": 145202,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/security-camera.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "security camera asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "322faebd063647377467dd9b3e84923d8e48adbb01e58b2b9334154d93c82197",
+      "bytes": 68127,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/security.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "security asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "5269e4357cbc71e279fee33c86822fa0d810d060d108d2b07b05277c5762dbae",
+      "bytes": 172788,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/shopping-list.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "shopping list asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "46a7b9ff6f3ab85f08a3c9c1f56d95a5b50e4d98f338c831c8d0d799dbf2c649",
+      "bytes": 79103,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/siren.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "siren asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "246582d7c8858ff5d50863d0853d4b2dee9fc9049b1332fd8f50c022604ed786",
+      "bytes": 92074,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/smoke.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "smoke asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "ef97bfbcc7fb1fea70ca930db54eab71a67afd2edd86bd3edc5d60af1e8579f6",
+      "bytes": 75386,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/solar-battery.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "solar battery asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "252507afc32e1d0b551730663a729f7bd06eb036701950b55924e92540a79ee4",
+      "bytes": 47492,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/solar-export.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "solar export asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9d613e69b79b62c57e2edc96dd96627bea9c6feafa59544fdbbaa914cd867c40",
+      "bytes": 79621,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/solar-grid.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "solar grid asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "d7daa887574221f294b02b36961c683b30aaf20d8dddad6f2ceb73804a6cb798",
+      "bytes": 97245,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/solar-import.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "solar import asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c1ba81675aa630301042ff40f176754a1157585b812b765f9b1de8cf223065a8",
+      "bytes": 81136,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/solar-inverter.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "solar inverter asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "a3af301c1a162588b1e7631fbad871873297f81d63b9ab0012dc7512bf604cb8",
+      "bytes": 71375,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/solar-panel.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "solar panel asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9e2ac9887c8de976e4b7c8957e4b4b905b1c52163401b0cd970120d455532433",
+      "bytes": 108766,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/sonos.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "sonos asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "40ac571c4f48fcd6c7bf5d74070f7c26d73c28bfcbb29798d964b9f95f5e9ffa",
+      "bytes": 116918,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/space-heater.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "space heater asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "a91fdb861ca8db407267401535a77dc1f2f48ed498cceebdf9c5ab66aba0dcb1",
+      "bytes": 105947,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/speaker.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "speaker asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "d78bdd595e71488d051910a02c93c8b8ff26dfabb5b98358f90de3fb6de6542b",
+      "bytes": 207312,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/starlink.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "starlink asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "baec685809d88cdecfa20427429014dcefd4d5324549d5c44b9105e069210865",
+      "bytes": 45594,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/synology-nas.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "synology nas asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "637adcf2bf1390cd52d2117e825fe3b3d33cada9b0cea2e703b65581a315ee98",
+      "bytes": 71890,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/temperature-sensor.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "temperature sensor asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "916015dfd65d93e2b1e2804a37fb82a98c7dbb6ce207b04ec757e8efd4fbb119",
+      "bytes": 70227,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/tesla.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "tesla asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "229af278fe4203a9767818b3565a1d9d3ed2e971000fb9123c34a5ea27c3e94d",
+      "bytes": 74547,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/thermostat.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "thermostat asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "fc18a796b16b73d7af0985af7f366de12bfa3f0d3fafe6aaa6330b4441511ca1",
+      "bytes": 166800,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/tv-remote.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "tv remote asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "27068cc42d77cd4658da85aa631bdf129ae9a825738d5f13a0767c8b45774ba8",
+      "bytes": 52654,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/tv.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "tv asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "65ad90fdad2ea1e98b813bad9bef5a4b154262b41e39ff1b728034ce50a5d810",
+      "bytes": 147524,
+      "size": [
+        384,
+        384
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/unifi-access-point.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "unifi access point asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "6cb45cb8f3867bad8a9ba0c384389c65a1e41d1723b46a45de8ea70983cc7a9e",
+      "bytes": 66081,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/unifi-router.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "unifi router asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "d7103808b0f3c4fb0a7e7e6bfe8dcd45fff7cc555b39de98eb376d55010e7d05",
+      "bytes": 50787,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/unifi-switch.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "unifi switch asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9121e2ded4c12aa583640ba2e7d1e4e785280860ba0fbfd73afde91bfa1eec7b",
+      "bytes": 52618,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/vacuum-roborock.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "vacuum roborock asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "91a896ec69208e5da2624360ede43dbbaeccc19c86072507237eea55d8b882fe",
+      "bytes": 76296,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/vacuum-roomba.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "vacuum roomba asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "14b8e754f475d4283b52a0e54854915189a927ddac0b1dee748b1f6611be4291",
+      "bytes": 90009,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/vestaboard.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "vestaboard asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "5a9aa3d16abc907f2307c915737f6c2d3c4280c8d8ee133bf32b0f58d1b8d0f0",
+      "bytes": 87117,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/voice-speaker.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "voice speaker asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c83cbe0de92c979ec4c3397d258466261ea2b169f4f35a708f3cbf3ec538107e",
+      "bytes": 103879,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/vw-golf-electric.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "vw golf electric asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "9419d24b9ef3a1127495762ac8f0e30609906c647f2b220af7c381c37b7f2338",
+      "bytes": 84364,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/washer.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "washer asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c00257c4b419189f15f361b5c272a7fc4eba9989fa88d880c374ebeb011b8557",
+      "bytes": 97766,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/water-heater.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "water heater asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "bfa3b29b75453aa3ca0b6a835766dfc2643abdaf31615ac699aacf757cd8cc4a",
+      "bytes": 53411,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/water-leak.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "water leak asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "6b1d185b4ee0a35bc4aaf13d1d77e0159aad570894fa219f987937773faff40b",
+      "bytes": 59139,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/water-valve.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "water valve asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "6714b1161742f3633e8f165c355616d5e1e2478dfec3dd116d9d2f4b25c97f27",
+      "bytes": 86062,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-clear-night.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather clear night asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c7f891050b19ba797e10c9a99a87aef8c96c3dce7edf19562d8b4fb6998fa855",
+      "bytes": 74593,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-cloudy.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather cloudy asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "5f5e74bd29017f6a58b7e75b6e369124f056c32448daf1f3f32d119c7a792858",
+      "bytes": 44084,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-flood.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather flood asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "faf772b98ce48b99f26f544c8da4d8a317a602a9af1225f96a4d3647177c7f2a",
+      "bytes": 79772,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-fog.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather fog asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "eab3dec0824a20b2ae13bfe4b2da6c6c6bbc46b0eb7ecb4c5257b0a7ac69aca2",
+      "bytes": 57596,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-hail.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather hail asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "19168bf2c071bceab723501fcaa4dcb98be1332504db74a7050812c907a79a27",
+      "bytes": 55216,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-heat-alert.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather heat alert asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "b01a0ce05210b5b3eb2784ff981818be0b9ea7dcc2c65a516c42dcbc78f67302",
+      "bytes": 68872,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-lightning.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather lightning asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "841dd71682f08b1b7c99a8e847cac718000d3686f273cd1789b6b7644bd75601",
+      "bytes": 71409,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-overcast.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather overcast asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "deb22937a94c59a079bc943e7930d4063aea757896ba0600a88a15e2a3e40154",
+      "bytes": 57825,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-partly-cloudy.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather partly cloudy asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "6753091224573c4ff8e5130217c2ec52eed333f53b6b11b0abf52dcaa0d58883",
+      "bytes": 73175,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-rain.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather rain asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "613ca4d4178352fd9d4d0788bf39b49c94df23517f9abf1ed8d43935f9e75e10",
+      "bytes": 59193,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-sleet.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather sleet asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "1b5929c0db0c9cf2651182e088492b3334a2f80870b2ca0f7e031a4bd5a0657a",
+      "bytes": 66331,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-snow.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather snow asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "c70d8fc50197176a46fd70783634175c52a330e004f5f8bd149a593a6a9fab63",
+      "bytes": 70152,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-sunny.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather sunny asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "89fa4b91f77bd3d56cc00cb73bd7b23e5f759e40a65b88a5439533b6c0fd7a11",
+      "bytes": 75322,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-thunder.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather thunder asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "3d2157397560ced8fcbf52c2140344d6d54c4477da273c623bc8ece234de217c",
+      "bytes": 69818,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-tornado.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather tornado asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-expansion",
+        "record": "Original subject and generation prompt retained in this entry.",
+        "prompt_recorded": true,
+        "license": "GPL-3.0"
+      },
+      "sha256": "3de5cb66f5351f7415c79969dd9308e79976d1236337a28afd0ee912c5761aaf",
+      "bytes": 77395,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/weather-wind.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "weather wind asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "retained-base-artwork",
+        "first_integration_commit": "0407508",
+        "record": "Retained original PNG; its generation prompt and original master are not recorded in this repository.",
+        "prompt_recorded": false,
+        "license": "GPL-3.0"
+      },
+      "sha256": "466576d712765e27520a309fdf6bc73b9707b96801a25f25fb80345f7e645f30",
+      "bytes": 50539,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/fonts/DMSans-Medium.ttf",
+      "group": "font",
+      "category": "font",
+      "description": "DMSans Medium asset",
+      "license": "OFL-1.1",
+      "provenance": {
+        "kind": "bundled-font",
+        "family": "DM Sans",
+        "notice": "custom_components/plumage/frontend/fonts/DMSans-OFL.txt"
+      },
+      "sha256": "4f6a909db85e054e53cd180fe781cfe048416cdd87f7365ac2871c8d646a9033",
+      "bytes": 73300
+    },
+    {
+      "path": "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+      "group": "license-notice",
+      "category": "license-notice",
+      "description": "DMSans-OFL.txt",
+      "sha256": "7ec15e79c59bc14b86436a17e5eb7926b46cbcaeb08e1a7e6c110b415e6eb2a2",
+      "bytes": 4388
+    },
+    {
+      "path": "custom_components/plumage/frontend/fonts/DMSans-Regular.ttf",
+      "group": "font",
+      "category": "font",
+      "description": "DMSans Regular asset",
+      "license": "OFL-1.1",
+      "provenance": {
+        "kind": "bundled-font",
+        "family": "DM Sans",
+        "notice": "custom_components/plumage/frontend/fonts/DMSans-OFL.txt"
+      },
+      "sha256": "1adb096acaa3d14f5ed678e99b808b0c8800f62cb342fa5c276298ad8030b458",
+      "bytes": 73524
+    },
+    {
+      "path": "custom_components/plumage/frontend/fonts/Outfit-Light.ttf",
+      "group": "font",
+      "category": "font",
+      "description": "Outfit Light asset",
+      "license": "OFL-1.1",
+      "provenance": {
+        "kind": "bundled-font",
+        "family": "Outfit",
+        "notice": "custom_components/plumage/frontend/fonts/Outfit-OFL.txt"
+      },
+      "sha256": "181c6867345960e0fbd807131624d092accb5f87185910f9496ba8b188aa2730",
+      "bytes": 77644
+    },
+    {
+      "path": "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+      "group": "license-notice",
+      "category": "license-notice",
+      "description": "Outfit-OFL.txt",
+      "sha256": "e2a6bbb2589b85bac1690ec8f220b22a9c3af9bfda56df6391f7ab491c7a039f",
+      "bytes": 4388
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt",
+      "group": "license-notice",
+      "category": "license-notice",
+      "description": "METEOCONS-LICENSE.txt",
+      "sha256": "2c7646145091766e97569d338a2266684c2c9e5fa7093764ef2d2dd620825c08",
+      "bytes": 1075
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/blinds.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "blinds asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "bbd38063217b519f68da91aab77f26be23c516f45598c1f7bb34de4a03bcda9f",
+      "bytes": 1833,
+      "format": "SVG",
+      "view_box": "5.5110 4.5110 121.9780 121.9780",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/camera.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "camera asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "d72ddb43b478a7ce81e08f4c0cd8d29aeae764bacd69a4c7c1f220e2b8f0a599",
+      "bytes": 1804,
+      "format": "SVG",
+      "view_box": "10.1044 16.1044 108.7912 108.7912",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/fan.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "fan asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "60cb8ea09a1d9fd8419bec4629e029717103177677d69eb51863431f0547a4cc",
+      "bytes": 1886,
+      "format": "SVG",
+      "view_box": "2.4615 3.4615 123.0769 123.0769",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/lamp.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "lamp asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "f0c62df28b7ee63bfe7d14e98a307caba0bc7001e04f8d355e03dcdce1de2977",
+      "bytes": 1695,
+      "format": "SVG",
+      "view_box": "7.7582 8.7582 116.4835 116.4835",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/outdoor-light.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "outdoor light asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "fa958a0f2ebff0f26fa4be171b7c5985e01fe68f11eaae8a075053e68b6604c0",
+      "bytes": 1761,
+      "format": "SVG",
+      "view_box": "-0.4396 5.5604 120.8791 120.8791",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/scene.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "scene asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "9c061612cf031bb344490c547ece916cafb867db7a8fd9185ebb217242bae0e4",
+      "bytes": 1677,
+      "format": "SVG",
+      "view_box": "4.3984 4.7734 121.7033 121.7033",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/security.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "security asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "3b3d46dc3046547409102be1b61a74cb7c779808984b4f256d45d026c4cd3e3c",
+      "bytes": 1672,
+      "format": "SVG",
+      "view_box": "3.5604 4.5604 120.8791 120.8791",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/speaker.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "speaker asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "3afe1a4bf2da8c1d731a647816cc80d30ff37078b20551d2db4fef5d521778b2",
+      "bytes": 1821,
+      "format": "SVG",
+      "view_box": "2.4615 3.4615 123.0769 123.0769",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/thermostat.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "thermostat asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "4b1055ddb4c6a322a9f529213aa92a3d804b0dfb496c475f8945216850da5797",
+      "bytes": 1871,
+      "format": "SVG",
+      "view_box": "3.5604 5.5604 120.8791 120.8791",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/tv.svg",
+      "group": "device-svg",
+      "category": "device-svg",
+      "description": "tv asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-device-svg",
+        "record": "custom_components/plumage/frontend/illustrations/README.md"
+      },
+      "sha256": "c6526638f65e6bc3016a0d8e0400acdce1b27007e034e5cd2d89eb1fcec0ac8a",
+      "bytes": 2063,
+      "format": "SVG",
+      "view_box": "3.5604 9.0604 120.8791 120.8791",
+      "intrinsic_size": [
+        "128",
+        "128"
+      ]
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-clear-night.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather clear night asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "cc9cbddb8d2217f620d7262c814d21998f4c79821f85438817ef1a45995b3104",
+      "bytes": 679,
+      "format": "SVG",
+      "view_box": "28.8352 28.8352 70.3297 70.3297"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-cloudy.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather cloudy asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "5200e50729f8e71f323759463e8c6b77728de68ecd4235f562826ead4e4a3ba3",
+      "bytes": 1951,
+      "format": "SVG",
+      "view_box": "19.8462 17.8462 92.3077 92.3077"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-fog.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather fog asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "a509d00b9638e714685418e76e861a40785d577e809e91a2b79431dac1aa7229",
+      "bytes": 1374,
+      "format": "SVG",
+      "view_box": "20.0440 27.7940 87.9121 87.9121"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-hail.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather hail asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "a0d8628f8366dae967c399bb5f3cd3efd9a04c767953ea6592be868966cf2669",
+      "bytes": 2718,
+      "format": "SVG",
+      "view_box": "20.0440 25.5440 87.9121 87.9121"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-partly-cloudy.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather partly cloudy asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "876e5242819e31f583fdf675ce52188971c5e37e4cce6a262d88f4bf1095a2a8",
+      "bytes": 3426,
+      "format": "SVG",
+      "view_box": "13.7473 12.2473 94.5055 94.5055"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-rain.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather rain asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "4eea6025d1b2a26068e229da107e9687fd2813febb52c884808641bf6c57903c",
+      "bytes": 1539,
+      "format": "SVG",
+      "view_box": "20.0440 28.0440 87.9121 87.9121"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-sleet.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather sleet asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "4ace854d6c3e2fe2a19da98848f22b54c426e399cb2554adb1aba28e28cd871e",
+      "bytes": 9359,
+      "format": "SVG",
+      "view_box": "20.0440 30.5440 87.9121 87.9121"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-snow.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather snow asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "1faafd3588f49d47e9732c05bfdd4fae362de5582d148ba4a1413178f9e56bfe",
+      "bytes": 8962,
+      "format": "SVG",
+      "view_box": "20.0440 26.5440 87.9121 87.9121"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-sunny.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather sunny asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "333765a18f4fe22e3cbd4d37985da5355488c6369ce224c31ed8872da73e62e5",
+      "bytes": 2167,
+      "format": "SVG",
+      "view_box": "11.2527 11.2527 105.4945 105.4945"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-thunder.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather thunder asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "c18e07f5a3bcc4f647752f14cdaa867ea084251c423318c6304932ecaffff425",
+      "bytes": 2033,
+      "format": "SVG",
+      "view_box": "20.0440 30.5440 87.9121 87.9121"
+    },
+    {
+      "path": "custom_components/plumage/frontend/illustrations/weather-wind.svg",
+      "group": "weather-svg",
+      "category": "weather-svg",
+      "description": "weather wind asset",
+      "license": "MIT",
+      "provenance": {
+        "kind": "derived-meteocons",
+        "record": "custom_components/plumage/frontend/illustrations/README.md",
+        "upstream": "https://github.com/basmilius/meteocons",
+        "upstream_package": "@meteocons/svg-static 0.1.0",
+        "author": "Bas Milius",
+        "notice": "custom_components/plumage/frontend/illustrations/METEOCONS-LICENSE.txt"
+      },
+      "sha256": "eaa0c42ca4e2b74a5a0c57dbd9d160dd0339c86468e1453fdd9f2e5529615555",
+      "bytes": 556,
+      "format": "SVG",
+      "view_box": "17.7967 17.2967 93.4066 93.4066"
+    },
+    {
+      "path": "custom_components/plumage/frontend/plumage-logo.png",
+      "group": "plumage-brand",
+      "category": "plumage-brand",
+      "description": "plumage logo asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "plumage-brand-export",
+        "master": "assets/icon/plumage.png",
+        "record": "assets/icon/PLUMAGE.md"
+      },
+      "sha256": "ad7d1c1f3d5e52cf9c075e758ad74992fcd2004bb9b7db25d0db4a11e4ac2315",
+      "bytes": 56116,
+      "size": [
+        256,
+        256
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/symbols/Apache-2.0.txt",
+      "group": "license-notice",
+      "category": "license-notice",
+      "description": "Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358
+    },
+    {
+      "path": "custom_components/plumage/frontend/symbols/catalog.json",
+      "group": "symbol-catalogue",
+      "category": "symbol-catalogue",
+      "description": "catalog asset",
+      "license": "Apache-2.0",
+      "provenance": {
+        "kind": "symbol-catalogue",
+        "record": "custom_components/plumage/frontend/symbols/catalog.json"
+      },
+      "sha256": "b6bacc62522139bbbf97a774ea67a53c12ba1209e2c761ef303cd36f6bf4f130",
+      "bytes": 2290589
+    },
+    {
+      "path": "custom_components/plumage/frontend/themes/catalog.json",
+      "group": "theme-catalogue",
+      "category": "theme-catalogue",
+      "description": "catalog asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "theme-catalogue",
+        "record": "custom_components/plumage/frontend/themes/catalog.json"
+      },
+      "sha256": "4e56199c3370e5c848ca46282212cb48153ec0efcba8d52cb3bfd425903746f1",
+      "bytes": 13883
+    }
+  ],
+  "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"
+}

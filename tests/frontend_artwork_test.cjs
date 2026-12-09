@@ -41,7 +41,7 @@ for (const theme of ['cobalt','juniper','ember']) {
   porcelainCard(face,climate);
   assert.ok(face.defs.filter(x=>x.includes('Gradient')).length>=3,'Layered gradient missing');
 }
-assert.equal(themeLook('Fledge'),'plumage');
+assert.equal(themeLook('Porcelain'),'plumage');
 assert.equal(themeLook('Classic Nest'),'nest');
 assert.equal(new Face('nest').plumage,false);
 assert.equal(Object.keys(DEVICE_THEMES).length,6);

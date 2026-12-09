@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0 — 2026-12-09
+
+- Restructure the active tree as a Home Assistant integration repository; remove
+  firmware crates, platform code, recovery tools and the inherited website.
+- Add a browsable asset library, complete catalogue metadata and six-theme
+  documentation while retaining runtime assets inside the component.
+- Export the exact 4,298-glyph thermostat symbol subset, including SVG paths
+  and view boxes, and package an optional standalone artwork archive.
+- Publish per-file component hashes alongside download checksums so installed
+  files can be matched to the release archive.
+- Document the browser editor, dashboard card, physical renderer and MQTT image
+  delivery boundaries, with a detailed feature comparison in the README.
+- Use Plumage runtime identifiers and structural saved-data migration; require
+  an explicit source domain for migration from an earlier companion.
+- Update references to the separate firmware project and retain original
+  credits in the README and required asset notices.
+- This release changes the integration repository and package only; it includes
+  no thermostat firmware deployment.
+
 ## 1.0.1 — 2026-12-09
 
 - Accept thermostat capability reports containing theme metadata alongside
@@ -8,7 +27,7 @@
 
 ## 1.0.0 — 2026-12-09
 
-The first independent Plumage release replaces the inherited Fledge version
+The first independent Plumage release replaces the inherited integration version
 number. The Home Assistant integration and its bundled frontend are one package.
 
 ### Added
@@ -32,13 +51,15 @@ number. The Home Assistant integration and its bundled frontend are one package.
 - The README explains the fork, upstream credits, improvements and remaining
   work, replacing the inherited firmware product introduction.
 
-### Included from the initial Plumage fork
+### Included from the initial Plumage import
 
 - Porcelain and Aurora previews, Cobalt, Juniper and Ember themes, shared
   dimensional artwork, state-aware images and assigned-area room photographs.
-- Expanded status cards, media power, lock and light color controls, notifications,
-  camera snapshots and feature-aware MQTT integration with Thaw.
-- Fledge-to-Plumage migration preserving configuration and registry identifiers.
+- Added status-card coverage, explicit supported media power and lock actions,
+  and feature-aware MQTT integration with Thaw.
+- Preserved established light color controls, notifications, camera snapshots,
+  glance faces, timers and schedules from the original companion.
+- Configuration migration preserving configuration and registry identifiers.
 
 ### Compatibility
 

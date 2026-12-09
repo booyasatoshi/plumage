@@ -25,6 +25,7 @@ import voluptuous as vol
 from homeassistant.components import mqtt
 from homeassistant.components.media_player import DATA_COMPONENT as MEDIA_PLAYERS
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, ServiceCall, ServiceResponse, State, SupportsResponse, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import area_registry as ar
@@ -44,7 +45,7 @@ from homeassistant.helpers.template import Template
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
-from . import art, artwork, cards, faces, focus, glance, panel, schedule
+from . import art, artwork, cards, faces, focus, glance, panel, schedule, virtual_ids
 from .config_flow import thermostats
 from .const import (
     ALARM_RESULT_TOPIC,
@@ -224,6 +225,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> bool:
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("MQTT is not ready")
+    registry = er.async_get(hass)
+    domains = {platform.value for platform in Platform} | {"group", "automation", "script", "scene", "sun", "zone"}
+    domains.update(entity_id.partition(".")[0] for entity_id in hass.states.async_entity_ids())
+    domains.update(entity.domain for entity in registry.entities.values())
+    options, replacements = virtual_ids.migrate(
+        entry.options,
+        lambda entity_id: hass.states.get(entity_id) is not None or registry.async_get(entity_id) is not None,
+        domains,
+    )
+    if replacements:
+        hass.config_entries.async_update_entry(entry, options=options)
     if CONF_ENTITIES not in entry.options:
         _migrate(hass, entry)
     thermostat = Thermostat(hass, entry)
@@ -654,7 +666,7 @@ class Thermostat:
         return name or None
 
     def supports(self, feature: str) -> bool:
-        """Earlier Plumage builds advertise features through their entities."""
+        """Earlier firmware builds advertise features through their entities."""
         return self.capabilities is None or self.capabilities.get(feature) is True
 
     @callback
@@ -728,7 +740,7 @@ class Thermostat:
                 is_fixable=False,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key="thermostat_outdated",
-                learn_more_url=f"{DOCS}updates.html",
+                learn_more_url=f"{DOCS}#versions-and-releases",
                 translation_placeholders={"serial": self.serial},
             )
 

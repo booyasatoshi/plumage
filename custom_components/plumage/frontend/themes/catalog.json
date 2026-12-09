@@ -1,0 +1,794 @@
+{
+  "schema_version": 1,
+  "theme_count": 6,
+  "source": "../plumage-panel.js",
+  "packaging": "The integration contains browser preview renderers and theme selections. Physical thermostat renderers are supplied separately by compatible Thaw firmware; these presets are not installable firmware or theme executable packages.",
+  "themes": [
+    {
+      "id": "cobalt",
+      "name": "Cobalt",
+      "mqtt_option": "Cobalt",
+      "description": "Blue ceramic surfaces with an azure-to-indigo diagonal gradient and amber accents.",
+      "kind": "built-in-renderer-preset",
+      "dark": true,
+      "palette_rgb": {
+        "INK": [
+          249,
+          248,
+          239
+        ],
+        "MUTED": [
+          221,
+          234,
+          250
+        ],
+        "SURFACE": [
+          24,
+          64,
+          140
+        ],
+        "CARD": [
+          31,
+          73,
+          146
+        ],
+        "MIST": [
+          27,
+          74,
+          151
+        ],
+        "BORDER": [
+          84,
+          125,
+          188
+        ],
+        "LIGHT": [
+          162,
+          237,
+          216
+        ],
+        "MEDIA": [
+          226,
+          202,
+          255
+        ],
+        "CLIMATE": [
+          255,
+          207,
+          151
+        ],
+        "COOL": [
+          176,
+          225,
+          255
+        ],
+        "SECURITY": [
+          180,
+          237,
+          198
+        ],
+        "COVER": [
+          191,
+          222,
+          255
+        ],
+        "FAN": [
+          169,
+          236,
+          239
+        ],
+        "SCENE": [
+          255,
+          203,
+          229
+        ],
+        "DANGER": [
+          255,
+          187,
+          196
+        ]
+      },
+      "source": "../plumage-panel.js",
+      "artwork_catalog": "../artwork/catalog.json",
+      "requires_device_support": true,
+      "finish": "Blue glaze · porcelain · amber",
+      "gradient": {
+        "name": "Azure into cobalt and indigo",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1,
+          1
+        ],
+        "stops": [
+          [
+            0,
+            [
+              24,
+              94,
+              196
+            ]
+          ],
+          [
+            0.26,
+            [
+              22,
+              70,
+              169
+            ]
+          ],
+          [
+            0.56,
+            [
+              19,
+              48,
+              133
+            ]
+          ],
+          [
+            0.8,
+            [
+              29,
+              30,
+              107
+            ]
+          ],
+          [
+            1,
+            [
+              16,
+              24,
+              77
+            ]
+          ]
+        ],
+        "highlights": [
+          {
+            "color": [
+              79,
+              184,
+              255
+            ],
+            "x": 50,
+            "y": 80,
+            "radius": 300,
+            "strength": 0.2
+          },
+          {
+            "color": [
+              49,
+              159,
+              255
+            ],
+            "x": 430,
+            "y": 380,
+            "radius": 300,
+            "strength": 0.45
+          }
+        ],
+        "stateGlow": 0.045
+      }
+    },
+    {
+      "id": "juniper",
+      "name": "Juniper",
+      "mqtt_option": "Juniper",
+      "description": "Cream and celadon surfaces with eucalyptus and forest accents.",
+      "kind": "built-in-renderer-preset",
+      "dark": false,
+      "palette_rgb": {
+        "INK": [
+          29,
+          54,
+          46
+        ],
+        "MUTED": [
+          35,
+          64,
+          47
+        ],
+        "SURFACE": [
+          233,
+          239,
+          224
+        ],
+        "CARD": [
+          247,
+          248,
+          236
+        ],
+        "MIST": [
+          211,
+          225,
+          205
+        ],
+        "BORDER": [
+          176,
+          196,
+          175
+        ],
+        "LIGHT": [
+          28,
+          83,
+          64
+        ],
+        "MEDIA": [
+          84,
+          66,
+          107
+        ],
+        "CLIMATE": [
+          116,
+          57,
+          34
+        ],
+        "COOL": [
+          35,
+          76,
+          113
+        ],
+        "SECURITY": [
+          31,
+          83,
+          58
+        ],
+        "COVER": [
+          40,
+          79,
+          88
+        ],
+        "FAN": [
+          25,
+          82,
+          78
+        ],
+        "SCENE": [
+          103,
+          60,
+          85
+        ],
+        "DANGER": [
+          131,
+          41,
+          51
+        ]
+      },
+      "source": "../plumage-panel.js",
+      "artwork_catalog": "../artwork/catalog.json",
+      "requires_device_support": true,
+      "finish": "Celadon · forest · clay",
+      "gradient": {
+        "name": "Warm cream into eucalyptus glaze",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1,
+          1
+        ],
+        "stops": [
+          [
+            0,
+            [
+              255,
+              247,
+              214
+            ]
+          ],
+          [
+            0.24,
+            [
+              239,
+              242,
+              215
+            ]
+          ],
+          [
+            0.5,
+            [
+              219,
+              234,
+              208
+            ]
+          ],
+          [
+            0.78,
+            [
+              180,
+              208,
+              174
+            ]
+          ],
+          [
+            1,
+            [
+              132,
+              181,
+              148
+            ]
+          ]
+        ],
+        "highlights": [
+          {
+            "color": [
+              255,
+              213,
+              129
+            ],
+            "x": 70,
+            "y": 80,
+            "radius": 300,
+            "strength": 0.21
+          },
+          {
+            "color": [
+              58,
+              135,
+              104
+            ],
+            "x": 450,
+            "y": 390,
+            "radius": 240,
+            "strength": 0.2
+          }
+        ],
+        "stateGlow": 0.025
+      }
+    },
+    {
+      "id": "ember",
+      "name": "Ember",
+      "mqtt_option": "Ember",
+      "description": "Smoked plum surfaces with raspberry-to-copper light and warm accents.",
+      "kind": "built-in-renderer-preset",
+      "dark": true,
+      "palette_rgb": {
+        "INK": [
+          255,
+          239,
+          224
+        ],
+        "MUTED": [
+          244,
+          218,
+          195
+        ],
+        "SURFACE": [
+          38,
+          22,
+          33
+        ],
+        "CARD": [
+          67,
+          39,
+          47
+        ],
+        "MIST": [
+          61,
+          31,
+          39
+        ],
+        "BORDER": [
+          112,
+          71,
+          76
+        ],
+        "LIGHT": [
+          151,
+          218,
+          183
+        ],
+        "MEDIA": [
+          224,
+          177,
+          225
+        ],
+        "CLIMATE": [
+          255,
+          177,
+          114
+        ],
+        "COOL": [
+          153,
+          202,
+          241
+        ],
+        "SECURITY": [
+          159,
+          220,
+          183
+        ],
+        "COVER": [
+          180,
+          198,
+          230
+        ],
+        "FAN": [
+          147,
+          213,
+          211
+        ],
+        "SCENE": [
+          245,
+          176,
+          179
+        ],
+        "DANGER": [
+          255,
+          135,
+          153
+        ]
+      },
+      "source": "../plumage-panel.js",
+      "artwork_catalog": "../artwork/catalog.json",
+      "requires_device_support": true,
+      "finish": "Smoked plum · copper · dusk",
+      "gradient": {
+        "name": "Raspberry plum into copper light",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1,
+          1
+        ],
+        "stops": [
+          [
+            0,
+            [
+              88,
+              26,
+              87
+            ]
+          ],
+          [
+            0.28,
+            [
+              72,
+              22,
+              65
+            ]
+          ],
+          [
+            0.52,
+            [
+              51,
+              23,
+              48
+            ]
+          ],
+          [
+            0.74,
+            [
+              97,
+              39,
+              49
+            ]
+          ],
+          [
+            1,
+            [
+              120,
+              54,
+              35
+            ]
+          ]
+        ],
+        "highlights": [
+          {
+            "color": [
+              203,
+              63,
+              132
+            ],
+            "x": 80,
+            "y": 90,
+            "radius": 330,
+            "strength": 0.3
+          },
+          {
+            "color": [
+              255,
+              150,
+              65
+            ],
+            "x": 440,
+            "y": 400,
+            "radius": 280,
+            "strength": 0.3
+          }
+        ],
+        "stateGlow": 0.045
+      }
+    },
+    {
+      "id": "aurora",
+      "name": "Aurora",
+      "mqtt_option": "Aurora",
+      "description": "Dark navy surfaces with cyan, violet and warm climate accents.",
+      "kind": "built-in-renderer-preset",
+      "dark": true,
+      "palette_rgb": {
+        "INK": [
+          242,
+          246,
+          255
+        ],
+        "MUTED": [
+          155,
+          177,
+          209
+        ],
+        "SURFACE": [
+          13,
+          18,
+          42
+        ],
+        "CARD": [
+          28,
+          40,
+          72
+        ],
+        "MIST": [
+          20,
+          31,
+          62
+        ],
+        "BORDER": [
+          66,
+          87,
+          127
+        ],
+        "LIGHT": [
+          44,
+          231,
+          205
+        ],
+        "MEDIA": [
+          173,
+          139,
+          255
+        ],
+        "CLIMATE": [
+          255,
+          168,
+          120
+        ],
+        "COOL": [
+          90,
+          169,
+          255
+        ],
+        "SECURITY": [
+          118,
+          237,
+          183
+        ],
+        "COVER": [
+          103,
+          173,
+          255
+        ],
+        "FAN": [
+          75,
+          219,
+          247
+        ],
+        "SCENE": [
+          245,
+          136,
+          207
+        ],
+        "DANGER": [
+          255,
+          103,
+          137
+        ]
+      },
+      "source": "../plumage-panel.js",
+      "artwork_catalog": "../artwork/catalog.json",
+      "requires_device_support": true
+    },
+    {
+      "id": "plumage",
+      "name": "Porcelain",
+      "mqtt_option": "Porcelain",
+      "description": "Warm ivory porcelain surfaces with teal and muted violet accents.",
+      "kind": "built-in-renderer-preset",
+      "dark": false,
+      "palette_rgb": {
+        "INK": [
+          30,
+          44,
+          65
+        ],
+        "MUTED": [
+          105,
+          119,
+          135
+        ],
+        "SURFACE": [
+          246,
+          244,
+          238
+        ],
+        "CARD": [
+          255,
+          255,
+          252
+        ],
+        "MIST": [
+          232,
+          240,
+          241
+        ],
+        "BORDER": [
+          215,
+          224,
+          224
+        ],
+        "LIGHT": [
+          20,
+          137,
+          142
+        ],
+        "MEDIA": [
+          92,
+          91,
+          166
+        ],
+        "CLIMATE": [
+          187,
+          91,
+          112
+        ],
+        "COOL": [
+          66,
+          121,
+          186
+        ],
+        "SECURITY": [
+          115,
+          103,
+          160
+        ],
+        "COVER": [
+          69,
+          123,
+          164
+        ],
+        "FAN": [
+          43,
+          139,
+          143
+        ],
+        "SCENE": [
+          149,
+          104,
+          165
+        ],
+        "DANGER": [
+          178,
+          65,
+          81
+        ]
+      },
+      "source": "../plumage-panel.js",
+      "artwork_catalog": "../artwork/catalog.json",
+      "requires_device_support": true,
+      "identity_note": "The stable preview id remains plumage; the visible name and MQTT option are Porcelain."
+    },
+    {
+      "id": "nest",
+      "name": "Nest",
+      "mqtt_option": "Nest",
+      "description": "Classic black surfaces, white dial markings and orange heating accents.",
+      "kind": "built-in-renderer-preset",
+      "dark": true,
+      "palette_rgb": {
+        "WHITE": [
+          255,
+          255,
+          255
+        ],
+        "GREY": [
+          168,
+          173,
+          181
+        ],
+        "DIM": [
+          92,
+          96,
+          104
+        ],
+        "BLACK": [
+          0,
+          0,
+          0
+        ],
+        "HEAT": [
+          241,
+          90,
+          0
+        ],
+        "COOL": [
+          26,
+          111,
+          216
+        ],
+        "MEDIA": [
+          63,
+          209,
+          195
+        ],
+        "AMBER": [
+          246,
+          136,
+          0
+        ],
+        "NOW": [
+          255,
+          246,
+          214
+        ],
+        "ACTION": [
+          255,
+          196,
+          87
+        ],
+        "COVER": [
+          120,
+          170,
+          255
+        ],
+        "FAN": [
+          126,
+          196,
+          220
+        ],
+        "ECO": [
+          76,
+          175,
+          80
+        ],
+        "WARM": [
+          255,
+          169,
+          87
+        ],
+        "TRACK": [
+          34,
+          34,
+          37
+        ],
+        "FACE": [
+          0,
+          0,
+          0
+        ],
+        "COOL_GLOW": [
+          20,
+          160,
+          255
+        ],
+        "SOFT": [
+          255,
+          225,
+          205
+        ],
+        "UNDER": [
+          163,
+          173,
+          184
+        ]
+      },
+      "source": "../plumage-panel.js",
+      "artwork_catalog": "../artwork/catalog.json",
+      "requires_device_support": true
+    }
+  ]
+}
