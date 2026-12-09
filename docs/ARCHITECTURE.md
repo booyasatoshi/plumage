@@ -112,7 +112,14 @@ room name and no area is changed as a side effect.
 The selected scene is fitted into the upper 330 rows of a 480 by 480 RGBA
 image, with a smooth alpha fade between rows 250 and 330. The browser and
 Thaw 1.3.0 composite that image once over their active theme and clip the
-result to the circular screen. HVAC mode, current action and reported fan
+result to the circular screen. Prepared RGBA PNGs are limited to 240 KiB,
+leaving room for the topic and packet headers within older clients' 256 KiB
+MQTT packet limit. Encoding starts losslessly and reduces RGB precision only
+if required. The original alpha channel, 480-pixel dimensions and layout stay
+unchanged; indexed PNGs are not introduced. An image that cannot satisfy the
+budget is cleared rather than publishing an oversized packet.
+
+HVAC mode, current action and reported fan
 running status remain separate fields; a fan scheduling mode does not imply
 that the fan is running. Without a usable photo, the card keeps its
 semantic/default artwork and theme layout with the status indicators.

@@ -165,6 +165,9 @@ Plumage 1.2.0 includes this browser preview and supplies its prepared photograph
 and status fields; Thaw 1.3.0 renders the matching layout on the thermostat.
 Without a usable photo, each theme keeps its regular artwork and layout with
 the same HVAC and fan status indicators.
+Prepared photos stay within a 240 KiB transport budget. Plumage preserves the
+480-pixel layout and transparent fade, reducing RGB precision only if needed
+to fit the photograph within that budget.
 
 ## Local weather and thermostat information
 

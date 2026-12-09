@@ -81,7 +81,10 @@ The photograph fills the upper screen, with a smooth transparent fade into
 the active theme below it. Room photos are prepared at 480 by 480 pixels;
 the source scene is fitted into the upper 330 rows, with its alpha fading
 between rows 250 and 330. Both the browser preview and Thaw composite this
-image over their selected theme and clip it to the circular screen. Changing
+image over their selected theme and clip it to the circular screen. The RGBA
+PNG is bounded to 240 KiB for older MQTT clients; if necessary, only RGB
+precision is reduced, preserving the full alpha channel and pixel dimensions.
+An image that cannot fit this budget falls back to normal artwork. Changing
 these area assignments or removing/replacing a photo updates the card.
 No area is guessed or reassigned; user photographs remain outside the
 repository catalogue.
