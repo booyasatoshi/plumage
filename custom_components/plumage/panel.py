@@ -247,6 +247,7 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "protocol": running.protocol if running else None,
         "capabilities": running.capabilities if running else None,
         "visual_packs": running.visual_packs.view() if running else None,
+        "firmware_update": running.firmware_update.view() if running else None,
         # Whether it regulates from a room thermometer it's sent (nestlocal's
         # -external-temperature): only then does the room sensor do anything.
         "room_sensor": regulates_from_a_sensor(hass, serial),
@@ -305,7 +306,7 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 @websocket_api.require_admin
 @callback
 def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Small live HVAC status for previews, without resending room photographs."""
+    """Live thermostat and update status without resending room photographs."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
     if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
@@ -313,6 +314,7 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     connection.send_result(msg["id"], {
         **entry.runtime_data.thermostat_status(),
         "visual_packs": entry.runtime_data.visual_packs.view(),
+        "firmware_update": entry.runtime_data.firmware_update.view(),
     })
 
 

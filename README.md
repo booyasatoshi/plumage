@@ -107,7 +107,7 @@ under the thermostat foundation.
 | Juniper | Celadon, forest and clay | `juniper` |
 | Ember | Smoked plum, copper and dusk | `ember` |
 
-Plumage 1.3.1 owns installable **controller visual packs**: versioned JSON scenes,
+Plumage 1.3.2 owns installable **controller visual packs**: versioned JSON scenes,
 palettes, typography, PNG graphics and vector glyph definitions in
 [`frontend/visual-packs`](custom_components/plumage/frontend/visual-packs).
 The editor discovers these files and previews the same definitions that Thaw
@@ -216,6 +216,24 @@ which is selected, keeping a virtual Home Assistant thermometer separate.
 A missing pairing report is shown as unreported; an explicitly empty roster
 can be shown as no paired sensors. Addresses and pairings are never invented.
 
+### Firmware update progress
+
+Plumage 1.3.2 displays the progress reported by Thaw 1.4.1's local updater.
+When the package server reports its size, the download bar follows actual
+received bytes. An unknown size shows byte counts without a percentage.
+Verification, installation and restart have separate stage labels and an
+indeterminate bar; downloading 100% does not mean installation has finished.
+
+The display distinguishes the last actual progress from the last live report.
+A heartbeat can show that the updater is still reporting while its current
+stage remains unchanged. Cached reports and lost contact are labeled, and
+reported errors remain visible. A quiet or slow stage alone does not establish
+that a Nest has failed. Older firmware keeps its existing update controls and
+busy indicator without an invented percentage. The installed firmware must
+support this telemetry; Plumage cannot add it to an older updater or observe
+an arbitrary recovery or administrative upload. See
+[firmware update progress](docs/PLUMAGE.md#firmware-update-progress) for details.
+
 ## What changed from the upstream projects
 
 The following table separates retained upstream behavior from Plumage's material
@@ -249,8 +267,9 @@ mixing them with thermostat firmware releases.
 
 ## What Thaw contributes
 
-Thaw is the companion firmware project. **Thaw 1.4.0** adds controller renderer
-API 1 while retaining the thermostat and hardware fixes through
+Thaw is the companion firmware project. **Thaw 1.4.0** introduced controller
+renderer API 1, and **Thaw 1.4.1** adds observed update progress while retaining
+the thermostat and hardware fixes through
 [v1.3.2](https://github.com/booyasatoshi/thaw/releases/tag/v1.3.2):
 
 - Stable scene drawing, bounded content validation, durable package activation,
@@ -274,6 +293,8 @@ API 1 while retaining the thermostat and hardware fixes through
   a genuine accepted ambient-light sample. The 1.3.2 daemon and update-engine
   changes are retained together, including the native ambient-light hook.
 - Bounded MQTT image reception and the room-photo/HVAC display corrections.
+- Actual updater download bytes, named installation stages, live heartbeat
+  reports and restart outcome telemetry for the progress display.
 
 The signed updater is inherited infrastructure that Thaw retains and configures
 for its own releases; Plumage does not provide a second firmware updater.
@@ -329,16 +350,18 @@ second entry for the same thermostat as a migration shortcut.
 
 ## Versions and releases
 
-This package is **Plumage 1.3.1**, paired with **Thaw 1.4.0** for controller
-renderer API 1. The independent Plumage series began at 1.0.0, replacing the inherited 0.24.0 identifier.
+This package is **Plumage 1.3.2**, using **Thaw 1.4.0 or later** for controller
+renderer API 1 and **Thaw 1.4.1 or later** for firmware update progress.
+The independent Plumage series began at 1.0.0, replacing the inherited 0.24.0 identifier.
 `custom_components/plumage/manifest.json` is the single package version source.
 The integration, sidebar editor, schedule dashboard card and packaged assets
 ship together. Their browser URLs use that version to load matching modules.
 
 **Thaw firmware, original Nest software and the card protocol remain separate
 identifiers because they are different installed components.**
-Older compatible Thaw builds can use Plumage 1.3.1 through their existing card
-and native-theme interface; visual packs wait for advertised API 1 support.
+Older compatible Thaw builds can use Plumage 1.3.2 through their existing card
+and native-theme interface; visual packs wait for advertised API 1 support,
+and update progress waits for actual telemetry.
 Plumage updates do not install or automatically request a firmware update check. Firmware updates are a separate
 explicit device action.
 

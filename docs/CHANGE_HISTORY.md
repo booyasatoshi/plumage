@@ -105,3 +105,19 @@ exact 480-pixel fade geometry. Package activation remains an explicit choice;
 installing the integration does not change that choice or install firmware.
 See [authoring](VISUAL_PACKS.md) and [architecture](ARCHITECTURE.md) for the exact
 API boundary, native Lua dial role and content-only update workflow.
+
+## Firmware update progress — Plumage 1.3.2
+
+The Thermostat tab displays actual byte-based download progress and named
+verification, installation and restart stages supplied by Thaw 1.4.1. A known
+HTTP body length permits a download percentage; an unknown size stays
+indeterminate. Installation never receives an invented overall percentage.
+The existing firmware update entity and its explicit installation action are
+preserved.
+
+A read-only feed separates actual progress timestamps from heartbeat,
+publication and receipt times. Cached reports and connection gaps are labeled,
+and the display carries reported errors and interrupted outcomes. Silence or
+an unchanged stage alone does not diagnose a failed thermostat. Older firmware
+continues with its existing controls and generic busy state. Installing the
+integration alone does not initiate a thermostat firmware update.

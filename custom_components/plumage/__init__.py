@@ -97,6 +97,7 @@ from .const import (
     wants_rooms,
 )
 from .feeds import Feeds
+from .firmware_update import FirmwareUpdate
 from .visual_packs import VisualPacks
 
 _LOGGER = logging.getLogger(__name__)
@@ -351,6 +352,7 @@ class Thermostat:
         self.protocol: int | None = None
         self.capabilities: dict[str, bool] | None = None
         self.visual_packs = VisualPacks(hass, entry)
+        self.firmware_update = FirmwareUpdate(hass, serial)
         self.capability_listeners: list[Any] = []
         self.version = ""
         self.device_state: dict[str, Any] = {}
@@ -419,6 +421,7 @@ class Thermostat:
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.command_topic, self._command))
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.protocol_topic, self._protocol))
         await self.visual_packs.async_start()
+        await self.firmware_update.async_start()
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
         self._unsubscribe.append(
             await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
@@ -486,6 +489,7 @@ class Thermostat:
     @callback
     def _connection_changed(self, connected: bool) -> None:
         self.visual_packs.connected(connected)
+        self.firmware_update.connected(connected)
         if connected:
             self.hass.async_create_task(self._republish())
 
@@ -700,6 +704,7 @@ class Thermostat:
             return
         if not isinstance(state, dict):
             return
+        self.firmware_update.contact(message)
         self.device_state = {
             key: state[key] for key in (
                 "local_ip", "ip_address", "mac_address", "mac", "paired_sensors",
@@ -937,6 +942,7 @@ class Thermostat:
     @callback
     def async_stop(self) -> None:
         self.visual_packs.stop()
+        self.firmware_update.stop()
         self.focus_feed.async_stop()
         if self.busy_watch is not None:
             self.busy_watch.async_stop()

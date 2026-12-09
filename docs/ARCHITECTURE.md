@@ -21,6 +21,7 @@ flowchart LR
 | Integration runtime | `custom_components/plumage/__init__.py` | Entry lifecycle, MQTT subscriptions, card feeds, capabilities, selected artwork and supported actions |
 | Card model | `cards.py` | Entity states, card payloads, supported controls, value formatting and validated service requests |
 | Feed model | `feeds.py` | Current weather, forecasts, outdoor and room temperatures, local time zone |
+| Firmware progress feed | `firmware_update.py` | Read-only updater telemetry, byte counts, stage and contact/report ages |
 | Glance and faces | `glance.py`, `faces.py` | Layouts, content, optional actions, conditions and preview data |
 | Timers | `focus.py` | Timer state and command integration |
 | Schedule interface | `schedule.py` | Existing native schedule model, supported writes and dashboard data |
@@ -173,6 +174,50 @@ migration. Real Home Assistant entity IDs and thermostat identities are retained
 The migration utility accepts an explicit source integration domain rather than
 embedding a previous product name in runtime code.
 
+## Firmware update progress
+
+Thaw owns the existing firmware update entity and the authenticated installation
+engine. Plumage 1.3.2 observes progress from Thaw 1.4.1; it does not add a second
+updater or replace the entity's identity. An explicit installation request still
+uses the existing update action. Installing or restarting the integration alone
+does not request a firmware update.
+
+The standard retained `nestlocal/<serial>/update` state keeps Home Assistant's
+supported update fields, including boolean `in_progress` and nullable
+`update_percentage`. The latter is the download percentage only, and is null
+outside that phase. Rich telemetry uses the separate retained
+`nestlocal/<serial>/update/progress` topic, also exposed as attributes of the
+existing update entity. Keeping the payloads separate preserves Home Assistant's
+strict MQTT update-state schema.
+
+The progress record carries `phase`, `bytes_received`, `total_bytes`,
+`download_percent`, `started_at`, `updated_at`, `reported_at`, `target_version`
+and `detail`. The byte counts describe the HTTP package body received by the
+local updater, including its container; they are not unpacked or written flash
+bytes. A positive known response length permits a download percentage. Unknown
+lengths remain indeterminate. Signature verification, installation and restart
+never receive an estimated overall percentage.
+
+`updated_at` records actual accepted bytes or an installation milestone.
+`reported_at` advances for a live publication or heartbeat without implying that
+the work has advanced. During an active update Thaw emits periodic heartbeats,
+including while a connection or a stage is waiting. Phase changes report
+immediately. The installer supplies actual milestones, such as reading device
+files, preparing the native runtime, writing files and verifying flash readback.
+The updater preserves milestones across restart; a verified restart into the
+requested version can report completion, while an unconfirmed run reports
+interruption. A downloaded package alone never establishes installation success.
+
+Plumage's `firmware_update` snapshot appears in the thermostat listing and the
+small `plumage/status` response. Receipt and contact ages use Home Assistant's
+monotonic clock; progress and publication ages use the device's reported UTC
+timestamps. Future device timestamps do not establish fresh progress. Retained
+MQTT data remains historical until a live rich report arrives. Broker loss and
+explicit offline reports retain the last observations rather than manufacturing
+a new update result. Unchanged progress or lost telemetry alone cannot establish
+that a thermostat is unusable. Older firmware without this record retains its
+existing update controls and busy-state display.
+
 ## Versions and release boundaries
 
 The package version is read from
@@ -188,6 +233,8 @@ Plumage 1.3.0 and Thaw 1.4.0 form the API 1 pair. Thaw 1.4.0 retains both the
 1.3.2 daemon telemetry changes and its update engine/native ambient-light hook,
 as well as the earlier detached-sensor, power, clock and photo/MQTT fixes.
 Older compatible firmware continues through the existing card/theme path.
+Plumage 1.3.2 adds progress presentation when the installed Thaw build supplies
+the 1.4.1 updater telemetry; it does not change the controller renderer API.
 
 Thaw's firmware version, the original Nest software version and the numeric
 MQTT protocol identify different components. They are labeled separately.

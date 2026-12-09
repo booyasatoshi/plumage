@@ -2580,6 +2580,18 @@ const themeLook = (option) =>
       .toLowerCase()
       .trim()
   ] || null;
+function firmwareBytes(value) {
+  if (value < 1024) return `${Math.trunc(value).toLocaleString()} B`;
+  const units = ["KiB", "MiB", "GiB"];
+  const index = Math.min(2, Math.floor(Math.log(value) / Math.log(1024)) - 1);
+  return `${(value / 1024 ** (index + 1)).toFixed(1)} ${units[index]}`;
+}
+function firmwareAge(seconds) {
+  const value = Math.max(0, Math.floor(seconds));
+  if (value < 60) return `${value}s`;
+  if (value < 3600) return `${Math.floor(value / 60)}m ${value % 60}s`;
+  return `${Math.floor(value / 3600)}h ${Math.floor(value % 3600 / 60)}m`;
+}
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 class PlumagePanel extends HTMLElement {
@@ -2606,6 +2618,9 @@ class PlumagePanel extends HTMLElement {
     this._liveStatus = new Map();
     this._statusInFlight = false;
     this._statusEpoch = 0;
+    this._firmwareSnapshots = new Map();
+    this._firmwareRequests = new Map();
+    this._firmwarePollErrors = new Map();
     this._statusVisible = () => {
       if (!document.hidden) {
         this._liveStatus.clear();
@@ -2715,15 +2730,18 @@ class PlumagePanel extends HTMLElement {
 
   connectedCallback() {
     clearInterval(this._statusTimer);
+    clearInterval(this._firmwareTimer);
     this._liveStatus.clear();
     this._statusAt = 0;
     document.addEventListener("visibilitychange", this._statusVisible);
     this._statusTimer = setInterval(() => this._pollStatus(), 2000);
+    this._firmwareTimer = setInterval(() => this._refreshFirmwareProgress(), 1000);
     this._pollStatus();
   }
 
   disconnectedCallback() {
     clearInterval(this._statusTimer);
+    clearInterval(this._firmwareTimer);
     document.removeEventListener("visibilitychange", this._statusVisible);
     this._statusEpoch += 1;
     this._liveStatus.clear();
@@ -3092,10 +3110,16 @@ class PlumagePanel extends HTMLElement {
       const status = await this._hass.callWS({ type: "plumage/status", entry_id: entryId });
       if (!this.isConnected || document.hidden || epoch !== this._statusEpoch || this._current?.entry_id !== entryId)
         return;
-      const packChanged = status.visual_packs && JSON.stringify(t.visual_packs) !== JSON.stringify(status.visual_packs);
-      if (status.visual_packs) t.visual_packs = status.visual_packs;
+      const current = this._current;
+      const packChanged = status.visual_packs && JSON.stringify(current.visual_packs) !== JSON.stringify(status.visual_packs);
+      if (status.visual_packs) current.visual_packs = status.visual_packs;
+      if (Object.hasOwn(status, "firmware_update")) current.firmware_update = status.firmware_update;
+      this._firmwarePollErrors.delete(entryId);
       if (this._acceptStatus(entryId, status) || packChanged) this._render();
+      else this._refreshFirmwareProgress();
     } catch (_) {
+      this._firmwarePollErrors.set(entryId, Date.now());
+      this._refreshFirmwareProgress();
       // Keep the last report during a temporary connection interruption.
     } finally {
       this._statusInFlight = false;
@@ -3644,6 +3668,7 @@ class PlumagePanel extends HTMLElement {
       if (image.complete && image.naturalWidth === 0) fallback();
     }
     this._restoreFocus(focus);
+    this._refreshFirmwareProgress();
   }
 
   // A picker's value and domains can't be attributes: set once drawn.
@@ -4924,24 +4949,159 @@ class PlumagePanel extends HTMLElement {
     </div>`;
   }
 
+  _firmwareModel() {
+    const t = this._current;
+    const entity = t?.update && this._hass?.states[t.update];
+    const attributes = entity?.attributes || {};
+    const report = t?.firmware_update || null;
+    const source = report || attributes;
+    const held = this._firmwareSnapshots.get(t?.entry_id);
+    if (!held || held.source !== source) this._firmwareSnapshots.set(t?.entry_id, { source, at: Date.now() });
+    const elapsed = Math.max(0, (Date.now() - this._firmwareSnapshots.get(t?.entry_id).at) / 1000);
+    const age = (field, timestamp) => {
+      if (report) return Number.isFinite(report[field]) ? Math.max(0, report[field] + elapsed) : null;
+      if (Number.isFinite(source[timestamp]) && source[timestamp] > 0 && source[timestamp] <= Date.now() / 1000 + 5) return Math.max(0, Date.now() / 1000 - source[timestamp]);
+      return null;
+    };
+    const phases = ["idle", "downloading", "verifying", "installing", "restarting", "complete", "error", "interrupted"];
+    const phase = phases.includes(source.phase) ? source.phase : null;
+    const active = ["downloading", "verifying", "installing", "restarting"].includes(phase);
+    const terminal = ["complete", "error", "interrupted"].includes(phase);
+    const busy = !terminal && (source.in_progress === true || attributes.in_progress === true || Number.isFinite(attributes.in_progress) || active);
+    const number = (value) => Number.isFinite(value) && value >= 0 ? value : null;
+    const bytes = number(source.bytes_received);
+    const total = number(source.total_bytes);
+    const reportedPercent = number(source.download_percent);
+    const percent = total > 0 && bytes != null ? bytes <= total ? bytes / total * 100 : null : reportedPercent != null && reportedPercent < 100 ? reportedPercent : null;
+    const progressAge = age("progress_age", "updated_at");
+    const reportAge = age("report_age", "received_at");
+    const publicationAge = age("publication_age", "reported_at");
+    const contactAge = age("contact_age", "last_contact_at");
+    const haConnected = this._hass?.connection?.connected !== false;
+    const brokerConnected = report?.broker_connected !== false;
+    // Native-client availability can fall while the separate updater daemon
+    // continues publishing. Its own recent heartbeat is the stronger evidence.
+    const recentUpdater = report?.progress_supported === true && report.progress_retained === false && brokerConnected && publicationAge != null && publicationAge <= 45 && reportAge != null && reportAge <= 35;
+    const historical = report?.historical === true && !recentUpdater;
+    const richOnline = typeof report?.online === "boolean" ? report.online : null;
+    const offline = recentUpdater ? false : richOnline != null ? !richOnline : entity?.state === "unavailable";
+    const request = this._firmwareRequests.get(t?.entry_id);
+    if (request) {
+      if (!historical && (active || busy && !phase || terminal && source.updated_at !== request.baseline)) {
+        this._firmwareRequests.delete(t.entry_id);
+      } else if (request.state === "waiting" && Date.now() - request.at >= 30000) request.state = "unconfirmed";
+    }
+    const pending = this._firmwareRequests.get(t?.entry_id);
+    const labels = { downloading: "Downloading firmware", verifying: "Checking the package", installing: "Installing firmware", restarting: "Waiting for restart", complete: "Update complete", error: "Update failed", interrupted: "Update interrupted" };
+    const installed = source.installed_version || attributes.installed_version;
+    const latest = source.latest_version || attributes.latest_version;
+    const versionsMatch = typeof installed === "string" && typeof latest === "string" && installed.length > 0 && latest.length > 0 && installed.replace(/^v/, "") === latest.replace(/^v/, "");
+    const canInstall = entity?.state === "on" && !versionsMatch;
+    const idleSummary = busy ? "Update running · phase unreported" : entity?.state === "on" ? `${latest || "New firmware"} available` : entity?.state === "off" || versionsMatch ? "Up to date" : "Update state unreported";
+    let summary = labels[phase] || idleSummary;
+    if (historical || offline || !haConnected || !brokerConnected) summary = `Last reported: ${summary}`;
+    if (pending?.state === "waiting") summary = "Update requested · awaiting device confirmation";
+    if (pending?.state === "unconfirmed") summary = "Update request not yet confirmed";
+    if (pending?.state === "failed") summary = "Update request could not be sent";
+    let contact = "";
+    if (!haConnected) contact = "Home Assistant connection lost. Showing the last received report.";
+    else if (!brokerConnected) contact = "MQTT connection lost. Showing the last received report.";
+    else if (offline) contact = phase === "restarting" ? "Waiting for the Nest to reconnect after the reported restart." : "Contact with the Nest is lost. Showing its last report.";
+    else if (this._firmwarePollErrors.has(t?.entry_id)) contact = "Live status refresh is unavailable. Waiting for another report.";
+    else if (historical) contact = "Waiting for a live device report to confirm the last reported status.";
+    else if (phase === "downloading" && progressAge != null && progressAge >= 30) contact = contactAge != null && contactAge <= 15 ? `No new download progress for ${firmwareAge(progressAge)}. The Nest is still reporting.` : `No new download progress for ${firmwareAge(progressAge)}. Waiting for another device report.`;
+    return { t, entity, attributes, report, source, phase, busy, bytes, total, percent, historical, progressAge, reportAge, publicationAge, contactAge, summary, contact, pending, canInstall, disconnected: !haConnected || !brokerConnected || offline };
+  }
+
+  _firmwareProgress(model = this._firmwareModel()) {
+    const { phase, bytes, total, percent, pending } = model;
+    if ((!phase || phase === "idle") && !model.busy && !pending && !model.contact) return "";
+    const descriptions = {
+      downloading: "Download progress comes from the bytes received by this Nest.",
+      verifying: "The downloaded package is being checked.",
+      installing: "Waiting for the installer to report completion.",
+      restarting: "Restart requested. Waiting for the Nest to report again.",
+      complete: model.source.installed_version ? `The Nest reports ${model.source.installed_version} installed.` : "The Nest reports that the update completed.",
+      interrupted: "The previous update was interrupted; its last reported stage is retained.",
+      error: "The Nest reported an update error.",
+    };
+    const showDownload = bytes != null || percent != null || phase === "downloading";
+    const displayPercent = percent != null ? percent < 100 ? Math.floor(percent * 10) / 10 : percent : null;
+    const downloadLabel = displayPercent != null ? `${displayPercent.toFixed(1).replace(/\.0$/, "")}% downloaded` : bytes != null ? "Total size unreported" : "Waiting for download size";
+    const phaseMeter = ["verifying", "installing", "restarting"].includes(phase);
+    const meterLabel = phaseMeter ? { verifying: "Package verification", installing: "Firmware installation", restarting: "Restart and reconnect" }[phase] : "Firmware download";
+    const counts = bytes != null ? `${firmwareBytes(bytes)}${total > 0 ? ` of ${firmwareBytes(total)}` : " received"}` : "The Nest has not reported a byte count.";
+    const detail = pending?.state === "waiting" ? "Waiting for the Nest to acknowledge the update request." : pending?.state === "unconfirmed" ? "The Nest has not confirmed the request. Its last reported state remains visible." : pending?.state === "failed" ? pending.detail : model.source.detail || descriptions[phase] || (model.busy ? "This firmware reports that its updater is running; detailed progress is unavailable." : "");
+    const ages = [];
+    if (model.progressAge != null && phase !== "idle") ages.push(`Last progress ${firmwareAge(model.progressAge)} ago`);
+    else if (model.report?.progress_supported && phase !== "idle") ages.push("Last progress age unavailable");
+    if (model.publicationAge != null) ages.push(`Device update report ${firmwareAge(model.publicationAge)} ago`);
+    if (model.reportAge != null) ages.push(`HA receipt ${firmwareAge(model.reportAge)} ago`);
+    if (model.contactAge != null) ages.push(`Device contact ${firmwareAge(model.contactAge)} ago`);
+    const tone = phase === "error" || pending?.state === "failed" ? "is-error" : model.contact || phase === "interrupted" ? "is-waiting" : "";
+    return `<div class="firmware-progress ${tone}">
+      ${showDownload || phaseMeter ? `<div class="firmware-download-head"><span>${meterLabel}${model.historical ? " · last reported" : ""}</span><strong class="mono">${phaseMeter ? "Waiting for device completion" : esc(downloadLabel)}</strong></div><progress class="firmware-download" max="100" ${!phaseMeter && percent != null ? `value="${percent}"` : ""} aria-label="${meterLabel}" aria-valuetext="${phaseMeter ? "Completion percentage is not reported" : esc(downloadLabel)}"></progress>${showDownload ? `<p class="firmware-bytes mono" ${bytes != null ? `title="${Math.trunc(bytes).toLocaleString()} bytes${total > 0 ? ` of ${Math.trunc(total).toLocaleString()} bytes` : ""}"` : ""}>${phaseMeter ? `${esc(downloadLabel)} · ` : ""}${esc(counts)}</p>` : ""}` : ""}
+      ${detail ? `<p class="firmware-detail">${esc(String(detail).slice(0, 1024))}</p>` : ""}
+      ${["verifying", "installing", "restarting"].includes(phase) ? '<span class="firmware-phase-note"><span class="firmware-phase-pulse" aria-hidden="true"></span>Waiting for the next device phase report</span>' : ""}
+      ${model.contact ? `<p class="firmware-contact">${esc(model.contact)}</p>` : ""}
+      ${ages.length ? `<p class="firmware-age muted">${ages.map(esc).join(" · ")}</p>` : ""}
+    </div>`;
+  }
+
+  _refreshFirmwareProgress() {
+    if (!this.isConnected || document.hidden || this._tab !== "thermostat" || !this._current) return;
+    const container = this.shadowRoot.querySelector("[data-firmware-progress]");
+    if (!container) return;
+    const model = this._firmwareModel();
+    const markup = this._firmwareProgress(model);
+    if (container._firmwareMarkup !== markup) {
+      container.innerHTML = markup;
+      container._firmwareMarkup = markup;
+    }
+    const summary = this.shadowRoot.querySelector("[data-firmware-summary]");
+    if (summary && summary.textContent !== model.summary) summary.textContent = model.summary;
+    const busy = model.busy || model.pending?.state === "waiting" || model.pending?.in_flight;
+    for (const button of this.shadowRoot.querySelectorAll("[data-firmware-check]")) button.disabled = !!(busy || model.disconnected);
+    for (const button of this.shadowRoot.querySelectorAll("[data-firmware-install]")) button.disabled = !!(busy || model.disconnected || !model.canInstall);
+  }
+
+  _firmwareUpdateRow() {
+    const model = this._firmwareModel();
+    if (!model.entity && !model.report) return "";
+    const check = own(model.t, "button", "check_update");
+    const available = model.canInstall;
+    const busy = model.busy || model.pending?.state === "waiting" || model.pending?.in_flight;
+    return `<div class="firmware-update"><div class="kv"><span>Thaw firmware update<span class="sub" data-firmware-summary role="status" aria-live="polite">${esc(model.summary)}</span></span><span class="actions">${check ? `<button class="btn ghost" data-act="check" data-firmware-check ${busy || model.disconnected ? "disabled" : ""}>Check for updates</button>` : ""}${available || busy ? `<button class="btn solid" data-act="install" data-firmware-install ${busy || model.disconnected || !model.canInstall ? "disabled" : ""}>Install</button>` : model.t.update ? `<button class="btn ghost" data-act="more" data-id="${esc(model.t.update)}">Details</button>` : ""}</span></div><div data-firmware-progress>${this._firmwareProgress(model)}</div></div>`;
+  }
+
+  async _installFirmware() {
+    const model = this._firmwareModel();
+    const t = this._current;
+    if (!t?.update || !model.canInstall || model.busy || model.disconnected || model.pending?.state === "waiting" || model.pending?.in_flight) return;
+    const request = { at: Date.now(), baseline: model.source.updated_at, state: "waiting", in_flight: true };
+    this._firmwareRequests.set(t.entry_id, request);
+    this._refreshFirmwareProgress();
+    try {
+      await this._hass.callService("update", "install", { entity_id: t.update });
+      request.in_flight = false;
+      this._refreshFirmwareProgress();
+      this._statusAt = 0;
+      this._pollStatus();
+    } catch (error) {
+      this._firmwareRequests.set(t.entry_id, { at: Date.now(), baseline: model.source.updated_at, state: "failed", detail: error?.message || String(error) });
+      this._refreshFirmwareProgress();
+    }
+  }
+
   _thermostatTab() {
     const t = this._current;
-    const update = t.update && this._hass.states[t.update];
-    const check = own(t, "button", "check_update");
     const protocol =
       t.protocol == null
         ? "Not reported yet"
         : t.protocol >= t.needs
           ? `${t.protocol} · matches`
           : `${t.protocol} · needs ${t.needs}`;
-    let updateRow = "";
-    if (update) {
-      const available = update.state === "on";
-      const busy = update.attributes.in_progress;
-      updateRow = `<div class="kv"><span>Thaw firmware update<span class="sub">${busy ? "Installing…" : available ? `${esc(update.attributes.latest_version)} available` : "Up to date"}</span></span>
-        <span class="actions">${check ? `<button class="btn ghost" data-act="check">Check for updates</button>` : ""}
-        ${available ? `<button class="btn solid" data-act="install" ${busy ? "disabled" : ""}>Install</button>` : `<button class="btn ghost" data-act="more" data-id="${esc(t.update)}">Details</button>`}</span></div>`;
-    }
+    const updateRow = this._firmwareUpdateRow();
     const device = t.device_id ? `/config/devices/device/${t.device_id}` : null;
     return `<div class="cols">
       <section class="card pad">
@@ -5600,7 +5760,7 @@ class PlumagePanel extends HTMLElement {
         return;
       }
       case "install":
-        this._hass.callService("update", "install", { entity_id: this._current.update });
+        this._installFirmware();
         return;
       case "check":
         this._hass.callService("button", "press", { entity_id: own(this._current, "button", "check_update") }).then(
@@ -6042,6 +6202,8 @@ class PlumagePanel extends HTMLElement {
 }
 
 const STYLE = `
+.firmware-update{margin-bottom:14px}.firmware-update>.kv{align-items:flex-start}.firmware-update .actions{flex-wrap:wrap;justify-content:flex-end}.firmware-progress{padding:12px 14px;border:1px solid var(--fl-line,#d7e0e0);border-radius:14px;background:var(--fl-bg,#f5f6f0);font-size:13px;line-height:1.5}.firmware-download-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.firmware-download{display:block;width:100%;height:10px;margin:9px 0;border:0;border-radius:8px;overflow:hidden;accent-color:#14898e;background:#dce7e5}.firmware-download::-webkit-progress-bar{background:#dce7e5;border-radius:8px}.firmware-download::-webkit-progress-value{background:#14898e;border-radius:8px;transition:width .2s linear}.firmware-download::-moz-progress-bar{background:#14898e;border-radius:8px}.firmware-bytes,.firmware-detail,.firmware-contact,.firmware-age{margin:6px 0 0}.firmware-age{font-size:12px}.firmware-contact{font-weight:500;color:#87556c}.firmware-progress.is-error{border-color:#e0b1bd}.firmware-progress.is-error .firmware-detail{color:#a44659}.firmware-phase-note{display:flex;align-items:center;gap:7px;margin-top:8px;color:var(--fl-muted,#697787);font-size:12px}.firmware-phase-pulse{width:6px;height:6px;background:#14898e;border-radius:50%;animation:firmware-pulse 1.6s ease-in-out infinite}@keyframes firmware-pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.firmware-phase-pulse{animation:none}.firmware-download::-webkit-progress-value{transition:none}}
+
 :host{display:flex;flex-direction:column;height:100%;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif);
   --fl-card:var(--card-background-color,#1c1c1c);--fl-line:var(--divider-color,rgba(127,127,127,.25));--fl-muted:var(--secondary-text-color,#9e9e9e);
   --fl-primary:var(--primary-color,#03a9f4);--fl-field:var(--input-fill-color, rgba(127,127,127,.12));--mdc-icon-size:22px;position:relative}
