@@ -12,7 +12,7 @@ Browse all **95 dimensional PNGs**, **21 SVG illustrations**, **6 themes**, the 
 
 ## Themes
 
-All six presets use the same dimensional artwork. These are built-in browser/device renderer styles, not downloadable firmware or executable theme packages. The integration contains previews and the selector; compatible Thaw firmware supplies the physical renderer. A selection is confirmed by the device’s reported theme.
+The six native fallback presets remain available. Installable controller visual packs below own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.
 
 | Theme | Stable preview ID | Appearance |
 | --- | --- | --- |
@@ -22,6 +22,20 @@ All six presets use the same dimensional artwork. These are built-in browser/dev
 | Aurora | `aurora` | Dark navy surfaces with cyan, violet and warm climate accents. |
 | Porcelain | `plumage` | Warm ivory porcelain surfaces with teal and muted violet accents. |
 | Nest | `nest` | Classic black surfaces, white dial markings and orange heating accents. |
+
+### Installable controller visual packs
+
+[Authoring and renderer API](../docs/VISUAL_PACKS.md). These exact JSON files are consumed by the browser and compatible Nest runtime. Embedded font/glyph data retains the adjacent font and symbol notices.
+
+| Pack | ID | Version | Definition |
+| --- | --- | --- | --- |
+| Aurora | `aurora` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/aurora.json) |
+| Cobalt | `cobalt` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/cobalt.json) |
+| Ember | `ember` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/ember.json) |
+| Juniper | `juniper` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/juniper.json) |
+| Nest | `nest` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/nest.json) |
+| Porcelain | `porcelain` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/porcelain.json) |
+| Studio Orbit | `studio-orbit` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/studio-orbit.json) |
 
 Porcelain’s stable ID is `plumage`; its visible label and MQTT option remain `Porcelain`. [Machine-readable palettes and gradients](../custom_components/plumage/frontend/themes/catalog.json) are extracted from the panel source.
 
@@ -157,7 +171,7 @@ The 10 device SVGs are retained original illustrations from the Aurora/Porcelain
 | [DM Sans Medium](../custom_components/plumage/frontend/fonts/DMSans-Medium.ttf) | Labels and emphasized text | [DM Sans OFL](../custom_components/plumage/frontend/fonts/DMSans-OFL.txt) |
 | [Outfit Light](../custom_components/plumage/frontend/fonts/Outfit-Light.ttf) | Large display numerals | [Outfit OFL](../custom_components/plumage/frontend/fonts/Outfit-OFL.txt) |
 
-Home Assistant resolves `mdi:` names through its own icon components. The [full symbol catalogue supplied with the supported firmware](symbols/README.md) includes the exact exported Material Design Icons and Material Symbols glyph subset, with names and SVG path data. The [machine-readable symbol pack](../custom_components/plumage/frontend/symbols/catalog.json) and adjacent Apache 2.0 notice are distributed with the integration. Firmware uses its built-in glyph lookup and domain fallbacks; the supplied subset does not claim to contain every glyph in the external upstream libraries.
+Home Assistant resolves `mdi:` names through its own icon components. The [full symbol catalogue supplied with the supported firmware](symbols/README.md) includes the exact exported Material Design Icons and Material Symbols glyph subset, with names and SVG path data. The [machine-readable symbol pack](../custom_components/plumage/frontend/symbols/catalog.json) and adjacent Apache 2.0 notice are distributed with the integration. Active controller packs can install selected vector paths and override named glyph lookup; the full reference export is not automatically transferred. Embedded glyphs remain fallbacks. The supplied subset does not claim to contain every glyph in the external upstream libraries.
 
 ## Provenance and regeneration
 

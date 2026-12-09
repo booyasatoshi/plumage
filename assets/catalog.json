@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "file_count": 132,
+  "file_count": 139,
   "counts": {
     "artwork_png": 95,
     "illustration_svg": 21,
@@ -8,11 +8,12 @@
     "brand_exports_png": 5,
     "brand_master_png": 1,
     "themes": 6,
+    "controller_visual_packs": 7,
     "symbol_glyphs": 4298
   },
   "artwork_catalog": "custom_components/plumage/frontend/artwork/catalog.json",
   "theme_catalog": "custom_components/plumage/frontend/themes/catalog.json",
-  "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its artwork/theme/symbol catalogues and bundled licence notices, and the original Plumage brand master. Per-installation room photos and remote album art are private runtime content and are excluded.",
+  "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its installable controller packs, artwork/theme/symbol catalogues and bundled licence notices, and the original Plumage brand master. Per-installation room photos and remote album art are private runtime content and are excluded.",
   "files": [
     {
       "path": "assets/icon/plumage.png",
@@ -2860,8 +2861,134 @@
         "kind": "theme-catalogue",
         "record": "custom_components/plumage/frontend/themes/catalog.json"
       },
-      "sha256": "4e56199c3370e5c848ca46282212cb48153ec0efcba8d52cb3bfd425903746f1",
-      "bytes": 13883
+      "sha256": "8894be73c1365801a1cfa97fcdd328fbf1ec9b8543b510457d93dfd20edb3daa",
+      "bytes": 13882
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/aurora.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "aurora asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "61156c0598828a3d113fd9ba6fa4317e689d61ce4d7605f0d7d5f6446856f0e3",
+      "bytes": 319668
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/cobalt.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "cobalt asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "85042a2f5bd23073cbf3312036c20d591b2d39bf5996569341c431661ec1d1ec",
+      "bytes": 319668
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/ember.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "ember asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "a5d4e17000343f4ae77f98be4fa648b5efd0dcbe36fff2590176e2f086682ed3",
+      "bytes": 319666
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/juniper.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "juniper asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "84f754313ddf1668efcd5f80c43fd3b136f85ae5e647660a6d2e8e7310fb4463",
+      "bytes": 319671
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/nest.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "nest asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "690015efdf3c25b7c8401f24891e28960738bfc8f73146a5a221e3602d805c16",
+      "bytes": 319665
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/porcelain.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "porcelain asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "c7fa0bd8d7067a20e655207c833a5fa608d9d78df63cada638a19e9874196a70",
+      "bytes": 319675
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/studio-orbit.json",
+      "group": "controller-visual-pack",
+      "category": "controller-visual-pack",
+      "description": "studio orbit asset",
+      "license": "GPL-3.0; OFL-1.1; Apache-2.0",
+      "provenance": {
+        "kind": "controller-visual-pack",
+        "record": "docs/VISUAL_PACKS.md",
+        "notices": [
+          "custom_components/plumage/frontend/fonts/DMSans-OFL.txt",
+          "custom_components/plumage/frontend/fonts/Outfit-OFL.txt",
+          "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
+        ]
+      },
+      "sha256": "0f901053a2b359cb4d9492932d51f43afea7a62e94c142d2a3586a83e2ce838f",
+      "bytes": 545365
     }
   ],
   "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"

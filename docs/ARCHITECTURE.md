@@ -28,7 +28,7 @@ flowchart LR
 | Artwork resolution | `artwork.py`, `art.py` | Semantic asset choice, explicit-area photographs and image processing |
 | Sidebar | `frontend/plumage-panel.js` | Editor and browser approximation of the native screens |
 | Dashboard card | `frontend/plumage-schedule-card.js` | Home Assistant schedule editor bundled with the integration |
-| Native renderer | Thaw firmware | Drawing, ring/button input, menus, native controller state and installed themes |
+| Native renderer | Thaw firmware | Stable scene API, bounded pack validation/cache, native controller state, input/actions, safety and offline fallbacks |
 
 The browser modules are distributed with the Python integration. There is no
 separate cards package. Thaw's physical card renderer is not JavaScript from
@@ -50,56 +50,65 @@ Read-only entity cards use the information layout without inheriting control
 commands from another device type. A displayed entity's domain alone does not
 promise that all possible Home Assistant actions are supported.
 
-## Themes
+## Controller content and stable runtime
 
-The six physical controller appearances are built into Thaw. Their painters,
-fonts, layouts and screen transitions ship in firmware. The integration serves
-browser equivalents for previews and sends a supported theme selection over
-MQTT. It waits for the device's confirmation before describing a choice as
-active. A preview-only choice is identified as such.
+Plumage 1.3.0 owns the canonical versioned packs in
+`frontend/visual-packs/*.json`; Thaw 1.4.0 supplies renderer API 1 and card
+protocol 23.
+The browser and Thaw consume those exact definitions: palettes, scene nodes,
+text bindings, font roles/custom TTF data, PNG data and named vector paths.
+There is no per-pack Rust enum or firmware allowlist. Browser SVG and native
+rasterization can differ in text antialiasing; native fallback scenes remain
+separate implementations. See [the authoring guide](VISUAL_PACKS.md) for scene
+coverage and the full API boundary.
 
-The companion's `frontend/themes/catalog.json` documents the preset identifiers
-and their sources. It is a catalogue, not an installable firmware theme archive.
-The native home-screen dial theme mechanism is separate from these controller
-appearances.
+Thaw retains physical input, navigation, state/actions, thermostat regulation,
+sensor/wake/power handling, security prompts, offline behavior and reusable
+renderer primitives. A missing scene falls through to the built-in renderer.
+The familiar six firmware themes remain a recovery/older-firmware path. Native
+climate scenes retain room-photo compositing, HVAC status and fan animation;
+complex interactive lists and security scenes retain their existing behavior.
 
-Thaw's native renderer and the sidebar deliberately implement the same visual
-language in different environments. A browser preview establishes how that
-browser draws the supplied state. It does not establish native frame rate,
-physical ring response, battery endurance or hardware sensor behavior.
+The existing Lua engine runs downloadable **native home-dial** programs in
+`nlclient`'s drawing context. Its home scene is not the controller card model.
+It stays on the Nest for local/offline rendering, independently of the controller
+pack API. Reusing the local MQTT transport, chunk acknowledgements and durable
+replacement helper gives controller packs the existing transaction conventions
+without extending arbitrary program execution into every control screen.
 
-## Images and icons
+The integration keeps desired selection separate from device status. Transfers
+require an explicit boolean `visual_packs` capability and renderer API 1, not an
+assumed firmware version. Nonretained QoS 1 commands under `set/visual_pack` use
+`begin`, ordered/retryable `chunk`, `commit`, `activate`, `reset` and `status`.
+The retained `ui/visual_pack` report carries the operation job, acknowledged
+byte offset, error, installed descriptors and actual active descriptor/hash.
+MQTT PUBACK alone never marks a pack active.
 
-| Asset | Served or delivered by | Device behavior |
+API 1 bounds each JSON pack to 1 MiB, each binary chunk to 16 KiB, installation
+to four content-addressed packs and one in-memory transfer, and abandons an
+unresumed transfer after five minutes. Thaw checks SHA-256 and validates nodes,
+paths, image/font decode budgets and identifiers before writing immutable pack
+bytes and atomically replacing the active pointer. A restart discards partial
+transfers and validates the durable pointer/blob again. Invalid content preserves
+the prior active pack; unavailable/corrupt startup content uses a built-in
+fallback and reports an error. The sender reconciles from status after reconnect
+or Home Assistant restart. These are authenticated-local-broker content updates;
+a digest verifies integrity, not publisher identity. Broker credentials and ACLs
+continue to control who can issue device commands.
+
+| Content | Delivery | Rendering |
 | --- | --- | --- |
-| Dimensional catalogue PNG | Plumage static files and referenced-asset MQTT publications | Thaw uses the referenced image, with embedded artwork as a fallback |
-| Device/weather SVG | Integration asset sources/browser illustrations | Source and preview artwork; not a replacement native renderer |
-| Material icon name | Card JSON | Each environment resolves the icon through its own icon implementation |
-| Album cover | Media artwork path | Kept separate from generic entity artwork |
-| Camera image | Snapshot request/response | Refreshed JPEG images, not a continuous video transport |
-| Room photo | Explicit Home Assistant area lookup | Cropped and feathered image for the relevant thermostat/climate card |
-| Fonts | Bundled browser fonts; separately embedded by firmware | Theme changes do not download fonts |
-| Logo | Integration brand assets/browser header | Product identity, independent of boot graphics |
+| Controller scenes, palette, typography | Versioned visual pack | Same scene definition in browser and native API 1 |
+| New vector glyphs/custom fonts/PNG graphics | Bounded data in visual pack | Pack definitions override named glyphs; embedded resources remain fallback |
+| Catalogue illustration | Existing referenced PNG path | Preserved `set/art/@artwork/<slug>` dynamic catalogue |
+| Album cover, room photo, camera snapshot | Existing separate image paths | Live `$art`/`$photo` scene bindings or native compositing |
+| Native home dial | Existing Lua theme installer | Existing native Lua runtime, separate from controller packs |
+| New renderer primitive or hardware action | Thaw code | Requires an appropriate runtime/firmware update |
 
-Plumage's semantic resolver considers entity domain, device class, icon, name,
-manufacturer and model. State-aware images cover common opening/closing devices.
-Only catalogue images referenced by a card payload are published, individually,
-to `nestlocal/<serial>/set/art/@artwork/<slug>`. The current publisher bounds
-individual images to 1 MiB and retains them through MQTT. It resets its sent
-cache after reconnect so referenced content can be republished.
-
-The runtime catalogue remains in `custom_components/plumage/frontend/artwork`.
-The root `assets` directory provides a browsable index, galleries and metadata
-without moving the files the installed component needs. The symbols catalogue
-exports the exact 4,298-glyph Thaw v1.2.1 subset: 1,382 Material Design Icons
-and 486 Material Symbols in each of six styles, with their SVG paths/view boxes.
-It is a reference export; the browser continues to use Home Assistant icon
-components and the device continues to use its embedded glyph archive. Current
-contents and provenance are documented in [the asset index](../assets/README.md).
-
-Thaw v1.2.1 embeds a baseline of 21 device/weather PNGs and its own icon glyph
-archive. Those firmware fallbacks are not replaced wholesale when Plumage
-installs or when the user changes a theme.
+The exported 4,298-symbol reference catalogue is still reference data. Authors
+can include selected paths as real pack glyphs; the export is not automatically
+transferred wholesale. Artwork provenance and required font/icon notices remain
+in [the asset index](../assets/README.md).
 
 ## Areas and photos
 
@@ -111,7 +120,7 @@ room name and no area is changed as a side effect.
 
 The selected scene is fitted into the upper 330 rows of a 480 by 480 RGBA
 image, with a smooth alpha fade between rows 250 and 330. The browser and
-Thaw 1.3.0 composite that image once over their active theme and clip the
+Thaw's native climate renderer composite that image once over their active theme and clip the
 result to the circular screen. Prepared RGBA PNGs are limited to 240 KiB,
 leaving room for the topic and packet headers within older clients' 256 KiB
 MQTT packet limit. Encoding starts losslessly and reduces RGB precision only
@@ -175,6 +184,11 @@ artwork, glyph data, fonts, theme metadata and brand assets separately for
 inspection/reuse. `component-files.sha256` identifies each published component
 file, and `SHA256SUMS` records the download content hashes.
 
+Plumage 1.3.0 and Thaw 1.4.0 form the API 1 pair. Thaw 1.4.0 retains both the
+1.3.2 daemon telemetry changes and its update engine/native ambient-light hook,
+as well as the earlier detached-sensor, power, clock and photo/MQTT fixes.
+Older compatible firmware continues through the existing card/theme path.
+
 Thaw's firmware version, the original Nest software version and the numeric
 MQTT protocol identify different components. They are labeled separately.
 Updating Plumage neither flashes a thermostat nor automatically asks it to
@@ -182,9 +196,11 @@ check for a firmware update.
 
 ## Firmware source reference
 
-The Thaw behavior described here was inspected at the released
-[v1.2.1 source tag](https://github.com/booyasatoshi/thaw/tree/v1.2.1), including
-its native UI model/renderers, embedded illustrations/icons, device theme
-selection and controller guide. The local integration source remains the
-authority for Plumage behavior. Known physical limits are recorded in the
+Controller renderer API 1 is implemented by Thaw 1.4.0 on the Thaw 1.3.2
+hardware/telemetry baseline. The exported reference glyph catalogue remains
+an exact snapshot of the
+[v1.2.1 source tag](https://github.com/booyasatoshi/thaw/tree/v1.2.1); its age
+does not restrict the named glyphs a new visual package can supply. The local
+source and versioned package definitions are authoritative for the described
+behavior. Known physical limits are recorded in the
 [README](../README.md#what-thaw-contributes).

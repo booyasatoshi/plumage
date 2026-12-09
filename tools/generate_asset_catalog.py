@@ -175,7 +175,7 @@ process.stdout.write(JSON.stringify(result));
         "schema_version": 1,
         "theme_count": len(themes),
         "source": "../plumage-panel.js",
-        "packaging": "The integration contains browser preview renderers and theme selections. Physical thermostat renderers are supplied separately by compatible Thaw firmware; these presets are not installable firmware or theme executable packages.",
+        "packaging": "This catalogue describes retained native preview presets. Separately, frontend/visual-packs contains installable controller scene/font/glyph definitions consumed by Thaw renderer API 1 and the browser; see docs/VISUAL_PACKS.md.",
         "themes": themes,
     }
     write_json(THEMES / "catalog.json", catalog)
@@ -186,13 +186,16 @@ def full_catalog(art: dict, themes: dict) -> dict:
     files = []
     for path in sorted(COMPONENT.rglob("*")):
         catalogue_paths = {ARTWORK / "catalog.json", THEMES / "catalog.json", FRONTEND / "symbols/catalog.json"}
-        if not path.is_file() or (path.suffix not in (".png", ".svg", ".ttf") and path not in catalogue_paths):
+        if not path.is_file() or (path.suffix not in (".png", ".svg", ".ttf") and path not in catalogue_paths and not (path.parent.name == "visual-packs" and path.suffix == ".json")):
             continue
         relative = path.relative_to(ROOT).as_posix()
         if path in catalogue_paths:
             group = "symbol-catalogue" if path.parent.name == "symbols" else "theme-catalogue" if path.parent == THEMES else "artwork-catalogue"
             license_name = "Apache-2.0" if group == "symbol-catalogue" else "GPL-3.0"
             provenance = {"kind": group, "record": relative}
+        elif path.parent.name == "visual-packs":
+            group, license_name = "controller-visual-pack", "GPL-3.0; OFL-1.1; Apache-2.0"
+            provenance = {"kind": group, "record": "docs/VISUAL_PACKS.md", "notices": ["custom_components/plumage/frontend/fonts/DMSans-OFL.txt", "custom_components/plumage/frontend/fonts/Outfit-OFL.txt", "custom_components/plumage/frontend/symbols/Apache-2.0.txt"]}
         elif path.parent == ARTWORK:
             group, license_name = "dimensional-artwork", "GPL-3.0"
             provenance = next(item["provenance"] for item in art["assets"] if item["file"] == path.name)
@@ -226,10 +229,10 @@ def full_catalog(art: dict, themes: dict) -> dict:
     catalog = {
         "schema_version": 1,
         "file_count": len(files),
-        "counts": {"artwork_png": len(art["assets"]), "illustration_svg": len(list(ILLUSTRATIONS.glob("*.svg"))), "font_ttf": len(list((FRONTEND / "fonts").glob("*.ttf"))), "brand_exports_png": len(list((COMPONENT / "brand").glob("*.png"))) + 1, "brand_master_png": 1, "themes": themes["theme_count"]},
+        "counts": {"artwork_png": len(art["assets"]), "illustration_svg": len(list(ILLUSTRATIONS.glob("*.svg"))), "font_ttf": len(list((FRONTEND / "fonts").glob("*.ttf"))), "brand_exports_png": len(list((COMPONENT / "brand").glob("*.png"))) + 1, "brand_master_png": 1, "themes": themes["theme_count"], "controller_visual_packs": len(list((FRONTEND / "visual-packs").glob("*.json")))},
         "artwork_catalog": "custom_components/plumage/frontend/artwork/catalog.json",
         "theme_catalog": "custom_components/plumage/frontend/themes/catalog.json",
-        "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its artwork/theme/symbol catalogues and bundled licence notices, and the original Plumage brand master. Per-installation room photos and remote album art are private runtime content and are excluded.",
+        "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its installable controller packs, artwork/theme/symbol catalogues and bundled licence notices, and the original Plumage brand master. Per-installation room photos and remote album art are private runtime content and are excluded.",
         "files": files,
     }
     symbols_path = FRONTEND / "symbols/catalog.json"
@@ -270,11 +273,15 @@ def write_readmes(art: dict, themes: dict, all_assets: dict) -> None:
         linked_image('icon/plumage.png', 'Plumage three-feather master', 160), '',
         '[Identity notes](icon/PLUMAGE.md) · [256 px icon](../custom_components/plumage/brand/icon.png) · [512 px icon](../custom_components/plumage/brand/icon@2x.png) · [256 px logo](../custom_components/plumage/brand/logo.png) · [512 px logo](../custom_components/plumage/brand/logo@2x.png) · [Panel image](../custom_components/plumage/frontend/plumage-logo.png)', '',
         '## Themes', '',
-        'All six presets use the same dimensional artwork. These are built-in browser/device renderer styles, not downloadable firmware or executable theme packages. The integration contains previews and the selector; compatible Thaw firmware supplies the physical renderer. A selection is confirmed by the device’s reported theme.', '',
+        'The six native fallback presets remain available. Installable controller visual packs below own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.', '',
         '| Theme | Stable preview ID | Appearance |', '| --- | --- | --- |',
     ]
     for theme in themes['themes']:
         lines.append(f'| {theme["name"]} | `{theme["id"]}` | {theme["description"]} |')
+    packs = [(path, json.loads(path.read_text())) for path in sorted((FRONTEND / 'visual-packs').glob('*.json'))]
+    lines += ['', '### Installable controller visual packs', '', '[Authoring and renderer API](../docs/VISUAL_PACKS.md). These exact JSON files are consumed by the browser and compatible Nest runtime. Embedded font/glyph data retains the adjacent font and symbol notices.', '', '| Pack | ID | Version | Definition |', '| --- | --- | --- | --- |']
+    for path, pack in packs:
+        lines.append(f'| {pack["name"]} | `{pack["id"]}` | {pack["version"]} | [JSON](../{path.relative_to(ROOT).as_posix()}) |')
     lines += ['', 'Porcelain’s stable ID is `plumage`; its visible label and MQTT option remain `Porcelain`. [Machine-readable palettes and gradients](../custom_components/plumage/frontend/themes/catalog.json) are extracted from the panel source.', '', '## Dimensional PNG artwork', '',
               f'Every distributed artwork PNG appears below. The {expanded} expanded entries retain their original subjects and prompts. The {base} base images are recorded as retained artwork with no invented prompt or original-master provenance. PNGs and SVGs with matching names are separate visual variants; the catalogue does not claim one was rendered from the other.', '']
     for category in sorted({item['category'] for item in art['assets']}):
@@ -288,7 +295,7 @@ def write_readmes(art: dict, themes: dict, all_assets: dict) -> None:
               '| [DM Sans Regular](../custom_components/plumage/frontend/fonts/DMSans-Regular.ttf) | Labels and body text | [DM Sans OFL](../custom_components/plumage/frontend/fonts/DMSans-OFL.txt) |',
               '| [DM Sans Medium](../custom_components/plumage/frontend/fonts/DMSans-Medium.ttf) | Labels and emphasized text | [DM Sans OFL](../custom_components/plumage/frontend/fonts/DMSans-OFL.txt) |',
               '| [Outfit Light](../custom_components/plumage/frontend/fonts/Outfit-Light.ttf) | Large display numerals | [Outfit OFL](../custom_components/plumage/frontend/fonts/Outfit-OFL.txt) |', '',
-              'Home Assistant resolves `mdi:` names through its own icon components. The [full symbol catalogue supplied with the supported firmware](symbols/README.md) includes the exact exported Material Design Icons and Material Symbols glyph subset, with names and SVG path data. The [machine-readable symbol pack](../custom_components/plumage/frontend/symbols/catalog.json) and adjacent Apache 2.0 notice are distributed with the integration. Firmware uses its built-in glyph lookup and domain fallbacks; the supplied subset does not claim to contain every glyph in the external upstream libraries.', '',
+              'Home Assistant resolves `mdi:` names through its own icon components. The [full symbol catalogue supplied with the supported firmware](symbols/README.md) includes the exact exported Material Design Icons and Material Symbols glyph subset, with names and SVG path data. The [machine-readable symbol pack](../custom_components/plumage/frontend/symbols/catalog.json) and adjacent Apache 2.0 notice are distributed with the integration. Active controller packs can install selected vector paths and override named glyph lookup; the full reference export is not automatically transferred. Embedded glyphs remain fallbacks. The supplied subset does not claim to contain every glyph in the external upstream libraries.', '',
               '## Provenance and regeneration', '',
               'The [artwork catalogue](../custom_components/plumage/frontend/artwork/catalog.json) records each PNG’s actual SHA-256, dimensions, category, description and available provenance. Existing prompts and subjects are preserved; an older checksum is retained in `historical_sha256` if the distributed file changes. Font and Meteocons notices keep their own terms; project artwork follows the [repository licence](../LICENSE). Room photos, camera pictures and album art are private runtime inputs and are not included.', '',
               'Run `python3 tools/generate_asset_catalog.py` from the repository root after changing distributed artwork, branding or theme definitions. It reads PNG headers, inventories the existing files and extracts theme object literals from the JavaScript source using Node.js. It never rewrites the image files.', '']

@@ -11,6 +11,8 @@ DOCS = "https://github.com/booyasatoshi/plumage/blob/main/docs/PLUMAGE.md"
 TOPIC_PREFIX = "nestlocal"
 
 CONF_SERIAL = "serial"
+# Explicit controller visual pack selection; empty selects the native fallback.
+CONF_VISUAL_PACK = "visual_pack"
 # The devices the thermostat shows, a card each, in order.
 CONF_ENTITIES = "entities"
 # What it wakes to: the chooser or itself, unless CONF_WAKE_DEVICE names a card.

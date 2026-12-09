@@ -23,7 +23,7 @@ import zipfile
 REPOSITORY = Path(__file__).resolve().parents[1]
 COMPONENT = REPOSITORY / "custom_components" / "plumage"
 REQUIRED = (
-    "__init__.py", "config_flow.py", "const.py", "manifest.json", "panel.py",
+    "__init__.py", "config_flow.py", "const.py", "manifest.json", "panel.py", "visual_packs.py",
     "strings.json", "translations/en.json", "frontend/plumage-panel.js",
     "frontend/plumage-schedule-card.js", "frontend/artwork/catalog.json",
     "frontend/fonts/DMSans-Regular.ttf", "frontend/fonts/DMSans-Medium.ttf",
@@ -168,7 +168,8 @@ def check_repository_assets(component: Path, errors: list[str]) -> dict | None:
         errors.append("Repository asset inventory file_count differs from its records")
     distributed = {
         file.relative_to(repository).as_posix() for file in component.rglob("*")
-        if file.is_file() and file.suffix in (".png", ".svg", ".ttf")
+        if file.is_file() and (file.suffix in (".png", ".svg", ".ttf")
+                              or file.parent.name == "visual-packs" and file.suffix == ".json")
     }
     for name in sorted(distributed - seen):
         errors.append(f"Distributed visual asset absent from repository inventory: {name}")

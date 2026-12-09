@@ -44,6 +44,7 @@ from .const import (
     CONF_SHOW_SETTINGS,
     CONF_SHOW_THERMOSTAT,
     CONF_THERMOSTAT,
+    CONF_VISUAL_PACK,
     CONF_WAKE,
     CONF_WAKE_DEVICE,
     CONF_WEATHER,
@@ -113,6 +114,7 @@ def async_setup(hass: HomeAssistant) -> None:
     """The panel's websocket commands."""
     websocket_api.async_register_command(hass, ws_thermostats)
     websocket_api.async_register_command(hass, ws_status)
+    websocket_api.async_register_command(hass, ws_visual_pack)
     websocket_api.async_register_command(hass, ws_preview)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_glance_preview)
@@ -244,6 +246,7 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "entities": {(e.unique_id or "").removeprefix(f"{serial}_"): e.entity_id for e in mine},
         "protocol": running.protocol if running else None,
         "capabilities": running.capabilities if running else None,
+        "visual_packs": running.visual_packs.view() if running else None,
         # Whether it regulates from a room thermometer it's sent (nestlocal's
         # -external-temperature): only then does the room sensor do anything.
         "room_sensor": regulates_from_a_sensor(hass, serial),
@@ -307,7 +310,33 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
         return
-    connection.send_result(msg["id"], entry.runtime_data.thermostat_status())
+    connection.send_result(msg["id"], {
+        **entry.runtime_data.thermostat_status(),
+        "visual_packs": entry.runtime_data.visual_packs.view(),
+    })
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "plumage/visual_pack",
+        vol.Required("entry_id"): str,
+        vol.Required("pack"): vol.Any(None, str),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_visual_pack(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Save an explicit visual choice without treating it as acknowledged."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
+        return
+    try:
+        await entry.runtime_data.visual_packs.async_select(msg["pack"])
+    except ValueError as error:
+        connection.send_error(msg["id"], "invalid_visual_pack", str(error))
+        return
+    connection.send_result(msg["id"], entry.runtime_data.visual_packs.view())
 
 
 @websocket_api.websocket_command(
@@ -545,6 +574,7 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     options = options_from(
         {
             CONF_ENTITIES: entities,
+            CONF_VISUAL_PACK: entry.options.get(CONF_VISUAL_PACK),
             CONF_WAKE: msg[CONF_WAKE],
             CONF_WAKE_DEVICE: device if device in entities else None,
             CONF_GLANCE: msg[CONF_GLANCE],

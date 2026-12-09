@@ -86,3 +86,22 @@ an integration archive. Attached approach behavior has been observed. The
 detached correction is released, but physical walk-up wake from detached sleep
 has not yet been confirmed. The current camera card is a JPEG
 snapshot view rather than a continuous video player.
+
+## Controller visual-pack architecture — Plumage 1.3.0
+
+Plumage owns versioned controller scene, palette, typography, PNG and vector
+glyph definitions. API 1 Thaw builds validate and durably activate these bounded
+content packs while keeping navigation/actions, thermostat safety and recovery
+scenes native. The browser consumes the same scene data. Explicit selections
+use acknowledged local MQTT delivery, and the editor distinguishes requested
+content from the device's installed/active hashes. Older firmware receives no
+new transfers and keeps its established native themes. Existing card identities,
+photos, weather, notifications, timers and schedules are preserved.
+
+The matching runtime is Thaw 1.4.0, retaining the complete 1.3.2 daemon and
+update-engine/native ambient-light hook alongside the detached-sensing,
+portable-power and clock fixes. Plumage retains its 1.2.1 photo-size limit and
+exact 480-pixel fade geometry. Package activation remains an explicit choice;
+installing the integration does not change that choice or install firmware.
+See [authoring](VISUAL_PACKS.md) and [architecture](ARCHITECTURE.md) for the exact
+API boundary, native Lua dial role and content-only update workflow.
