@@ -228,8 +228,9 @@ All topics below are relative to `nestlocal/<serial>`.
 | `set/alarm_result` | HA → Nest | Alarm action result |
 | `set/glance_try` | HA → Nest | Temporary glance preview |
 
-The released Thaw v1.2.1 controller speaks protocol 22. Extra fields do not
-imply older firmware can render them. Capabilities are evaluated independently
+Thaw 1.4.0 supplies card protocol 23 and controller renderer API 1. Earlier
+compatible builds continue using their existing protocol 22 features. Extra
+fields do not imply older firmware can render them. Capabilities are evaluated independently
 of protocol numbers, including mixed reports containing booleans and theme
 metadata. Controller support is over MQTT; other firmware transport support
 does not replace this card interface.
@@ -242,9 +243,10 @@ bundled schedule-card module use that version. Browser URLs include it to load
 the matching frontend after updates. There is no separate card release number.
 
 Thaw firmware, original Nest software and card protocol versions identify
-separate installed components. For example, Plumage 1.1.0 and Thaw v1.2.1 are a
-valid pairing. Updating the integration does not flash a thermostat or request
-an automatic firmware update check.
+separate installed components. Plumage 1.3.0 uses Thaw 1.4.0 for controller
+visual packs, while older compatible firmware retains its established card and
+native-theme features. Updating the integration does not flash a thermostat or
+request an automatic firmware update check.
 
 For a release, update the manifest and changelog, then publish the matching
 `vX.Y.Z` tag. The workflow refuses mismatched versions and packages
@@ -252,9 +254,10 @@ For a release, update the manifest and changelog, then publish the matching
 `component-files.sha256` and `SHA256SUMS`. The integration archive includes the
 Python component, browser modules, runtime artwork/fonts and license notices.
 HACS installs that same archive. The optional artwork archive includes the
-image library, complete thermostat glyph subset, fonts, theme metadata and
-brand assets with their notices. It is not required for integration use and
-cannot replace firmware renderers. No firmware or recovery application is built.
+image library, complete thermostat glyph subset, fonts, native-preset metadata,
+installable visual-pack JSON and brand assets with their notices. It is optional
+for integration use; visual packages require the compatible renderer on the
+Nest. No firmware or recovery application is built.
 
 ## Development and limits
 
@@ -265,13 +268,31 @@ Python environment with `requirements_test.txt` when running them. Follow the
 user's explicit verification constraints for a task.
 
 Hardware verification is separate from browser or integration checks. The
-attached approach behavior observed in the current firmware does not establish
-physical walk-up wake from detached sleep. Thaw v1.2.2 includes a correction for
-detached sensor reception and wake configuration; that physical wake behavior
-still awaits confirmation. Current camera display refreshes JPEGs
-about every three seconds while open; full continuous video is unresolved
-firmware work. No portable runtime benchmark follows from these software checks.
+paired Thaw 1.4.0 source retains the 1.3.2 restoration of qualified motion/near
+telemetry and the accepted ambient-light sample, together with the update
+engine's native hook. Infrared remains unmeasured. Current camera display
+refreshes JPEGs about every three seconds while open; continuous video remains
+firmware work. No portable runtime benchmark follows from software checks.
 
 See the [release change history](CHANGE_HISTORY.md) and the [README](../README.md)
 for product lineage, authors, licensing and the material changes from the original
 companion.
+
+## Controller visual packs (renderer API 1)
+
+The controller pack selector discovers installable definitions from the bundled
+`frontend/visual-packs` directory. It is available only when the Nest advertises
+the visual-pack capability and API 1. Selection saves a desired pack; the editor
+shows pending/error until the device confirms a matching active SHA-256. Its
+installed inventory and renderer API are shown independently. Built-in theme
+selection remains available for older firmware and recovery. Selecting a built-in
+fallback removes the managed pack choice without changing cards or identities.
+
+Authoring a new layout, palette, graphic, glyph or typography configuration using
+existing primitives requires only a Plumage/content update. Native interaction,
+security prompts and thermostat safety remain on the Nest. See
+[Visual packs](VISUAL_PACKS.md) for authoring, update, bounds and fallback details.
+Plumage 1.3.0 delivers these packages and their editor; Thaw 1.4.0 supplies
+the matching on-device renderer. Firmware installation remains a separate
+explicit operation. Future content using API 1 needs only a Plumage/content
+update and explicit selection, without compiling or installing new Thaw firmware.
