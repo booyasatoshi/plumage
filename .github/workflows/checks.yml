@@ -46,4 +46,6 @@ jobs:
           node --check custom_components/plumage/frontend/plumage-schedule-card.js
 
       - name: Inspect component and complete asset inventory
-        run: python tools/verify_package.py
+        run: |
+          python tools/validate_visual_packs.py
+          python tools/verify_package.py

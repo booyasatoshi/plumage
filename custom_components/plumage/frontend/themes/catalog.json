@@ -2,7 +2,7 @@
   "schema_version": 1,
   "theme_count": 6,
   "source": "../plumage-panel.js",
-  "packaging": "The integration contains browser preview renderers and theme selections. Physical thermostat renderers are supplied separately by compatible Thaw firmware; these presets are not installable firmware or theme executable packages.",
+  "packaging": "This catalogue describes retained native preview presets. Separately, frontend/visual-packs contains installable controller scene/font/glyph definitions consumed by Thaw renderer API 1 and the browser; see docs/VISUAL_PACKS.md.",
   "themes": [
     {
       "id": "cobalt",

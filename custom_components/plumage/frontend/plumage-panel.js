@@ -1150,6 +1150,111 @@ class Face {
   }
 }
 
+// Renderer API 1 consumes the same bounded JSON scenes installed on the Nest.
+// Native nodes retain the established complex screen; every other node comes
+// directly from the package rather than another theme-specific JS renderer.
+const PACK_MAX_BYTES = 1048576;
+const packTemplate = (value, bindings) => String(value ?? "").replace(/\{([a-z0-9_.]+)\}/gi, (_, key) => String(bindings[key] ?? ""));
+async function packSha256(buffer) {
+  if (globalThis.crypto?.subtle) {
+    const hash = await crypto.subtle.digest("SHA-256", buffer);
+    return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  // Local Home Assistant HTTP pages may have no WebCrypto secure context.
+  const k = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bytes = new Uint8Array(buffer);
+  const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
+  padded.set(bytes); padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padded.length - 4, bytes.length * 8);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < padded.length; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i-15],7) ^ rotr(w[i-15],18) ^ (w[i-15] >>> 3);
+      const s1 = rotr(w[i-2],17) ^ rotr(w[i-2],19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let [a,b,c,d,e,f,g,z] = h;
+    for (let i = 0; i < 64; i++) {
+      const s1 = rotr(e,6) ^ rotr(e,11) ^ rotr(e,25);
+      const t1 = (z + s1 + ((e & f) ^ (~e & g)) + k[i] + w[i]) >>> 0;
+      const s0 = rotr(a,2) ^ rotr(a,13) ^ rotr(a,22);
+      const t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      z=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
+    }
+    [a,b,c,d,e,f,g,z].forEach((value, i) => { h[i] = (h[i] + value) >>> 0; });
+  }
+  return h.map((value) => value.toString(16).padStart(8,"0")).join("");
+}
+function packColour(value, pack) {
+  const colour = String(value || "").startsWith("$") ? pack.palette?.[String(value).slice(1)] : value;
+  return /^#[0-9a-f]{6}$/i.test(colour || "") ? colour : "#ffffff";
+}
+function packFont(pack, key) {
+  if (pack.fonts?.[key]) return `PlumagePack-${pack._hash}-${Object.keys(pack.fonts).indexOf(key)}`;
+  return ["digits", "clock"].includes(key) ? "Plumage Outfit" : "Plumage DM Sans";
+}
+function visualPackFace(pack, scene, context, native) {
+  const nodes = pack?.scenes?.[scene]?.nodes;
+  if (!nodes) return null;
+  const svg = (body) => `<svg class="nface visual-pack-layer" viewBox="0 0 480 480" aria-hidden="true">${body}</svg>`;
+  const bindings = context.bindings || {};
+  const parts = [svg(`<rect width="480" height="480" fill="${packColour("$background", pack)}"/>`)];
+  for (const node of nodes) {
+    const n = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, typeof value === "string" && ["text", "name", "source"].includes(key) ? packTemplate(value, bindings) : value]));
+    if (n.when) {
+      const inverse = n.when.startsWith("!");
+      const key = inverse ? n.when.slice(1) : n.when;
+      const value = key === "art" ? context.art : key === "photo" ? context.photo : bindings[key];
+      const truth = value != null && value !== "" && ![false, "false", 0, "0", "off"].includes(value);
+      if (truth === inverse) continue;
+    }
+    for (const field of ["x", "y", "x2", "y2", "width", "height", "radius", "size", "box_size", "opacity", "spacing", "max_width"])
+      if (n[field] != null && !Number.isFinite(n[field])) n[field] = 0;
+    const opacity = Math.max(0, Math.min(1, n.opacity ?? 1));
+    const fill = packColour(n.color, pack);
+    let body = "";
+    if (n.op === "native") {
+      parts.length = 0;
+      parts.push(`<div class="visual-pack-native">${native()}</div>`);
+      continue;
+    }
+    if (n.op === "rect") body = `<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${n.radius || 0}" fill="${fill}"/>`;
+    else if (n.op === "circle") body = `<circle cx="${n.x}" cy="${n.y}" r="${n.radius}" fill="${fill}"/>`;
+    else if (n.op === "line") body = `<line x1="${n.x}" y1="${n.y}" x2="${n.x2}" y2="${n.y2}" stroke="${fill}" stroke-width="${n.width}"/>`;
+    else if (n.op === "text") {
+      const family = packFont(pack, n.font || "regular");
+      const weight = n.font === "medium" ? 500 : ["digits", "clock"].includes(n.font) ? 300 : 400;
+      const text = previewFit(n.text, n.size, n.spacing || 0, n.max_width ?? 400, weight, `'${family}'`);
+      const anchor = n.align === "left" ? "start" : n.align === "right" ? "end" : "middle";
+      body = `<text x="${n.x}" y="${n.y}" text-anchor="${anchor}" font-family="${esc(family)}" font-weight="${weight}" font-size="${n.size}" letter-spacing="${n.spacing || 0}" fill="${fill}">${esc(text)}</text>`;
+    } else if (n.op === "path" || n.op === "icon") {
+      const glyph = n.op === "path" ? n : pack.glyphs?.[n.name];
+      if (glyph) {
+        const box = glyph.box_size || 24;
+        const offset = box === 960 ? box : 0;
+        body = `<path d="${esc(glyph.path)}" transform="translate(${n.x - n.size / 2} ${n.y - n.size / 2}) scale(${n.size / box}) translate(0 ${offset})" fill="${fill}"/>`;
+      } else if (n.op === "icon" && n.name) {
+        parts.push(`<ha-icon class="nicon visual-pack-icon" icon="${esc(n.name)}" style="left:${n.x / 4.8}%;top:${n.y / 4.8}%;--s:${n.size / 4.8};color:${fill};opacity:${opacity}"></ha-icon>`);
+      }
+    } else if (n.op === "image") {
+      const url = n.source === "$art" ? context.art : n.source === "$photo" ? context.photo : pack.images?.[n.source] ? `data:image/png;base64,${pack.images[n.source]}` : null;
+      if (url) body = `<image href="${esc(url)}" x="${n.x - n.size / 2}" y="${n.y - n.size / 2}" width="${n.size}" height="${n.size}" preserveAspectRatio="xMidYMid meet"/>`;
+    }
+    if (body) parts.push(svg(`<g opacity="${opacity}">${body}</g>`));
+  }
+  if (context.dim != null) {
+    const id = `pack-dim-${++faceIds}`;
+    const level = Math.max(.1, Math.min(1, context.dim));
+    const matrix = `${level} 0 0 0 0 0 ${level * .774} 0 0 0 0 0 ${level * .516} 0 0 0 0 0 1 0`;
+    return `<svg width="0" height="0" aria-hidden="true"><defs><filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix values="${matrix}"/></filter></defs></svg><div class="visual-pack-face" style="filter:url(#${id})">${parts.join("")}</div>`;
+  }
+  return `<div class="visual-pack-face">${parts.join("")}</div>`;
+}
+
 // Porcelain's card hierarchy mirrors native screens.rs: a category, semantic
 // icon, device name, state chip, value plate and quiet lower progress rail.
 let previewMeasure;
@@ -2497,6 +2602,7 @@ class PlumagePanel extends HTMLElement {
     this._busy = false;
     this._themeRequests = new Map();
     this._themeTimers = new Map();
+    this._visualDefinitions = new Map();
     this._liveStatus = new Map();
     this._statusInFlight = false;
     this._statusEpoch = 0;
@@ -2659,7 +2765,7 @@ class PlumagePanel extends HTMLElement {
   _previewLook() {
     // Capable devices are always drawn in their acknowledged real theme.
     // The saved local preference is only a preview fallback for older units.
-    return this._deviceTheme().look || this._look;
+    return themeLook(this._visualView().active?.name) || this._deviceTheme().look || this._look;
   }
 
   _reconcileTheme() {
@@ -2986,7 +3092,9 @@ class PlumagePanel extends HTMLElement {
       const status = await this._hass.callWS({ type: "plumage/status", entry_id: entryId });
       if (!this.isConnected || document.hidden || epoch !== this._statusEpoch || this._current?.entry_id !== entryId)
         return;
-      if (this._acceptStatus(entryId, status)) this._render();
+      const packChanged = status.visual_packs && JSON.stringify(t.visual_packs) !== JSON.stringify(status.visual_packs);
+      if (status.visual_packs) t.visual_packs = status.visual_packs;
+      if (this._acceptStatus(entryId, status) || packChanged) this._render();
     } catch (_) {
       // Keep the last report during a temporary connection interruption.
     } finally {
@@ -3247,8 +3355,197 @@ class PlumagePanel extends HTMLElement {
     return named;
   }
 
-  _screen(sel) {
+  _visualView() {
+    return this._current?.visual_packs || {};
+  }
+
+  _packDefinition() {
+    const view = this._visualView();
+    const active = view.active;
+    if (!active?.sha256) return null;
+    const descriptor = (view.available || []).find((item) => item.sha256 === active.sha256);
+    if (!descriptor) return null;
+    const cached = this._visualDefinitions.get(active.sha256);
+    if (cached?.definition) return cached.definition;
+    if (!cached) this._loadVisualDefinition(descriptor);
+    return null;
+  }
+
+  async _loadVisualDefinition(descriptor) {
+    const record = { loading: true };
+    this._visualDefinitions.set(descriptor.sha256, record);
+    try {
+      if (!/^[a-f0-9]{64}$/.test(descriptor.sha256) || descriptor.bytes > PACK_MAX_BYTES || !descriptor.url.startsWith("/plumage_static/visual-packs/"))
+        throw new Error("Invalid visual package descriptor");
+      const response = await fetch(descriptor.url, { credentials: "same-origin" });
+      if (!response.ok || Number(response.headers.get("content-length")) > PACK_MAX_BYTES) throw new Error("Visual definition unavailable");
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength > PACK_MAX_BYTES || bytes.byteLength !== descriptor.bytes) throw new Error("Visual definition size changed; reload Plumage");
+      const hash = await packSha256(bytes);
+      if (hash !== descriptor.sha256) throw new Error("Visual definition changed; reload Plumage to refresh its catalogue");
+      const definition = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      if (definition.api !== 1 || definition.id !== descriptor.id || !definition.scenes) throw new Error("Unsupported visual definition");
+      Object.defineProperty(definition, "_hash", { value: hash });
+      const fonts = Object.entries(definition.fonts || {});
+      for (const [key, data] of fonts) {
+        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length > 700000) throw new Error("Invalid visual font");
+        const font = new FontFace(packFont(definition, key), `url(data:font/ttf;base64,${data})`, { weight: key === "medium" ? "500" : ["digits", "clock"].includes(key) ? "300" : "400" });
+        await font.load();
+        document.fonts.add(font);
+      }
+      record.definition = definition;
+    } catch (error) {
+      record.error = error?.message || String(error);
+    } finally {
+      record.loading = false;
+      if (this.isConnected) this._render();
+    }
+  }
+
+  _makeFace() {
     const f = new Face(this._previewLook());
+    const pack = this._packDefinition();
+    if (!pack) return f;
+    f.plumage = pack.native_style !== "stock";
+    f.aurora = pack.native_style === "dark";
+    f.preset = null;
+    const tokens = { INK: "text", MUTED: "muted", SURFACE: "surface", CARD: "surface_card", MIST: "surface_mist", BORDER: "border", LIGHT: "accent", MEDIA: "media", CLIMATE: "climate", COOL: "cool", SECURITY: "security", COVER: "cover", FAN: "fan", SCENE: "scene", DANGER: "error" };
+    f.palette = { ...f.palette };
+    for (const [key, token] of Object.entries(tokens)) {
+      const value = pack.palette?.[token];
+      if (/^#[0-9a-f]{6}$/i.test(value || "")) f.palette[key] = [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16));
+    }
+    if (f.plumage) f.face = (bg) => {
+      f.svg.push(`<rect width="480" height="480" fill="${packColour("$background", pack)}"/>`);
+      f.glow(f.palette.MIST, 105, 95, 450, .85);
+      f.glow(sameRgb(bg, N.BLACK) ? f.palette.CARD : porcelainInk(bg, f.palette), 360, 350, 360, sameRgb(bg, N.BLACK) ? .52 : .075);
+    };
+    const nativeIcon = f.icon.bind(f);
+    f.icon = (name, x, y, size, colour = N.WHITE, hint = "") => {
+      const glyph = pack.glyphs?.[name];
+      if (!glyph) return nativeIcon(name, x, y, size, colour, hint);
+      const box = glyph.box_size || 24;
+      f.svg.push(`<path d="${esc(glyph.path)}" transform="translate(${x - size / 2} ${y - size / 2}) scale(${size / box}) translate(0 ${box === 960 ? box : 0})" fill="${css(f.plumage ? porcelainInk(colour, f.palette) : colour)}"/>`);
+    };
+    return f;
+  }
+
+  _visualContext(card = {}, extra = {}) {
+    const number = (value) => Number.isFinite(value) ? Number(value.toFixed(1)).toString() : "";
+    const bindings = { id: card.id || "", name: card.name || "", icon: card.icon || "", state: card.state || "", value: "", ...extra.bindings };
+    let art = card.artwork ? `/plumage_static/artwork/${encodeURIComponent(card.artwork)}.png` : null;
+    const photo = extra.photo?.image || card.area_photo?.image || null;
+    let scene = `${card.kind || "action"}.card`;
+    if (card.kind === "climate") Object.assign(bindings, { current: number(card.current), target: number(card.target), value: number(card.target), mode: card.mode || "", action: card.action || "", state: card.action || "", unit: card.unit || "", fan: String(card.fan_running === true), fan_state: card.fan_running === true ? "Running" : card.fan_running === false ? "Stopped" : "" });
+    else if (card.kind === "lights") {
+      const on = (card.lights || []).filter((light) => light.on).length;
+      Object.assign(bindings, { value: String(on), state: on ? "On" : "Off", on: String(on > 0) });
+    } else if (card.kind === "media") {
+      Object.assign(bindings, { value: card.volume == null ? "" : String(card.volume), unit: "%", title: card.title || "", artist: card.artist || "" });
+      art = extra.art || art;
+    } else if (card.kind === "fan") Object.assign(bindings, { value: card.percentage == null ? "" : String(card.percentage), unit: "%", state: card.on ? "On" : "Off", on: String(!!card.on) });
+    else if (card.kind === "cover") Object.assign(bindings, { value: card.position == null ? "" : String(card.position), unit: "%" });
+    else if (card.kind === "options") Object.assign(bindings, { value: card.current || "" });
+    else if (card.kind === "action") Object.assign(bindings, { state: "Press to run", done: "false", opened: "false" });
+    else if (card.kind === "camera") art = extra.art || art;
+    return { scene, bindings, art, photo };
+  }
+
+  _glanceVisualContext(g, lines = []) {
+    const at = Date.now() / 1000;
+    const minutes = Math.floor(((((at + (g.offset || 0)) % 86400) + 86400) % 86400) / 60);
+    const nest = this._glanceNest();
+    const bindings = { name: "Glance", time: glanceTime(minutes, g.clock?.hours === 12, g.clock?.ampm !== false), current: nest?.current ?? "", target: nest?.target ?? "", state: nest?.action || "", unit: nest?.fahrenheit ? "°F" : "°C", weather: g.weather?.condition || "", weather_temperature: g.weather?.temperature ?? "", weather_unit: g.weather?.unit || "" };
+    if (g.big) Object.assign(bindings, { value: g.big.value || "", label: g.big.label || "", unit: g.big.unit || "" });
+    if (g.battery) Object.assign(bindings, { value: g.battery.level == null ? "" : String(Math.round(g.battery.level)), label: g.battery.label || "", unit: "%" });
+    lines.filter((line) => line.text).slice(0, 4).forEach((line, index) => { bindings[`line${index}`] = line.text; });
+    return { scene: "glance", bindings, dim: g.dim ? g.dim_level ?? .62 : null, art: g.artwork ? `/plumage_static/artwork/${encodeURIComponent(g.artwork)}.png` : null, photo: g.area_photo?.image || null };
+  }
+
+  _screen(sel) {
+    const native = () => this._nativeScreen(sel);
+    const pack = this._packDefinition();
+    if (!pack) {
+      if (this._visualView().active || this._visualView().supported && this._visualView().historical) {
+        const f = this._makeFace();
+        FACES.missing(f, "Package preview", this._visualView().historical ? "Waiting for this Nest to confirm" : "Waiting for its exact definition");
+        return f.html();
+      }
+      return native();
+    }
+    const id = this._draft.order[sel];
+    let context;
+    if (id === THERMO) {
+      const nest = this._nest();
+      if (!nest || !this._thermoShown() || nest.asked) return native();
+      context = this._visualContext({ ...nest.card, kind: "climate" }, { photo: nest.photo });
+    } else if (isFocus(id)) {
+      const state = this._current.focus_state || {};
+      const seconds = state.state === "ready" || !state.state ? (state.focus_minutes || this._draft.focus.focus || 25) * 60 : state.left || 0;
+      context = { scene: "focus", bindings: { id, name: this._name(id), state: state.state || "ready", value: `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`, opened: "false", far: "false" } };
+    } else {
+      const card = this._card(id);
+      if (!card || this._hass.states[id]?.state === "unavailable") return native();
+      if (card.glance) context = this._glanceVisualContext(card.glance, card.said || card.glance.lines || []);
+      else context = this._visualContext(card, { art: this._hass.states[id]?.attributes.entity_picture });
+    }
+    return visualPackFace(pack, context.scene, context, () => this._nativeScreen(sel, true)) || native();
+  }
+
+  _glanceScreen() {
+    const native = () => this._nativeGlanceScreen();
+    const pack = this._packDefinition();
+    const p = this._glanceShown();
+    if (!pack || !p) {
+      if (!pack && (this._visualView().active || this._visualView().historical)) {
+        const f = this._makeFace();
+        FACES.missing(f, "Package preview", "Waiting for its exact definition");
+        return f.html();
+      }
+      return native();
+    }
+    const context = this._glanceVisualContext(p.glance, p.lines || []);
+    return visualPackFace(pack, "glance", context, () => this._nativeGlanceScreen(true)) || native();
+  }
+
+  async _setVisualPack(id) {
+    const t = this._current;
+    if (!t || !this._visualView().supported) return;
+    try {
+      const result = await this._hass.callWS({ type: "plumage/visual_pack", entry_id: t.entry_id, pack: id || null });
+      t.visual_packs = result;
+      this._render();
+    } catch (error) {
+      this._error = error?.message || String(error);
+      this._render();
+    }
+  }
+
+  _visualPackControls() {
+    const view = this._visualView();
+    if (!view.available?.length && !view.renderer_api) return "";
+    const active = view.active;
+    const desired = (view.available || []).find((item) => item.id === view.desired);
+    const pending = view.desired ? active?.sha256 !== desired?.sha256 : view.managed && !!active;
+    const selection = view.managed ? view.desired : active?.id;
+    const descriptor = (view.available || []).find((item) => item.sha256 === active?.sha256);
+    const definition = active?.sha256 && this._visualDefinitions.get(active.sha256);
+    const installed = (view.installed || []).map((item) => item.name || item.id).join(", ") || "None reported";
+    const options = (view.available || []).map((item) => `<option value="${esc(item.id)}" ${selection === item.id ? "selected" : ""}>${esc(item.name)} · ${esc(item.version)}</option>`).join("");
+    let note = active ? `<strong>${esc(active.name || active.id)} ${esc(active.version || "")} is acknowledged active.</strong>` : view.historical || ["unreported", "checking"].includes(view.state) ? "Waiting for this Nest to report its visual package state." : "The device reports its built-in renderer.";
+    if (view.historical && view.last_active) note += `<br>Last reported: ${esc(view.last_active.name || view.last_active.id)}.`;
+    if (!view.supported) note = "These packages need renderer API 1 on the Nest. Existing theme controls remain available.";
+    else if (view.state === "error") note += `<br>${esc(view.error || "Package installation failed; the prior screen remains available.")}`;
+    else if (pending || ["receiving", "installing", "transferring"].includes(view.state)) note += `<br>Requested ${esc(view.desired || "built-in renderer")} · ${esc(view.state || "waiting for device acknowledgement")}.`;
+    if (active && !descriptor) note += "<br>The active definition is absent from this Plumage catalogue; its exact preview is unavailable.";
+    else if (definition?.error) note += `<br>Preview unavailable: ${esc(definition.error)}.`;
+    else if (active && !definition?.definition) note += "<br>Loading the verified active definition…";
+    if (view.catalog_errors?.length) note += `<br>Unavailable definitions: ${view.catalog_errors.slice(0, 3).map(esc).join("; ")}${view.catalog_errors.length > 3 ? `; ${view.catalog_errors.length - 3} more` : ""}.`;
+    return `<div class="theme-controls visual-pack-controls"><div class="muted small">Plumage visual packages</div><div class="field"><select class="pick" data-input="visualpack" aria-label="Visual package" ${view.supported ? "" : "disabled"}><option value="" ${selection ? "" : "selected"}>Built-in renderer</option>${selection && !(view.available || []).some((item) => item.id === selection) ? `<option selected disabled>${esc(selection)} · definition unavailable</option>` : ""}${options}</select></div><p class="preview-theme-note" role="status" aria-live="polite">${note}</p>${view.supported && view.error ? '<button class="btn ghost" data-act="packretry">Retry package</button>' : ""}${definition?.error ? '<button class="btn ghost" data-act="previewpackretry">Retry preview</button>' : ""}<div class="pack-inventory muted">Renderer API: ${view.renderer_api ?? "unreported"} · ${view.available?.length || 0} available<br>Installed: ${esc(installed)}</div></div>`;
+  }
+
+  _nativeScreen(sel, undim = false) {
+    const f = this._makeFace();
     const id = this._draft.order[sel];
     if (id === THERMO) {
       const nest = this._nest();
@@ -3273,7 +3570,7 @@ class PlumagePanel extends HTMLElement {
       if (card?.glance)
         glanceFace(
           f,
-          card.glance,
+          undim ? { ...card.glance, dim: false } : card.glance,
           (card.said || []).filter((l) => l.text),
           this._glanceNest(),
           Date.now() / 1000,
@@ -3285,7 +3582,7 @@ class PlumagePanel extends HTMLElement {
     else if (state?.state === "unavailable") FACES.missing(f, this._name(id), "Unavailable");
     else if (card.kind === "face" && card.glance) {
       f.cardArtwork = card.artwork || null;
-      glanceFace(f, card.glance, card.glance.lines || [], this._glanceNest(), Date.now() / 1000);
+      glanceFace(f, undim ? { ...card.glance, dim: false } : card.glance, card.glance.lines || [], this._glanceNest(), Date.now() / 1000);
     }
     else {
       const playing = ["playing", "paused"].includes(state?.state);
@@ -3560,7 +3857,7 @@ class PlumagePanel extends HTMLElement {
     const selected = device.supported ? device.look : this._look;
     const look = (key, label) => {
       const offered = !device.supported || device.options.some((option) => themeLook(option) === key);
-      const disabled = device.supported && (!device.available || waiting || !offered);
+      const disabled = device.supported && (!device.available || waiting || !offered || !!this._visualView().active);
       const pending = waiting && request.look === key;
       return `<button class="seg ${selected === key ? "on" : ""} ${pending ? "theme-pending" : ""}" data-act="look" data-look="${key}" aria-pressed="${selected === key}" ${disabled ? "disabled" : ""} ${pending ? 'aria-busy="true"' : ""}>${key === "aurora" ? '<span class="aurora-swatch" aria-hidden="true"></span>' : ""}${label}${pending ? '<ha-icon class="theme-spinner" icon="mdi:loading"></ha-icon>' : ""}</button>`;
     };
@@ -3568,6 +3865,7 @@ class PlumagePanel extends HTMLElement {
     if (!device.supported)
       note =
         "Preview only on this Nest. Install the theme-capable firmware to enable theme control from Home Assistant.";
+    else if (this._visualView().active) note = "The native theme remains the fallback. Choose Built-in renderer above to use it directly.";
     else if (waiting) note = `Applying ${esc(request.option)}… waiting for this Nest to confirm.`;
     else if (request?.state === "unconfirmed")
       note = `This Nest hasn’t confirmed ${esc(request.option)} yet. Choose it again to retry.`;
@@ -3605,6 +3903,7 @@ class PlumagePanel extends HTMLElement {
         <span class="muted small center">Explore your card order</span>
         <button class="ringbtn" data-act="turn" data-by="1" aria-label="Turn the ring right"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </div>
+      ${this._visualPackControls()}
       ${this._themeControls()}
     </section>`;
   }
@@ -4224,8 +4523,8 @@ class PlumagePanel extends HTMLElement {
     return p && p.glance.layout === layout && !!p.glance.night === night && p.of === of ? p : null;
   }
 
-  _glanceScreen() {
-    const f = new Face(this._previewLook());
+  _nativeGlanceScreen(undim = false) {
+    const f = this._makeFace();
     const p = this._glanceShown();
     if (!p) {
       FACES.missing(f, "Glance", this._current.loaded ? "Drawing…" : "Plumage isn't running");
@@ -4234,7 +4533,7 @@ class PlumagePanel extends HTMLElement {
     // A line with nothing to say takes no place: those after it close up.
     glanceFace(
       f,
-      p.glance,
+      undim ? { ...p.glance, dim: false } : p.glance,
       p.lines.filter((l) => l.text),
       this._glanceNest(),
       Date.now() / 1000,
@@ -4244,7 +4543,7 @@ class PlumagePanel extends HTMLElement {
 
   // A layout's thumbnail, from sample words for the lines chosen for it.
   _glanceThumb(layout, night, face = null) {
-    const f = new Face(this._previewLook());
+    const f = this._makeFace();
     const g = this._draft.glance;
     const twelve = this._gpreview?.twelve ?? g.hours === "12";
     const lines = glanceLines(face ? face.lines || {} : night ? g.night.lines : g.lines, layout, night)
@@ -5083,6 +5382,12 @@ class PlumagePanel extends HTMLElement {
       case "wakecard":
         d.wake_device = el.dataset.id;
         break;
+      case "previewpackretry":
+        this._visualDefinitions.delete(this._visualView().active?.sha256);
+        break;
+      case "packretry":
+        this._setVisualPack(this._visualView().desired || null);
+        return;
       case "look":
         if (this._deviceTheme().supported) {
           this._setDeviceTheme(el.dataset.look);
@@ -5324,6 +5629,10 @@ class PlumagePanel extends HTMLElement {
     const what = el.dataset?.input;
     if (!what) return;
     const d = this._draft;
+    if (what === "visualpack") {
+      if (e.type === "change") this._setVisualPack(el.value || null);
+      return;
+    }
     if (what === "name") {
       d.names[d.order[this._sel]] = el.value;
       this._render();
@@ -5974,7 +6283,7 @@ h2{font-size:16px;letter-spacing:-.2px}
 .seg.on{background:#fffffc;color:#14898e;box-shadow:0 2px 6px rgba(30,44,65,.07)}
 .seg[data-look="aurora"]{display:inline-flex;align-items:center;gap:6px}
 .capabilities{display:flex;flex-wrap:wrap;gap:6px}.capabilities .chip{text-transform:none;font-size:12px;letter-spacing:0}
-.theme-controls{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:330px}.theme-controls .preview-theme-note{margin-top:0}.theme-controls .seg:disabled{cursor:default;opacity:.55}.theme-controls .seg.on:disabled{opacity:1}.theme-controls .theme-pending{outline:1px solid #14898e;opacity:.85}.theme-spinner{--mdc-icon-size:14px;animation:theme-await 1s linear infinite;margin-left:5px}@keyframes theme-await{to{transform:rotate(360deg)}}
+.visual-pack-face,.visual-pack-native{position:absolute;inset:0}.visual-pack-layer{position:absolute;inset:0;width:100%;height:100%}.visual-pack-native>.nface{position:absolute;inset:0}.visual-pack-icon{position:absolute}.visual-pack-controls select{max-width:300px}.visual-pack-controls .pack-inventory{font-size:12px;max-width:310px;text-align:center;line-height:1.5}.theme-controls{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:330px}.theme-controls .preview-theme-note{margin-top:0}.theme-controls .seg:disabled{cursor:default;opacity:.55}.theme-controls .seg.on:disabled{opacity:1}.theme-controls .theme-pending{outline:1px solid #14898e;opacity:.85}.theme-spinner{--mdc-icon-size:14px;animation:theme-await 1s linear infinite;margin-left:5px}@keyframes theme-await{to{transform:rotate(360deg)}}
 .preview-theme-note{max-width:300px;text-align:center;font-size:13px;line-height:1.6;color:var(--fl-muted);margin-top:-8px}.preview-theme-note strong{font-weight:500;color:#516b73}
 .aurora-swatch{display:inline-block;width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#2ce7cd,#ad8bff 52%,#ffa878);box-shadow:inset 0 0 0 1px rgba(30,44,65,.1)}
 .detail{padding:22px;flex-basis:310px}

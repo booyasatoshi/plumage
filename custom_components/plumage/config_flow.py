@@ -37,6 +37,7 @@ from .const import (
     CONF_SHOW_SETTINGS,
     CONF_SHOW_THERMOSTAT,
     CONF_THERMOSTAT,
+    CONF_VISUAL_PACK,
     CONF_WAKE,
     CONF_WAKE_DEVICE,
     CONF_WEATHER,
@@ -168,6 +169,8 @@ def options_from(
         CONF_ENTITIES: list(user_input.get(CONF_ENTITIES) or []),
         CONF_WAKE: user_input.get(CONF_WAKE, WAKE_CHOOSER),
     }
+    if isinstance(user_input.get(CONF_VISUAL_PACK), str):
+        options[CONF_VISUAL_PACK] = user_input[CONF_VISUAL_PACK]
     if user_input.get(CONF_WAKE_DEVICE):
         options[CONF_WAKE_DEVICE] = user_input[CONF_WAKE_DEVICE]
     far, near, idle = presence(user_input)
@@ -309,7 +312,7 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 # The panel's own settings, which the options flow keeps as they are.
-KEPT = (CONF_CAMERAS, CONF_ALERT_SOUND, CONF_SETTINGS_PIN, CONF_SHOW_SETTINGS, CONF_ROOMS)
+KEPT = (CONF_CAMERAS, CONF_ALERT_SOUND, CONF_SETTINGS_PIN, CONF_SHOW_SETTINGS, CONF_ROOMS, CONF_VISUAL_PACK)
 
 
 class PlumageOptionsFlow(OptionsFlow):

@@ -97,6 +97,7 @@ from .const import (
     wants_rooms,
 )
 from .feeds import Feeds
+from .visual_packs import VisualPacks
 
 _LOGGER = logging.getLogger(__name__)
 # The largest picture read for a battery face.
@@ -349,6 +350,7 @@ class Thermostat:
         # What the thermostat's build understands; None until it says.
         self.protocol: int | None = None
         self.capabilities: dict[str, bool] | None = None
+        self.visual_packs = VisualPacks(hass, entry)
         self.capability_listeners: list[Any] = []
         self.version = ""
         self.device_state: dict[str, Any] = {}
@@ -416,6 +418,7 @@ class Thermostat:
             self._unsubscribe.append(async_track_state_change_event(self.hass, sensors, self._line_changed))
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.command_topic, self._command))
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.protocol_topic, self._protocol))
+        await self.visual_packs.async_start()
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
         self._unsubscribe.append(
             await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
@@ -482,6 +485,7 @@ class Thermostat:
 
     @callback
     def _connection_changed(self, connected: bool) -> None:
+        self.visual_packs.connected(connected)
         if connected:
             self.hass.async_create_task(self._republish())
 
@@ -716,9 +720,12 @@ class Thermostat:
                 return
             if not isinstance(capabilities, dict):
                 return
+            self.visual_packs.configure(capabilities)
             # Feature flags share the roster with theme descriptions and other
             # metadata. A richer roster must not discard its supported flags.
             capabilities = {name: enabled for name, enabled in capabilities.items() if isinstance(enabled, bool)}
+        if capabilities is None:
+            self.visual_packs.configure(None)
         if capabilities != self.capabilities:
             self.capabilities = capabilities
             for listener in list(self.capability_listeners):
@@ -929,6 +936,7 @@ class Thermostat:
 
     @callback
     def async_stop(self) -> None:
+        self.visual_packs.stop()
         self.focus_feed.async_stop()
         if self.busy_watch is not None:
             self.busy_watch.async_stop()

@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.1 — 2026-12-09
+
+- Start acknowledged package delivery immediately after saving a new selection,
+  and replace an in-progress selection when a different package is chosen.
+- Preserve existing options and native themes while waiting for the device to
+  confirm the installed active package.
+
+## 1.3.0 — 2026-12-09
+
+- Own controller visual packs with shared browser/device scene definitions,
+  palettes, layouts, typography, graphics and dynamic vector glyphs.
+- Discover content without a firmware preset list and deliver explicitly selected
+  packs over capability-gated, acknowledged local MQTT transactions.
+- Show available, desired, installed and actual active pack/API status separately;
+  preserve existing options, native themes and all existing image paths.
+- Retain native input, security, thermostat safety and built-in fallback scenes.
+  Controller renderer API 1 is supplied by the separate Thaw 1.4.0 firmware.
+- Include six familiar visual packages and Studio Orbit with declarative
+  climate/glance compositions, packaged fonts, an illustration and vector paths.
+- Preserve the 1.2.1 room-photo transport budget and the matching Thaw 1.3.2
+  telemetry/update-engine baseline used by the paired 1.4.0 firmware.
+- Keep package selection explicit; an integration update alone does not select
+  a pack or start a thermostat firmware update.
+
 ## 1.2.1 — 2026-12-09
 
 - Bound prepared room-photo PNGs to 240 KiB so older thermostat MQTT clients

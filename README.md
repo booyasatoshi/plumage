@@ -51,15 +51,15 @@ or the authors' credit. The original integration baseline is commit
 | Plumage integration | Home Assistant | Entity selection, options, state feeds, command validation, weather, artwork delivery and device information |
 | Plumage sidebar | Your browser, served by the integration | Card arrangement, previews, theme selection, glance, wake and thermostat configuration |
 | Plumage schedule card | Home Assistant dashboards | The bundled schedule editor; registered by the integration |
-| Thaw service and renderer | The Nest thermostat | Physical display, ring/button input, native settings, six built-in display themes, timers and device behavior |
+| Thaw service and renderer | The Nest thermostat | Stable drawing primitives, pack validation/cache, ring/button input, native settings, timers, offline thermostat control and built-in fallbacks |
 | MQTT broker | Your local network | Card/state messages, supported commands, device reports and referenced artwork |
 
 Home Assistant supplies the selected state; Plumage prepares a card payload;
 Thaw draws it on the Nest. Turning the ring sends an action back through MQTT;
 Plumage validates it against the configured cards and available controls before
-calling the relevant Home Assistant service. The sidebar preview mirrors the
-native interface in browser code; it is not the firmware renderer running in a
-web page.
+calling the relevant Home Assistant service. Controller pack previews and the Nest consume the same JSON scene definitions.
+Browser SVG and the native rasterizer implement the same renderer API; native
+fallback scenes still use their existing browser approximation.
 
 ## Cards, controls and information
 
@@ -96,7 +96,7 @@ thermostat card only changes the display; it does not switch HVAC off or infer
 a hardware role. Native thermostat operating modes and safety functions remain
 under the thermostat foundation.
 
-## Six display themes, one shared artwork library
+## Controller themes and shared artwork
 
 | Theme | Appearance | Browser preset ID |
 | --- | --- | --- |
@@ -107,20 +107,41 @@ under the thermostat foundation.
 | Juniper | Celadon, forest and clay | `juniper` |
 | Ember | Smoked plum, copper and dusk | `ember` |
 
-The **physical themes are built into Thaw**, including their painters, fonts
-and native layouts. Plumage contains their browser preview equivalents and the
-selector that requests an installed theme. Selecting a theme sends its name;
-it does not upload a theme pack, replace firmware or transfer a renderer.
-The Nest confirms its saved selection before the editor reports it active.
-Without a supported device selector, a choice affects the preview only.
+Plumage 1.3.1 owns installable **controller visual packs**: versioned JSON scenes,
+palettes, typography, PNG graphics and vector glyph definitions in
+[`frontend/visual-packs`](custom_components/plumage/frontend/visual-packs).
+The editor discovers these files and previews the same definitions that Thaw
+renders. A new pack using renderer API 1 needs a Plumage/content update and an
+explicit selection; it does not need a new Thaw build. A new drawing primitive
+or hardware behavior can still require a firmware change. See the
+[authoring guide](docs/VISUAL_PACKS.md).
 
-These display-interface themes are also separate from the thermostat's native
-home-screen dial theme mechanism. A native settings entity showing a stock dial
-choice does not describe the Plumage sidebar's package version.
+Thaw 1.4.0 provides renderer API 1 and card protocol 23. A compatible Nest
+advertises `visual_packs` and `renderer_api: 1`; Plumage checks those reported
+capabilities before transferring content. Plumage sends bounded chunks through the local MQTT broker, waits for SHA-256 validation and
+atomic durable activation, and displays the acknowledged active hash separately
+from the requested selection. Installed packs persist without Home Assistant.
+Missing or invalid content preserves the previous working pack or the built-in
+renderer. The six established native theme choices remain available as fallbacks;
+older firmware retains its existing controls and receives no pack transfer.
+Selecting a controller pack is explicit; installing the integration alone does
+not select a pack or install firmware.
+
+**Lua themes** are downloadable programs for the native thermostat home dial.
+Thaw already includes their Lua execution/drawing engine and separate package
+installer. That engine must run on the Nest because it draws in the native
+screen context from local thermostat state, including when Home Assistant is
+offline. Its existing home scene does not expose the controller card graph,
+chooser, light/media controls or their input state. Extending it to all those
+screens would add another programmable interaction surface and duplicate the
+browser implementation. Controller visual packs instead use bounded declarative
+scenes, keeping actions, security prompts and thermostat safety in the native
+runtime. The existing Lua dial mechanism remains available and unchanged.
 
 Plumage's artwork is shared across these themes. It currently includes
 **95 transparent PNGs**, **21 SVG illustrations**, **4,298 thermostat symbol
-glyphs**, the bundled UI fonts, six documented theme presets and the original
+glyphs**, the bundled UI fonts, six documented native presets, seven installable
+controller packs and the original
 feather logo. The [asset browser](assets/README.md) shows the full
 collection and links to its files, metadata and notices. Device and weather
 images cover lighting, media, appliances, climate, networking, security,
@@ -135,8 +156,8 @@ they do not imply affiliation with its manufacturer.
 Only artwork referenced by the configured card payload is sent over MQTT.
 The Nest retains its embedded fallback images. Theme selection does not copy
 the entire catalogue. Album artwork, camera snapshots and room photographs use
-their own image paths. Material icons are passed as names; Home Assistant and
-Thaw render them using their respective icon implementations. The complete
+their own image paths. Material icons remain named in card data. An active controller pack can supply
+additional or replacement vector paths for those names without firmware changes. The complete
 [thermostat symbol index](assets/symbols/README.md) contains the exact Thaw
 v1.2.1 subset: 1,382 Material Design Icons plus 486 Material Symbols in each
 of six styles. Its catalogue includes SVG paths and view boxes for inspection;
@@ -161,8 +182,9 @@ assignments or removing or replacing the area photograph updates the card.
 
 Room photos are local user data, not repository assets. Plumage does not guess
 an area from a device's name or assign a thermostat to a room for you.
-Plumage 1.2.0 includes this browser preview and supplies its prepared photograph
-and status fields; Thaw 1.3.0 renders the matching layout on the thermostat.
+The photo layout and status display were introduced in Plumage 1.2.0 and
+Thaw 1.3.0. Plumage 1.2.1 added the 240 KiB photo budget; Thaw 1.3.1 corrected
+the MQTT receive bound. Plumage 1.3.1 and Thaw 1.4.0 retain both fixes.
 Without a usable photo, each theme keeps its regular artwork and layout with
 the same HVAC and fan status indicators.
 Prepared photos stay within a 240 KiB transport budget. Plumage preserves the
@@ -227,25 +249,31 @@ mixing them with thermostat firmware releases.
 
 ## What Thaw contributes
 
-Thaw is the companion firmware project. The released line through
-[v1.2.2](https://github.com/booyasatoshi/thaw/releases/tag/v1.2.2) includes:
+Thaw is the companion firmware project. **Thaw 1.4.0** adds controller renderer
+API 1 while retaining the thermostat and hardware fixes through
+[v1.3.2](https://github.com/booyasatoshi/thaw/releases/tag/v1.3.2):
 
-- The current local thermostat and sensor foundation, including existing paired
-  Nest sensor handling and the authenticated signed bundle/update engine.
+- Stable scene drawing, bounded content validation, durable package activation,
+  installed/active status and native recovery themes for Plumage visual packs.
+- The local thermostat and sensor foundation, existing paired Nest sensor
+  handling and the authenticated signed bundle/update engine.
 - The optional card controller, native display hooks, six built-in appearances,
-  semantic artwork/photo references and MQTT card protocol 22.
+  semantic artwork/photo references and MQTT card protocol 23. Existing protocol
+  22 devices retain their prior card/theme interface.
 - Saved automatic/manual display brightness and the Wi-Fi IPv4 address in native
   settings, plus the selected boot artwork.
-- Portable-power feedback: a battery badge with an estimated percentage,
-  debounced USB contact confirmation, a chime and temporary charging display,
-  and USB wake enabled by default where the hardware exposes it.
-- A persistent local 12/24-hour clock choice that applies to the controller
-  screens and native custom clocks and survives incoming card updates.
-- Clearing legacy sensor simulation during setup/startup and restored default
-  real motion/approach wake behavior while honoring explicit display choices.
-- The v1.2.2 correction for detached Gen 3 sensor reception, bounded reporter
-  keepalive while awake, and native presence/wake configuration before sleep.
-  It preserves physical base detection and the attached thermostat control path.
+- Portable-power feedback, settled battery estimates, debounced USB connection
+  confirmation, connection/removal chimes, a temporary charging display and
+  USB wake enabled by default where the hardware exposes it.
+- A persistent local 12/24-hour clock choice that applies to controller screens
+  and native custom clocks and survives incoming card updates.
+- Real detached sensor reception, startup acknowledgement, bounded reporter
+  keepalive and presence/wake configuration, preserving physical attachment and
+  the attached thermostat control path.
+- Qualified motion/approach telemetry independent of the screen-wake policy and
+  a genuine accepted ambient-light sample. The 1.3.2 daemon and update-engine
+  changes are retained together, including the native ambient-light hook.
+- Bounded MQTT image reception and the room-photo/HVAC display corrections.
 
 The signed updater is inherited infrastructure that Thaw retains and configures
 for its own releases; Plumage does not provide a second firmware updater.
@@ -253,13 +281,13 @@ Brightness, charging feedback, boot graphics, sensor initialization and native
 rendering are firmware responsibilities. They are described here so users know
 how the two projects fit together; installing Plumage does not install them.
 
-**Known firmware limits:** attached sensor/approach operation has been observed.
-The detached correction is published in v1.2.2, but physical walk-up wake from
-detached sleep has not yet been confirmed. The battery
-percentage is a voltage estimate, not a calibrated capacity measurement. Camera
-cards request JPEG snapshots about every three seconds while open; continuous
-H.264, RTSP and WebRTC playback is not implemented. Do not infer hardware testing
-or a fixed portable runtime from a browser preview or a successful installation.
+**Known firmware limits:** the ambient reading is a unitless native scalar;
+separate infrared light remains unmeasured. Battery percentage uses available
+hardware capacity or a settled voltage estimate, rather than establishing a
+calibrated portable endurance benchmark. Camera cards request JPEG snapshots
+about every three seconds while open; continuous H.264, RTSP and WebRTC playback
+is not implemented. A browser preview or successful installation does not
+establish physical timing or portable runtime.
 
 ## Install
 
@@ -301,16 +329,17 @@ second entry for the same thermostat as a migration shortcut.
 
 ## Versions and releases
 
-The current integration-only release is **Plumage 1.1.0**. The independent
-Plumage series began at 1.0.0, replacing the inherited 0.24.0 identifier.
+This package is **Plumage 1.3.1**, paired with **Thaw 1.4.0** for controller
+renderer API 1. The independent Plumage series began at 1.0.0, replacing the inherited 0.24.0 identifier.
 `custom_components/plumage/manifest.json` is the single package version source.
 The integration, sidebar editor, schedule dashboard card and packaged assets
 ship together. Their browser URLs use that version to load matching modules.
 
 **Thaw firmware, original Nest software and the card protocol remain separate
-identifiers because they are different installed components.** A Nest running
-Thaw v1.2.1 can correctly use Plumage 1.1.0. Plumage updates do not install or
-automatically request a firmware update check. Firmware updates are a separate
+identifiers because they are different installed components.**
+Older compatible Thaw builds can use Plumage 1.3.1 through their existing card
+and native-theme interface; visual packs wait for advertised API 1 support.
+Plumage updates do not install or automatically request a firmware update check. Firmware updates are a separate
 explicit device action.
 
 Patch versions contain fixes, minor versions add compatible features and major
@@ -319,14 +348,16 @@ manifest. The release supplies these files:
 
 | Download | Contents and use |
 | --- | --- |
-| [plumage.zip](https://github.com/booyasatoshi/plumage/releases/download/v1.1.0/plumage.zip) | The full installable integration, bundled editor/card and runtime assets; HACS installs this archive |
-| [plumage-artwork.zip](https://github.com/booyasatoshi/plumage/releases/download/v1.1.0/plumage-artwork.zip) | Standalone artwork, symbols, fonts, theme metadata, brand assets and notices for browsing or reuse; not a firmware installer |
-| [component-files.sha256](https://github.com/booyasatoshi/plumage/releases/download/v1.1.0/component-files.sha256) | Per-file hashes for matching a deployed integration to the published component |
-| [SHA256SUMS](https://github.com/booyasatoshi/plumage/releases/download/v1.1.0/SHA256SUMS) | Release download checksums |
+| [plumage.zip](https://github.com/booyasatoshi/plumage/releases/download/v1.3.1/plumage.zip) | The full installable integration, bundled editor/card and runtime assets; HACS installs this archive |
+| [plumage-artwork.zip](https://github.com/booyasatoshi/plumage/releases/download/v1.3.1/plumage-artwork.zip) | Standalone artwork, symbols, fonts, native-preset metadata, installable visual-pack JSON, brand assets and notices for browsing or reuse; not a firmware installer |
+| [component-files.sha256](https://github.com/booyasatoshi/plumage/releases/download/v1.3.1/component-files.sha256) | Per-file hashes for matching a deployed integration to the published component |
+| [SHA256SUMS](https://github.com/booyasatoshi/plumage/releases/download/v1.3.1/SHA256SUMS) | Release download checksums |
 
 The artwork download is optional; the integration already includes its required
-runtime files. Theme metadata documents built-in presets and does not install
-new physical renderers. [CHANGELOG.md](CHANGELOG.md) records changes by release.
+runtime files. The archive includes both native-preset reference metadata and
+installable controller visual-pack definitions. A compatible Thaw renderer
+consumes those packs; the archive does not contain firmware.
+[CHANGELOG.md](CHANGELOG.md) records changes by release.
 
 ## Repository layout and remaining work
 
