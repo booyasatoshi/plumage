@@ -1,0 +1,23 @@
+name: Plumage integration problem
+description: Report a problem with the Home Assistant integration, editor or bundled cards.
+labels: [bug]
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened
+      description: Describe what you expected and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Home Assistant, Plumage, Thaw and card protocol versions from the Thermostat tab.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Relevant details
+      description: Include affected card types, selected theme and relevant error messages. Remove private addresses and credentials.

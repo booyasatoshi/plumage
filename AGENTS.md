@@ -7,25 +7,32 @@ installable product is `custom_components/plumage`, including the Python
 integration, `frontend/plumage-panel.js`, `frontend/plumage-schedule-card.js`,
 shared artwork, fonts and brand assets. These ship as one release.
 
-- `README.md` explains the product, fork, installation, versions and credits.
-- `docs/PLUMAGE.md` documents configuration, migration, MQTT and compatibility.
+- `README.md` explains the product, purpose, installation, versions and credits.
+- `docs/PLUMAGE.md` documents configuration, MQTT and compatibility.
+- `docs/ARCHITECTURE.md` explains the integration/firmware boundary.
+- `docs/CHANGE_HISTORY.md` records material project changes.
+- `assets/README.md` indexes all shipped visuals and metadata.
 - `CHANGELOG.md` records Plumage releases and material behavior changes.
-- `migrate_config.py` migrates Fledge configuration while preserving IDs/options.
+- `migrate_config.py` accepts an explicit source domain and preserves IDs/options.
 - `tests/` contains integration and frontend checks.
 - `custom_components/plumage/manifest.json` is the single Plumage version source.
 - `.github/workflows/checks.yml` checks Python, JSON and JavaScript syntax.
-- `.github/workflows/apps.yml` packages only the Plumage integration release.
+- `.github/workflows/release.yml` packages only the Plumage integration release.
 
-Historical Fledge Rust crates, firmware, loaders, tooling and notices remain for
-provenance. Current firmware work belongs in
-[Thaw](https://github.com/booyasatoshi/thaw), not this integration repository.
-Do not build or publish thermostat firmware as part of a Plumage release.
-Generated outputs belong in ignored `build/`, `target/`, `dist/` or `.work/`.
+This is an integration-only repository. Firmware, USB loaders, recovery apps,
+native renderers and firmware build tooling belong in
+[Thaw](https://github.com/booyasatoshi/thaw). Do not reintroduce them or publish
+thermostat firmware from a Plumage release. The root `assets` folder indexes
+assets that remain installed with the component. Generated outputs belong in
+ignored `dist/` or `.work/` directories.
 
 ## Implementation and verification
 
 Follow existing Python and JavaScript style and avoid unrelated formatting.
 Keep physical firmware capabilities separate from Home Assistant previews.
+Product lineage and named upstream credits belong in README.md; retain required
+copyright/license notices beside third-party assets. Use Plumage identifiers for
+runtime code and normalize eligible legacy data structurally during migration.
 Only report device addresses, firmware versions and paired sensors supported by
 actual registry or telemetry evidence. Missing reports are not proof of absence.
 Preserve existing configuration entries, selected entities, names and settings.
@@ -68,7 +75,10 @@ once required checks are green. Preserve upstream copyright and license notices.
 
 Bump only the integration manifest for the Plumage package version and add a
 changelog entry. Publish a matching `vX.Y.Z` tag; the release workflow validates
-it and uploads `plumage.zip` and `SHA256SUMS`. HACS installs that same archive.
+it and uploads `plumage.zip`, `plumage-artwork.zip`,
+`component-files.sha256` and `SHA256SUMS`. HACS installs `plumage.zip`. Deploy
+the published immutable component archive and verify its per-file hashes; do
+not deploy later uncommitted browser files as if they were the same release.
 
 Keep firmware dumps, signing keys, credentials, pairing data, private device
 configuration and logs out of Git. Do not change live thermostat firmware or

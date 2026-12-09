@@ -22,11 +22,11 @@ const WEATHER_SENSOR_FIELDS = [
   ["cloud_coverage", "Cloud cover"],
 ];
 const DOC_PAGES = {
-  cards: "artwork-and-room-photos",
-  wake: "mqtt-card-interface",
+  cards: "cards",
+  wake: "wake-presence-and-glance",
   glance: "live-weather-stations",
-  notify: "mqtt-card-interface",
-  thermostat: "thermostat-names-and-details",
+  notify: "notifications-and-actions",
+  thermostat: "thermostat-details",
 };
 const ICONS = {
   light: "mdi:lightbulb",
@@ -343,10 +343,10 @@ const GLANCE_WHENS = [
 
 // Glance faces as cards (faces.py): their ids in the cards' order, what
 // they're called until named, their icons, and what their actions can be.
-const FACE = "fledge_face.";
+const FACE = "plumage_face.";
 const isFace = (id) => typeof id === "string" && id.startsWith(FACE);
 // The Focus card (protocol 16): no entity, its timer on the Nest.
-const FOCUS = "fledge_focus.focus";
+const FOCUS = "plumage_focus.focus";
 const isFocus = (id) => id === FOCUS;
 const FOCUS_PROTOCOL = 16;
 // A camera's name left off, the notifications' sound, and Settings locked or
@@ -551,8 +551,8 @@ const esc = (v) =>
   );
 const domainOf = (id) => id.split(".")[0];
 
-// The Nest's screens as nestlocal draws them (plumage: crates/nestlocal/src/
-// ui/screens.rs and paint.rs), at its 480 × 480, as SVG: the same places,
+// The Nest's screens as Thaw draws them (booyasatoshi/thaw:
+// crates/nestlocal/src/ui/screens.rs and paint.rs), at 480 × 480, as SVG:
 // sizes and colours, in either of its looks (Nest's ticks, Plumage's arc).
 const N = {
   WHITE: [255, 255, 255],
@@ -776,7 +776,8 @@ function entityIcon(id, state, given = "") {
   }
   return ICONS[domain] || "mdi:gesture-tap-button";
 }
-// Identical RGB artwork is embedded on the Nest. Unrecognised custom icons
+// Referenced catalogue PNGs are sent to the Nest; Thaw also has base fallbacks.
+// Unrecognised custom icons
 // still use Home Assistant's own icon renderer below.
 function illustrationAsset(icon, hint = "") {
   const key = String(icon || "").toLowerCase();
@@ -2360,9 +2361,9 @@ function glanceFace(f, g, lines, nest, now) {
 const THERMO = "@thermostat";
 // The Nest's own card among the limits (const.py OWN_LIMITS), and the card
 // protocol that has them (nestlocal ui::PROTOCOL).
-const OWN_LIMITS = "climate.fledge_own_card";
+const OWN_LIMITS = "climate.plumage_own_card";
 const OWN_LIMITS_PROTOCOL = 15;
-// Where Plumage's own build and its check live, among the Nest's entities.
+// Thaw firmware and its update check live among the Nest's own entities.
 // Heating's (and hot water's) orange on the status card (screens.rs ON_ORANGE).
 const HEAT_ON = [255, 154, 92];
 // The Nest's heating control phases (nestlocal demand.rs), in words.
@@ -2403,7 +2404,6 @@ const themeLook = (option) =>
   ({
     aurora: "aurora",
     porcelain: "plumage",
-    fledge: "plumage",
     plumage: "plumage",
     nest: "nest",
     "classic nest": "nest",
@@ -3344,7 +3344,7 @@ class PlumagePanel extends HTMLElement {
       status = `<span class="pill ${online ? "ok" : "bad"}"><span class="dotlet"></span>${online ? "Online" : "Offline"}${build ? ` · Plumage ${esc(build)}` : ""}</span>`;
     }
     const wake = t?.entities?.wake_screen ? `<button class="btn ghost" data-act="wakenow">Wake screen</button>` : "";
-    const help = `<a class="icon" href="${DOCS}${DOC_PAGES[this._tab] || "install"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this tab"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
+    const help = `<a class="icon" href="${DOCS}${DOC_PAGES[this._tab] || "installation"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this tab"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
     return `<header class="toolbar">${menu}<img src="/plumage_static/plumage-logo.png?v=${esc(t?.version || "")}" width="36" height="36" alt="" style="object-fit:contain"><h1>Plumage</h1>${picker}<span class="grow"></span>${status}${wake}${help}</header>`;
   }
 
@@ -4448,7 +4448,7 @@ class PlumagePanel extends HTMLElement {
       });
       this._flash(
         result.protocol != null && result.protocol < 11
-          ? "Sent, but the Nest's Plumage build is too old to show it. Update it on the Thermostat tab."
+          ? "Sent, but the Nest's firmware lacks the required card protocol. Update it on the Thermostat tab."
           : "On the Nest for 20 seconds.",
       );
     } catch (err) {
@@ -4475,7 +4475,7 @@ class PlumagePanel extends HTMLElement {
     return `<div class="cols">
       <section class="card pad">
         <h2>Try a notification</h2>
-        <p class="muted small">It shows on every Nest running Plumage. A press or a dismissal fires <code>plumage_notification</code>.</p>
+        <p class="muted small">It shows on every Nest configured in Plumage. A press or a dismissal fires <code>plumage_notification</code>.</p>
         <div class="field"><label for="ntitle">Title</label><input id="ntitle" type="text" value="${esc(n.title)}" data-input="note" data-key="title"></div>
         <div class="field"><label for="nmsg">Message</label><input id="nmsg" type="text" value="${esc(n.message)}" data-input="note" data-key="message"></div>
         <div class="split">

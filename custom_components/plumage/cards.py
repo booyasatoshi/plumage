@@ -1,8 +1,9 @@
 """The thermostat's cards, and what its commands do: no Home Assistant
 imports, so it can be tested on its own.
 
-The cards are what nestlocal reads on <base>/set/ui (crates/nestlocal/src/ui/
-model.rs); a command is what it sends on <base>/ui/command:
+The cards are what Thaw reads on <base>/set/ui; its model lives in
+booyasatoshi/thaw, crates/nestlocal/src/ui/model.rs. A command is what it
+sends on <base>/ui/command:
 
     {"id": "light.x", "action": "on" | "off" | "brightness" | "color_temp" | "hue"
                                 | "temperature" | "volume" | "play_pause" | "percentage", "value": <number>}

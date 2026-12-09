@@ -1,5 +1,5 @@
 name: An idea
-description: Something you'd like the thermostat or the app to do.
+description: Suggest an improvement to Plumage's integration, editor or bundled cards.
 labels: ["enhancement"]
 body:
   - type: textarea

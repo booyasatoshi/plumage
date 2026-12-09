@@ -1,209 +1,255 @@
-# Plumage for Home Assistant
+# Configure Plumage
 
-This companion puts Home Assistant controls on a Nest running Thaw's panel
-extension. It includes Porcelain, Aurora, Cobalt, Juniper, Ember and classic Nest
-previews, shared device artwork, media power controls, door lock actions, light
-colour controls, and sensor, weather and status cards.
+Plumage includes the Home Assistant integration, sidebar editor, schedule
+dashboard card, previews, fonts and runtime artwork in one package. The
+[architecture guide](ARCHITECTURE.md) explains how it communicates with Thaw;
+the [asset index](../assets/README.md) shows the delivered visual resources.
 
-Plumage uses its own Home Assistant integration domain, services, sidebar and
-frontend modules. It keeps the Nest's existing MQTT card protocol and saved
-card identifiers, so the thermostat does not need reflashing for this rename.
+## Installation
 
-## Install
+Use Home Assistant 2026.3 or later, its MQTT integration and a compatible Thaw
+installation with panel support. Home Assistant and the thermostat must use
+the same MQTT broker. The released controller guide targets second- and
+third-generation Nest Learning Thermostats; support for another model in the
+thermostat foundation alone does not establish support for its card extension.
 
-Use Home Assistant 2026.3 or later with MQTT configured and a Thaw build that
-has panel support enabled. Connect both to the same MQTT broker.
+1. Add `booyasatoshi/plumage` as an Integration custom repository in HACS and
+   install Plumage, or copy `custom_components/plumage` into your Home Assistant
+   configuration directory.
+2. For manual archive installation, extract `plumage.zip` into
+   `custom_components/plumage`; its entries are component files, not another
+   nested `custom_components` tree.
+3. Restart Home Assistant and accept the MQTT-discovered thermostat or choose
+   **Settings → Devices & services → Add integration → Plumage**.
+4. Open Plumage in the sidebar to configure it.
 
-1. Copy this directory's `custom_components/plumage` folder to
-   `custom_components/plumage` in your Home Assistant configuration directory.
-2. Restart Home Assistant.
-3. Open **Settings → Devices & services → Add integration → Plumage** and select
-   the Nest, or accept its MQTT discovery entry.
-4. Open **Plumage** in the sidebar to select and arrange cards.
+The sidebar and schedule-card module are registered by the integration. They
+are not separate repositories or separately versioned frontend installations.
+Firmware installation belongs to Thaw and is not performed by these steps.
+For migration from an older companion, follow the explicit source-domain
+instructions in [the README](../README.md) while Home Assistant is stopped.
 
-Add `booyasatoshi/plumage` as an Integration custom repository in HACS to install
-Plumage, or copy the component manually as described above. Release archives
-contain the integration and its bundled frontend; extract `plumage.zip` into
-`custom_components/plumage` for a manual release installation.
+## Cards
 
-A theme button controls the physical Nest only when its MQTT **Display theme**
-selector is available. Otherwise, it changes the preview and says so. The
-confirmed device state determines which theme is active.
+Select entities on the Cards tab and place them in ring order. A card can have
+a shorter display name without renaming the Home Assistant entity. The
+thermostat's own card has a configurable place among the selected cards.
 
-## Thermostat names and details
+Supported control categories include lights, switches, fans, climate, media,
+covers, locks, scenes/scripts/buttons, selectors and alarms. Available controls
+follow the entity's capabilities. Read-only cards cover measurements, binary
+states, weather and the additional status domains listed in the README.
+They cannot send control actions simply because they are displayed.
 
-Home Assistant's integration entries use each thermostat's friendly device name.
-Changing the thermostat's name updates the integration heading as well. Serial
-numbers remain available in the thermostat details for identification.
+The sidebar previews the chosen cards and their current state. The browser
+preview and physical renderer use corresponding models in different code;
+a visual preview is not a hardware behavior check.
 
-The Thermostat tab shows the reported IP address and MAC address below the
-serial number, followed by paired Nest temperature sensors when that information
-is available. Network and sensor details come from Home Assistant's device and
-entity registries and available thermostat telemetry. A missing report is shown
-as unavailable or unreported, rather than inferred from another device or treated
-as proof that no sensor is paired. A Home Assistant room thermometer selected
-for regulation is separate from a physical sensor paired directly to the Nest.
+### Thermostat role and schedules
+
+Hiding the thermostat card is a display choice. It does not, by itself, change
+HVAC mode or the thermostat's role. The firmware capability roster determines
+whether role or alternate heating-control switches are offered. Current Thaw
+suppresses controller features it does not implement rather than implying they
+can be enabled from the sidebar.
+
+The schedule dashboard card ships in the same integration. It edits schedules
+reported by the thermostat's supported entities; it does not provide another
+independent firmware or schedule engine.
+
+## Themes, icons and room photographs
+
+The editor offers Classic Nest, Porcelain, Aurora, Cobalt, Juniper and Ember.
+Their native painters and fonts are installed with Thaw. Plumage serves the
+browser previews and sends a supported theme selection, then waits for device
+confirmation. Without a supported selector, the UI explains that only the
+preview changes.
+
+All themes share the same dimensional artwork files. The semantic resolver uses
+entity/device metadata and live state to choose an image. The integration sends
+only referenced catalogue PNGs over retained MQTT; it does not upload an entire
+theme or image pack when a theme is selected. Home Assistant and Thaw render
+Material icon names through their respective icon systems.
+
+Thermostat and climate cards can use the photograph of their explicitly assigned
+Home Assistant area. An entity's assigned area takes priority over its device's
+area. The image is cropped square and given a transparent circular edge. An
+unassigned device or an area without a usable image keeps normal artwork.
+No area is guessed or reassigned. Removing/replacing a photo updates the card;
+user photographs remain outside the repository catalogue.
+
+## Wake, presence and glance
+
+Wake settings choose the card chooser, automatic selection, the thermostat or
+a particular configured card. Far and near presence choices control which
+supported view appears without a touch. Screen idle time and keep-on behavior
+are separate choices. Their physical effectiveness still depends on the
+thermostat's sensors, native settings and firmware.
+
+The glance supports the inherited clock, temperature, weather, analog, number,
+up-next and battery layouts, configurable lines, night behavior and face cards.
+Its entity lines can show live station values or other selected measurements.
+A preview or temporary on-device trial does not change the firmware's sensor
+initialization or make unavailable measurements usable.
+
+Thaw's local 12/24-hour preference is firmware-persistent and can override
+incoming controller clock preferences. The firmware's power/charging feedback
+and native brightness setting are also separate from this editor.
 
 ## Live weather stations
 
-Choose a weather entity for conditions and forecasts. Under live station
-measurements, choose individual Home Assistant sensors for outside temperature,
-humidity, feels-like temperature, dew point, pressure, wind speed, wind gusts,
-wind direction, UV index, solar irradiance, rain rate, rainfall total and cloud
-cover. These selectors accept station sensors, including Ambient Weather values,
-even when their integration omits a device class.
+The Thermostat tab separates a **Forecast and condition provider** from optional
+**Live weather station readings**. Choose a weather entity for conditions and
+forecasts, then choose only the sensor overrides you want.
 
-The selected readings override the corresponding current-weather measurements;
-the weather entity supplies the forecast and unselected measurements. A source
-must report a usable numeric value. Unit conversion follows each sensor's
-reported unit. Unknown or unavailable readings do not replace a valid weather
-entity value. Station readings are also available as sensor cards and glance
-content through the ordinary entity selectors. The installed firmware determines
-which weather measurements its own weather screen can render.
+| Reading | Saved mapping key |
+| --- | --- |
+| Outside temperature | `temperature` |
+| Outside humidity | `humidity` |
+| Feels like | `apparent_temperature` |
+| Dew point | `dew_point` |
+| Pressure | `pressure` |
+| Wind speed | `wind_speed` |
+| Wind gust speed | `wind_gust_speed` |
+| Wind direction | `wind_bearing` |
+| UV index | `uv_index` |
+| Solar irradiance | `solar_irradiance` |
+| Rain rate | `rain_rate` |
+| Rainfall total | `rain_total` |
+| Cloud cover | `cloud_coverage` |
 
-The outside and room thermometer selectors include sensors identified by
-Celsius or Fahrenheit units as well as the temperature device class. Outside
-weather measurements only change displayed weather. A room thermometer can
-change regulation when the installed firmware supports and enables an external
-temperature input; these are separate choices.
+These optional entity IDs are stored under `weather_sensors`. Sensor selection
+is deliberately permissive: Ambient Weather, template and other station entities
+remain available even if their integration omits a device class. Pick the
+measurement appropriate to each field. A sensor must report a usable finite
+number to override the provider's value. Unknown/unavailable values preserve
+an available provider reading.
 
-## One Plumage package version
+Temperature, feels-like and dew-point readings are converted from their reported
+units into the provider/Home Assistant display temperature unit, then into
+Celsius for the thermostat's native weather payload. Other current observations
+retain their reported units. Choosing a rainfall sensor determines whether the
+total represents a year, day or another interval; Plumage does not change that
+sensor's accumulation period.
 
-`custom_components/plumage/manifest.json` is the authoritative Plumage release
-version. Home Assistant, the sidebar and the bundled schedule-card module use
-that release. Browser module URLs include it so an update loads the matching
-frontend. There is no independent card version to update.
+A station reading alone does not establish sunny/cloudy conditions. Without a
+provider, those conditions remain unknown. The integration carries additional
+observations in the weather payload, but an installed native screen may only
+render some of them. To show a particular station value directly, select that
+sensor as an information card or glance line.
 
-The thermostat's **Thaw firmware**, its original **Nest software**, and the
-**card protocol** identify different installed components and remain separate.
-In particular, a Thaw v1.2.1 thermostat can use Plumage 1.0.0. Updating Plumage
-replaces only Home Assistant code and assets and does not request a firmware
-update check. Firmware installation remains an explicit action on its own
-update entity.
+### Outside versus room thermometer
 
-## Artwork and room photos
+The outside thermometer affects displayed weather. The room thermometer is an
+optional regulation input and requires a supported, enabled virtual external
+temperature capability. Existing outside-thermometer options remain compatible
+with the current-weather mapping.
 
-All Plumage themes share a dimensional artwork catalogue. The integration
-chooses an image from the entity's domain, device class, icon, name and device
-metadata. Doors, gates, garage doors and curtains use open or closed images
-that follow their state. Solar measurements, appliances, networking devices,
-weather warnings and notifications have specific artwork where recognized.
-Unrecognized entities keep a generic image or their Home Assistant icon.
+Temperature selectors include sensors with an appropriate temperature unit as
+well as those carrying the temperature device class. Choosing a sensor does not
+turn on a disabled native external-temperature option. The editor explains the
+reported state and fallback behavior.
 
-The thermostat's own card uses its Home Assistant area's photo when available.
-Entity area assignments take priority over device assignments. An unassigned
-Nest, or an assigned area without a usable image, keeps the Nest artwork.
-The photo is cropped square and feathered into a
-transparent circular edge, so it blends into every theme. Removing or replacing
-the area photo updates the card automatically. Room photos remain on the local
-HA/MQTT connection and are never included in this repository.
+Physical Nest sensors paired directly to the thermostat are different from the
+virtual Home Assistant thermometer. On builds advertising paired-sensor support,
+the companion uses the appropriate external-input entity rather than inferring
+virtual-input support from a physical temperature-source selector.
 
-Read-only cards also support vacuums, people and trackers, water heaters,
-remotes, calendars, shopping lists, valves, humidifiers, sirens and other
-status entities. Displaying these cards does not add device control actions.
-Thaw protocol 22 adds the new device themes and artwork/photo references;
-older firmware continues using its existing screens and embedded images.
+## Thermostat details
 
-## Replace an existing Fledge installation
+Integration headings follow the thermostat's friendly name and update when
+that registered device name changes. Serial numbers remain in the details.
 
-Stop Home Assistant before modifying its stored configuration. The migration
-keeps configuration-entry IDs, selected cards, options, entity IDs, device IDs
-and restored helper state. It renames the integration domain, registry platform,
-services and dashboard card references.
+The Thermostat tab shows:
 
-```sh
-python3 migrate_config.py --config /path/to/home-assistant
-python3 migrate_config.py --config /path/to/home-assistant --apply
-```
+- **Serial**, followed by the reported **IP address** and **MAC address**.
+- **Thaw firmware** installed on the thermostat and original **Nest software**.
+- The reported **Card protocol**, with the **Plumage** integration/package version.
+- The reported physical **Bluetooth temperature sensors**, their identifiers and
+  whether each is selected or paired.
 
-The first command reports the planned changes. The second saves the original
-files under `.storage/plumage-migration-backup-<timestamp>` and writes them
-atomically. Replace `custom_components/fledge` with `custom_components/plumage`
-from this directory, then start Home Assistant. Open **Plumage** in the sidebar.
-Any HACS record for the old Fledge integration should be removed so it does not
-reinstall the old component on a later update.
+Network details use available thermostat metadata, registry connections/entities
+and matching network-tracker evidence. Pairings use the actual reported roster;
+the built-in sensor and virtual external thermometer are excluded from the
+physical Bluetooth list. An explicitly empty supported roster shows no paired
+sensors. With no usable pairing report, the UI says the thermostat has not
+reported its pairings. It does not guess sensor membership from room names or
+nearby Bluetooth devices.
 
-## Firmware compatibility
+## Notifications and actions
 
-Thaw advertises a retained JSON feature roster on
-`nestlocal/<serial>/ui/capabilities`. The panel uses it to hide or disable
-features not implemented by that build, including Fledge's alternate heating
-control and thermostat-role switches. Earlier Fledge firmware builds without a roster
-continue using their protocol version and MQTT-discovered entities.
+The inherited notification service can show text, an icon or an available image,
+with sound and timeout options. Notification response events can drive Home
+Assistant automations. Camera cards and camera notifications require a JPEG
+snapshot source; a streaming-only source does not automatically provide one.
 
-The `paired_sensors` capability distinguishes physical Nest sensor support
-from the virtual external thermometer. A physical sensor's Temperature source
-entity does not, on its own, mean the Nest can accept readings from Home
-Assistant. An enabled virtual external thermometer has an External temperature
-entity. Thaw's current sensor implementation allows existing paired Nest
-sensors alongside that thermometer.
+Services are under the `plumage` domain. Exact fields and descriptions remain in
+`custom_components/plumage/services.yaml`. Supported actions include notification
+show/dismiss, Focus commands and schedule writes. Any firmware-specific heating
+control must be supported by the installed build; an advertised service name is
+not evidence that every thermostat supports it.
 
-Thermostat sensors, settings, schedules and software updates continue through
-Thaw's native integrations. This companion does not replace the update engine
-or change its signing key.
+## MQTT interface
 
-## MQTT card interface
+All topics below are relative to `nestlocal/<serial>`.
 
-The prefix is `nestlocal` and `<serial>` identifies a single thermostat.
+| Topic | Direction | Purpose |
+| --- | --- | --- |
+| `set/ui` | HA → Nest | Retained card configuration and state |
+| `ui/command` | Nest → HA | Requested action for a configured card |
+| `ui/protocol` | Nest → HA | Numeric card protocol |
+| `ui/capabilities` | Nest → HA | Feature flags and optional descriptive metadata |
+| `set/art/<reference>` | HA → Nest | Referenced artwork/image bytes |
+| `ui/theme` | Nest → HA | Confirmed saved display theme |
+| `set/ui_theme` | HA → Nest | Supported theme selection |
+| `set/focus` | HA → Nest | Focus timer command |
+| `focus`, `focus/event` | Nest → HA | Timer state and events |
+| `set/alert` | HA → Nest | Notification payload |
+| `set/alarm_result` | HA → Nest | Alarm action result |
+| `set/glance_try` | HA → Nest | Temporary glance preview |
 
-| Topic                     | Direction | Payload                                    |
-| ------------------------- | --------- | ------------------------------------------ |
-| `<base>/set/ui`           | HA → Nest | Retained JSON card configuration and state |
-| `<base>/ui/command`       | Nest → HA | JSON action for one configured entity      |
-| `<base>/ui/protocol`      | Nest → HA | Retained integer protocol version          |
-| `<base>/ui/capabilities`  | Nest → HA | Retained JSON feature roster               |
-| `<base>/set/art/<entity>` | HA → Nest | Image bytes; retained for card artwork     |
-| `<base>/ui/theme`         | Nest → HA | Retained confirmed display theme           |
-| `<base>/set/ui_theme`     | HA → Nest | Requested display theme                    |
-| `<base>/set/focus`        | HA → Nest | Focus timer command                        |
-| `<base>/focus`            | Nest → HA | Retained Focus timer state                 |
-| `<base>/focus/event`      | Nest → HA | Focus timer event                          |
-| `<base>/set/alert`        | HA → Nest | Notification JSON                          |
-| `<base>/set/alarm_result` | HA → Nest | Alarm action result                        |
-| `<base>/set/glance_try`   | HA → Nest | Temporary glance preview                   |
+The released Thaw v1.2.1 controller speaks protocol 22. Extra fields do not
+imply older firmware can render them. Capabilities are evaluated independently
+of protocol numbers, including mixed reports containing booleans and theme
+metadata. Controller support is over MQTT; other firmware transport support
+does not replace this card interface.
 
-Protocol 21 adds explicit media power and lock actions. Commands are limited
-to the entities selected for the Nest and the services supported by their cards.
+## Versions and releases
 
-## Development
+The authoritative package version is in
+`custom_components/plumage/manifest.json`. Home Assistant, the sidebar and the
+bundled schedule-card module use that version. Browser URLs include it to load
+the matching frontend after updates. There is no separate card release number.
 
-From the repository root:
+Thaw firmware, original Nest software and card protocol versions identify
+separate installed components. For example, Plumage 1.1.0 and Thaw v1.2.1 are a
+valid pairing. Updating the integration does not flash a thermostat or request
+an automatic firmware update check.
 
-```sh
-python3.14 -m venv .venv
-.venv/bin/pip install -r requirements_test.txt
-.venv/bin/pytest -q
-node --check custom_components/plumage/frontend/plumage-panel.js
-node --check custom_components/plumage/frontend/plumage-schedule-card.js
-node tests/frontend_artwork_test.cjs
-```
+For a release, update the manifest and changelog, then publish the matching
+`vX.Y.Z` tag. The workflow refuses mismatched versions and packages
+`plumage.zip`, the optional standalone `plumage-artwork.zip`,
+`component-files.sha256` and `SHA256SUMS`. The integration archive includes the
+Python component, browser modules, runtime artwork/fonts and license notices.
+HACS installs that same archive. The optional artwork archive includes the
+image library, complete thermostat glyph subset, fonts, theme metadata and
+brand assets with their notices. It is not required for integration use and
+cannot replace firmware renderers. No firmware or recovery application is built.
 
-The JavaScript modules have no build step. The tests exercise the integration
-against Home Assistant with a mocked MQTT transport.
+## Development and limits
 
-## Releasing Plumage
+The browser modules have no build step. The component and migration utility
+can be checked with Python parsing/compilation and the modules with
+`node --check`. Integration regression sources live in `tests`; use a supported
+Python environment with `requirements_test.txt` when running them. Follow the
+user's explicit verification constraints for a task.
 
-Bump the version in `custom_components/plumage/manifest.json`, update
-`CHANGELOG.md`, and publish a matching `vX.Y.Z` tag. The release workflow refuses
-mismatched tags and builds `plumage.zip` plus `SHA256SUMS` from that component.
-The archive includes the sidebar, schedule card, shared artwork, fonts and
-license notices. HACS uses the same archive. No firmware or desktop recovery
-application is built or published by Plumage's release workflow.
+Hardware verification is separate from browser or integration checks. The
+attached approach behavior observed in the current firmware does not establish
+reliable detached sensor operation. Current camera display refreshes JPEGs
+about every three seconds while open; full continuous video is unresolved
+firmware work. No portable runtime benchmark follows from these software checks.
 
-Use patch versions for fixes, minor versions for compatible additions and major
-versions for breaking changes. Update the manifest once for the full package.
-The source retains historical upstream firmware directories for provenance;
-current firmware releases belong to the separate Thaw repository.
-
-## Source and licences
-
-Based on [Fledge Home Assistant](https://github.com/sysmoon14/fledge-homeassistant)
-at commit `2fc3bbda351d78e743b9a9156d4b2adb55b9ef7d`, with the project's panel,
-controls and theme changes. Fledge was created by sysmoon14. The original
-GPL-3.0 [licence](../LICENSE) is retained. The project also builds on Will
-([will-tm](https://github.com/will-tm)) and the contributors to
-[unfr0zen](https://github.com/unfr0zen/unfr0zen), including
-[calin2k](https://github.com/calin2k). Font and Meteocons notices remain beside
-the corresponding assets in `custom_components/plumage/frontend`. See the
-[README credits](../README.md#credits-and-license) for the retained upstream
-and third-party acknowledgements.
+See the [release change history](CHANGE_HISTORY.md) and the [README](../README.md)
+for product lineage, authors, licensing and the material changes from the original
+companion.
