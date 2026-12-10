@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
-from . import artwork, cards, faces, focus, glance
+from . import artwork, cards, configuration_chime, faces, focus, glance
 from .config_flow import options_from, thermostats
 from .const import (
     CONF_ALARMS,
@@ -279,6 +279,7 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "capabilities": running.capabilities if running else None,
         "visual_packs": running.visual_packs.view() if running else None,
         "firmware_update": running.firmware_update.view() if running else None,
+        "privacy": running.privacy.view() if running else None,
         # Whether it regulates from a room thermometer it's sent (nestlocal's
         # -external-temperature): only then does the room sensor do anything.
         "room_sensor": regulates_from_a_sensor(hass, serial),
@@ -351,6 +352,7 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         **entry.runtime_data.thermostat_status(),
         "visual_packs": entry.runtime_data.visual_packs.view(),
         "firmware_update": entry.runtime_data.firmware_update.view(),
+        "privacy": entry.runtime_data.privacy.view(),
     })
 
 
@@ -657,6 +659,7 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         or options.get(CONF_OUTDOOR) != running.feeds.thermometer
         or options.get(CONF_ROOM_SENSOR) != running.feeds.room
     ))
+    configuration_chime.remember_save(hass, entry, options)
     hass.config_entries.async_update_entry(entry, options=options)
     lifecycle = _lifecycle(entry)
     lifecycle["reloading"] = lifecycle["reloading"] or reload_needed

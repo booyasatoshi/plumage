@@ -193,6 +193,9 @@ def full_catalog(art: dict, themes: dict) -> dict:
             group = "symbol-catalogue" if path.parent.name == "symbols" else "theme-catalogue" if path.parent == THEMES else "artwork-catalogue"
             license_name = "Apache-2.0" if group == "symbol-catalogue" else "GPL-3.0"
             provenance = {"kind": group, "record": relative}
+        elif path.parent.name == "backgrounds" and path.parent.parent.name == "visual-packs":
+            group, license_name = "controller-background", "GPL-3.0"
+            provenance = {"kind": "deterministic-gradient", "record": "tools/generate_visual_backgrounds.py"}
         elif path.parent.name == "visual-packs":
             group, license_name = "controller-visual-pack", "GPL-3.0; OFL-1.1; Apache-2.0"
             provenance = {"kind": group, "record": "docs/VISUAL_PACKS.md", "notices": ["custom_components/plumage/frontend/fonts/DMSans-OFL.txt", "custom_components/plumage/frontend/fonts/Outfit-OFL.txt", "custom_components/plumage/frontend/symbols/Apache-2.0.txt"]}

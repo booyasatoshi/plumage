@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0
+
+- Keep the original control through mouse release and click completion, preventing
+  a queued refresh from intercepting the first Save or navigation click.
+
+- Deliver all seven appearance backgrounds as Plumage PNG content, restoring
+  matching gradients on compatible physical screens without embedded artwork.
+- Fade room photographs before the status and temperature controls and preserve
+  a readable room heading with the shared contrast overlay.
+- Supply condition artwork for Weather Glance, custom weather faces and temporary
+  previews before publishing their screen references; bound each image to 240 KiB.
+  Add matching condition PNGs beside Weather-now lines on capable firmware.
+- Honor the selected Glance layout in Studio Orbit, including Weather and Up next.
+- Show sanitized device privacy configuration and passive socket reports with
+  explicit report age, retained/offline states and observation coverage.
+- Sound one brief confirmation after an intentional configuration publication
+  or acknowledged appearance activation on supported firmware; routine state
+  refreshes remain quiet.
+- Background composition, weather-line images, privacy reports and confirmation
+  sounds require the matching capabilities supplied by Thaw 1.7.0. Weather-image
+  delivery also works with Thaw 1.6.1. Plumage does not install thermostat firmware.
+
 ## 1.4.2
 
 - Keep open dropdowns, entity pickers and the Add a card dialog stable during

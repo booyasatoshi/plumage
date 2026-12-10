@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "file_count": 140,
+  "file_count": 147,
   "counts": {
     "artwork_png": 96,
     "illustration_svg": 21,
@@ -2904,8 +2904,155 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "49dd2e139d1f66fb1570426ea75713d6fce65ce63ca9a0b76b04625e093aae99",
-      "bytes": 321100
+      "sha256": "abccb3f3eef9a204c531b3038b309a57d9a2a0202b37f853b5e510a42367639c",
+      "bytes": 375478
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/aurora.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "aurora asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "c51e17f4f6439d4e3236327e10fee68414c8bb5286d6cffe3dc86af58d5885e6",
+      "bytes": 40758,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/cobalt.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "cobalt asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "d41dd5c2ea2197209c774868536ae0809df1b0bc613c6c45fd2d10ce185e7503",
+      "bytes": 60158,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/ember.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "ember asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "3ac7d913ed95f9dc03a55a98f601f43f72ed5d48e3d330dc7765c172f1ae60e5",
+      "bytes": 58423,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/juniper.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "juniper asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "a95ff18da6165b83599d36d65c7879ee32050114d280a7a5a419abb745f688e7",
+      "bytes": 33856,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/nest.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "nest asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "c91b8af2a57c03f5c30c1d9ea643221f01878781c56c34d2ef98bc7bd13160db",
+      "bytes": 749,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/porcelain.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "porcelain asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "905117315a2739c34840d767052cb228d5c2d36aa74b3b54e3f505e173b32047",
+      "bytes": 3982,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
+    },
+    {
+      "path": "custom_components/plumage/frontend/visual-packs/backgrounds/studio-orbit.png",
+      "group": "controller-background",
+      "category": "controller-background",
+      "description": "studio orbit asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "deterministic-gradient",
+        "record": "tools/generate_visual_backgrounds.py"
+      },
+      "sha256": "94c6d019b02110ce6508de4a18509e1fb4eef840437f57a83e8c69267de3b02f",
+      "bytes": 10382,
+      "size": [
+        480,
+        480
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 2,
+      "alpha_channel": false
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/cobalt.json",
@@ -2922,8 +3069,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "c95cd2294d437a3d91991bb9418e83072579177fa53d5a6bb1933a19ad21a821",
-      "bytes": 321100
+      "sha256": "e14c481b4395eef997d061178723a0fb7a13cb642b7f5e81258be270a74519cd",
+      "bytes": 401346
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/ember.json",
@@ -2940,8 +3087,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "1ca181f5954900b0e930a8578bc8f1457e31afd02bec385e25e99a684fa5b1ef",
-      "bytes": 321098
+      "sha256": "05d50e0646c40daa6bf3d43e992c5a5a45d948b1b802d836a7abecae380828ba",
+      "bytes": 399032
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/juniper.json",
@@ -2958,8 +3105,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "79e98e9cf2c4649b06e88cea8372026bf0c859530752eeed6442f96335a18295",
-      "bytes": 321103
+      "sha256": "8c76c1fb474f2a9f72f9722fd45cd83c6a5150ff7921ebdf8aa0d8bebb81204c",
+      "bytes": 366281
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/nest.json",
@@ -2976,8 +3123,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "5f51fed5e65dfa323b6ee4fed91eaf9629aba5b2bbb54736783a62941afb9e77",
-      "bytes": 321097
+      "sha256": "e0903672c31628481e17f52d11b4a09d5e9feeeaf1882e4c88290aaa0b133fcd",
+      "bytes": 322131
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/porcelain.json",
@@ -2994,8 +3141,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "48cc623a38eee4f2af4ade8fa47f9fb4bc112610ebe112bbbcbf1e464f293303",
-      "bytes": 321107
+      "sha256": "a740175322e6d75e863390db8cceeca561e53f4350a69d3ae010137d6d3967b6",
+      "bytes": 326453
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/studio-orbit.json",
@@ -3012,8 +3159,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "14014ec600623ec037f26568000536cf29687f169443d64fc8eee4c2babaff13",
-      "bytes": 546797
+      "sha256": "d3eadb8704afe4cef563974ee549051de9010855fe9ab2aef80c237f49e74b39",
+      "bytes": 563378
     }
   ],
   "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"

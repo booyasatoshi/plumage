@@ -21,6 +21,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import callback
 
 from .const import CONF_VISUAL_PACK, TOPIC_PREFIX
+from .configuration_chime import send as send_configuration_chime
 from .visual_pack_format import API, CHUNK_BYTES, MAX_BYTES, MAX_CATALOG_BYTES, MAX_PACKS, validate_definition
 
 ACK_SECONDS = 5
@@ -297,6 +298,7 @@ class VisualPacks:
             if not desired:
                 if self.reported.get("active") is not None or self.reported.get("state") != "idle":
                     await self._exchange(job, {"op": "reset"}, lambda report: report.get("active") is None)
+                    await send_configuration_chime(self.hass, self.entry.data["serial"], self.capabilities, job)
                 self.state = "idle"
                 return
             pack = self.catalog.get(desired)
@@ -315,6 +317,7 @@ class VisualPacks:
             if any(isinstance(row, dict) and row.get("sha256") == pack.sha256 for row in installed):
                 await self._exchange(job, {"op": "activate", "sha256": pack.sha256}, same)
                 self.state = "active"
+                await send_configuration_chime(self.hass, self.entry.data["serial"], self.capabilities, job)
                 return
             offered_chunk = limits.get("chunk_bytes", CHUNK_BYTES) if isinstance(limits, dict) else CHUNK_BYTES
             if type(offered_chunk) is not int or offered_chunk < 1:
@@ -339,6 +342,7 @@ class VisualPacks:
             self.state = "installing"
             await self._exchange(job, {"op": "commit", "activate": True}, same)
             self.state = "active"
+            await send_configuration_chime(self.hass, self.entry.data["serial"], self.capabilities, job)
         except asyncio.CancelledError:
             raise
         except Exception as error:

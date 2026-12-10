@@ -29,6 +29,8 @@ flowchart LR
 | Card model | `cards.py` | Entity states, card payloads, supported controls, value formatting and validated service requests |
 | Feed model | `feeds.py` | Current weather, forecasts, outdoor and room temperatures, local time zone |
 | Firmware progress feed | `firmware_update.py` | Read-only updater telemetry, byte counts, stage and contact/report ages |
+| Privacy report feed | `privacy.py` | Allowlisted configuration and passive socket evidence, receipt age and historical states |
+| Configuration confirmation | `configuration_chime.py` | One transient, capability-gated sound at intentional completion boundaries |
 | Glance and faces | `glance.py`, `faces.py` | Layouts, content, optional actions, conditions and preview data |
 | Timers | `focus.py` | Timer state and command integration |
 | Schedule interface | `schedule.py` | Existing native schedule model, supported writes and dashboard data |
@@ -73,16 +75,23 @@ coverage and the full API boundary.
 Thaw retains physical input, navigation, state/actions, thermostat regulation,
 sensor/wake/power handling, security prompts, offline behavior and reusable
 renderer primitives. A missing scene falls through to the built-in renderer.
-The familiar six firmware themes remain a recovery/older-firmware path. Native
-climate scenes retain room-photo compositing, HVAC status and fan animation;
-complex interactive lists and security scenes retain their existing behavior.
+Thaw 1.6.1 removes firmware-owned named themes and compiled controller artwork;
+older builds may still expose those legacy choices. Generic climate scenes
+retain room-photo compositing, HVAC status and fan animation, while complex
+interactive lists and security scenes retain their established behavior.
 
-The existing Lua engine runs downloadable **native home-dial** programs in
-`nlclient`'s drawing context. Its home scene is not the controller card model.
-It stays on the Nest for local/offline rendering, independently of the controller
-pack API. Reusing the local MQTT transport, chunk acknowledgements and durable
-replacement helper gives controller packs the existing transaction conventions
-without extending arbitrary program execution into every control screen.
+Older firmware can also provide a Lua native-home-dial engine. That legacy
+mechanism is separate from the external controller pack contract and is not
+required by current Plumage appearances. Current content keeps drawing data in
+Plumage while Thaw retains bounded, reusable primitives and native controls.
+
+All seven supplied packs include a 480-by-480 PNG as
+`images["native-background"]`. Thaw 1.7.0 advertises
+`native_background_image: true`; generic native composition then uses those
+exact pixels as its material layer. The image obeys existing API 1 resource
+bounds. No named theme enum, firmware PNG catalogue or new script engine is
+introduced. Browser composition reads the same resource. A photo is composited
+once above it, followed by the shared header contrast overlay and live content.
 
 The integration keeps desired selection separate from device status. Transfers
 require an explicit boolean `visual_packs` capability and renderer API 1, not an
@@ -110,7 +119,8 @@ continue to control who can issue device commands.
 | New vector glyphs/custom fonts/PNG graphics | Bounded data in visual pack | Pack definitions override named glyphs; embedded resources remain fallback |
 | Catalogue illustration | Existing referenced PNG path | Preserved `set/art/@artwork/<slug>` dynamic catalogue |
 | Album cover, room photo, camera snapshot | Existing separate image paths | Live `$art`/`$photo` scene bindings or native compositing |
-| Native home dial | Existing Lua theme installer | Existing native Lua runtime, separate from controller packs |
+| Generic native material | Pack-owned `native-background` PNG | Capability-gated background behind stable native composition |
+| Legacy native home dial | Older firmware's Lua mechanism | Separate legacy capability, not required by current controller packs |
 | New renderer primitive or hardware action | Thaw code | Requires an appropriate runtime/firmware update |
 
 The exported 4,298-symbol reference catalogue is still reference data. Authors
@@ -127,7 +137,9 @@ device, stopping at the first assigned area. No assignment is inferred from a
 room name and no area is changed as a side effect.
 
 The selected scene is fitted into the upper 330 rows of a 480 by 480 RGBA
-image, with a smooth alpha fade between rows 250 and 330. The browser and
+image, with a smooth alpha fade between rows 230 and 280. Compatible generic
+composition adds a smooth top contrast overlay, strongest above row 96 and
+fading out by row 170, to keep the room heading legible. The browser and
 Thaw's native climate renderer composite that image once over their active theme and clip the
 result to the circular screen. Prepared RGBA PNGs are limited to 240 KiB,
 leaving room for the topic and packet headers within older clients' 256 KiB
@@ -155,6 +167,22 @@ source. Native outdoor temperature and humidity feeds and the preview/glance
 model use the selected readings; additional observations are carried in the
 weather payload. Thaw renders only the fields its installed screen supports.
 A user can always choose a measurement itself as a sensor card or glance line.
+
+Main Weather Glance and custom Weather faces carry explicit condition
+`artwork` slugs. Catalogue discovery occurs after the complete screen graph,
+including standalone Glance, is built. Referenced PNGs are published before
+retained UI or temporary Glance trials. Only needed current conditions are
+sent, each within 240 KiB, and broker reconnect clears the send cache. Thaw
+1.6.1 resolves those dynamic references and its native weather compositor can
+animate supplied pixels without a compiled illustration fallback.
+
+Thaw 1.7.0 adds the `glance_line_artwork` capability and an optional generic
+`glance.lines[].artwork` reference. Weather-now lines receive a condition slug;
+recursive catalogue discovery supplies the referenced PNG before the UI. Native
+composition draws its 44-pixel image in the existing 56-pixel icon slot and
+retains icon-string fallback for unavailable images or older runtimes. The
+vendor `nlclient` weather view consumes the local forecast service and its own
+stock resource names; it remains outside the controller artwork cache.
 
 An outdoor weather measurement is separate from an external room temperature
 used for regulation. A real Nest temperature sensor paired to the thermostat is
@@ -224,6 +252,39 @@ explicit offline reports retain the last observations rather than manufacturing
 a new update result. Unchanged progress or lost telemetry alone cannot establish
 that a thermostat is unusable. Older firmware without this record retains its
 existing update controls and busy-state display.
+
+## Privacy evidence and confirmation feedback
+
+The optional schema-1 `privacy_report` capability declares the fixed `privacy`
+topic, a 60-second sampling interval and a 180-second stale threshold. Plumage
+subscribes read-only. Its 64 KiB input limit and field/value allowlists exclude
+raw errors, unknown keys, credential values, account identifiers and URLs with
+secrets. Credential fields contain only present/absent/unknown enums. The panel
+exposes at most 32 validated socket peers and explicitly marks consumer or
+producer truncation.
+
+Configuration reports describe local files and configured endpoints. Passive
+Linux socket tables describe a bounded, non-atomic snapshot with coverage and
+best-effort fixed process labels. They do not prove outbound initiation,
+completed flows, packet/byte counts, remote ownership or firewall enforcement.
+Account association remains unchecked. Binary connectivity-string scans carry
+their own timestamp and once-per-monitor sampling qualifier.
+
+The report view separates monotonic HA receipt age from device publication and
+sample timestamps. Retained, stale, offline, invalid and clock-unknown states
+remain explicit; a plausible device clock and current live receipt are needed
+to call a report fresh. Boot identity and uptime order samples; duplicate,
+out-of-order or retained packets cannot restore current status after reconnect,
+and unknown ordering remains visible. This inventory performs no Google request, credential
+mutation or network-policy change. See [Device privacy](DEVICE_PRIVACY.md).
+
+`configuration_chime` is a separate schema-1 capability. Intentional changed
+saves receive a short-lived unique action ID. Once the complete matching
+configuration/artwork publication finishes, Plumage sends a nonretained
+`set/configuration_applied` command. Explicit appearance selections wait for an
+acknowledged matching active hash. Background refreshes, polling and reconnect
+reconciliation create no pending action. Failure of confirmation delivery does
+not turn a completed save into an error. Thaw 1.7.0 supplies both capabilities.
 
 ## Versions and release boundaries
 

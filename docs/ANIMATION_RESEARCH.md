@@ -30,14 +30,17 @@ facts, not a new physical-device verification.
 
 Those native effects require a scene that preserves native composition. A
 fully declarative replacement disables fixed-position effects so they cannot
-overpaint the replacement layout. Weather motion additionally requires the
-Weather glance layout, no replacement photograph/artwork, and an undimmed
-presentation. The six familiar packs preserve the native glance; Studio Orbit
-has its own declarative glance. Their replacement lighting layouts currently
+overpaint the replacement layout. Weather motion requires the Weather glance
+layout and an undimmed presentation. In Thaw 1.5.1 it additionally required no
+replacement artwork; Thaw 1.6.1 accepts supplied external weather pixels and
+uses them for cloud drift while retaining its rain/snow effects. All seven
+supplied packs preserve native Glance composition, including Studio Orbit, so
+selected layouts and eligible weather effects remain effective. Their
+replacement lighting layouts currently
 use static imagery, so the existence of native lighting effects does not mean
 every installed pack displays them.
 [Runtime boundary](https://github.com/booyasatoshi/thaw/blob/v1.5.1/docs/controller-visual-packs.md),
-[effect eligibility](https://github.com/booyasatoshi/thaw/blob/v1.5.1/crates/nestlocal/src/ui/artmotion.rs).
+[current external-art effects](https://github.com/booyasatoshi/thaw/blob/v1.6.1/crates/nestlocal/src/ui/artmotion.rs).
 
 Renderer API 1 supports vector paths, icons, circles, rectangles, lines, text,
 PNG resources, conditions and read-only values. Positions, size, color and
@@ -62,6 +65,16 @@ cards resolve their actual entity icon rather than always drawing a list icon.
 These are supported content changes. The existing selected pack IDs and user
 options are retained; each updated pack has a new content version/hash.
 
+Plumage 1.5.0 also supplies condition references and retained PNGs to standalone
+Weather Glance, custom Weather faces and temporary trials. Thaw 1.6.1 already
+resolves those references; the integration repair restores the intended
+external imagery after compiled controller illustrations were removed. Native
+effect eligibility remains separate from delivery of an image. Thaw 1.7.0
+also accepts optional line-artwork references, restoring the same external PNGs
+beside Weather-now text in the existing icon slots. That small image is static;
+the native effects described above apply to eligible full Weather views. The
+vendor-native weather screen retains its separate resource path.
+
 ## Calculation
 
 A complete 480-by-480 RGBA frame occupies 921,600 bytes (about 0.88 MiB).
@@ -72,10 +85,11 @@ compositor; it predicts neither achievable frame rate nor battery endurance.
 
 ## Remaining evidence gaps and implementation direction
 
-A coordinated Thaw update is removing firmware-owned named theme presets while
-retaining the external pack contract and generic native animation primitives.
-This Plumage change keeps the existing pack scene compositions and does not
-claim that new custom weather or brightness animation has been deployed.
+Thaw 1.6.1 removed firmware-owned named theme presets and compiled controller
+illustrations while retaining external packs, supplied PNGs and generic native
+animation primitives. Thaw 1.7.0 adds a generic pack-background primitive; it
+does not add an arbitrary animation timeline. Plumage keeps the established
+pack compositions and uses the existing eligible weather effects.
 Enabling existing effects in a native-only light scene is possible, but also
 changes that pack's lighting composition; a pack-specific effect attachment
 would preserve the current layout.

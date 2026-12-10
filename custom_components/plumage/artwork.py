@@ -27,6 +27,48 @@ CATALOG = frozenset(
 )
 
 
+def weather_slug(condition: Any) -> str | None:
+    """The shared current-condition illustration, without guessing missing weather."""
+    if not isinstance(condition, str):
+        return None
+    return {
+        "sunny": "weather-sunny",
+        "clear-night": "weather-clear-night",
+        "partlycloudy": "weather-partly-cloudy",
+        "cloudy": "weather-overcast",
+        "rainy": "weather-rain",
+        "pouring": "weather-rain",
+        "snowy": "weather-snow",
+        "snowy-rainy": "weather-sleet",
+        "lightning": "weather-lightning",
+        "lightning-rainy": "weather-thunder",
+        "fog": "weather-fog",
+        "hail": "weather-hail",
+        "windy": "weather-wind",
+        "windy-variant": "weather-wind",
+        "exceptional": "weather-heat-alert",
+    }.get(condition)
+
+
+def decorate_glance(shown: dict[str, Any]) -> dict[str, Any]:
+    """Weather faces use supplied catalogue pixels, including standalone Glance."""
+    weather = shown.get("weather")
+    slug = weather_slug(weather.get("condition")) if isinstance(weather, Mapping) else None
+    if slug is None:
+        return shown
+    out = dict(shown)
+    if shown.get("layout") == "weather":
+        out["artwork"] = slug
+    if isinstance(shown.get("lines"), list):
+        # Optional protocol field: older firmware keeps its icon; compatible
+        # firmware uses the same supplied pixels in its small line icon slot.
+        out["lines"] = [
+            {**line, "artwork": slug} if isinstance(line, Mapping) and line.get("kind") == "weather" else line
+            for line in shown["lines"]
+        ]
+    return out
+
+
 def resolve(
     entity_id: str,
     state: str = "",
@@ -62,23 +104,7 @@ def resolve(
     suffix = "open" if opened else "closed"
 
     if domain == "weather":
-        return {
-            "sunny": "weather-sunny",
-            "clear-night": "weather-clear-night",
-            "partlycloudy": "weather-partly-cloudy",
-            "cloudy": "weather-overcast",
-            "rainy": "weather-rain",
-            "pouring": "weather-rain",
-            "snowy": "weather-snow",
-            "snowy-rainy": "weather-sleet",
-            "lightning": "weather-lightning",
-            "lightning-rainy": "weather-thunder",
-            "fog": "weather-fog",
-            "hail": "weather-hail",
-            "windy": "weather-wind",
-            "windy-variant": "weather-wind",
-            "exceptional": "weather-heat-alert",
-        }.get(state, "weather-cloudy")
+        return weather_slug(state) or "weather-cloudy"
     if has("keypad", "pinpad", "dialpad", "pin pad"):
         return "pin-pad"
     if domain in ("sensor", "binary_sensor", "event", "update"):
