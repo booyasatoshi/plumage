@@ -64,7 +64,9 @@ fallback scenes still use their existing browser approximation.
 ## Cards, controls and information
 
 Use the Cards tab to select entities, reorder them, rename cards for the Nest,
-and preview an open card. The thermostat's own card can occupy its own position;
+and preview an open card. With Thaw 1.7.1, press once to select a primary
+control, turn to adjust and press again to finish; long press opens optional
+actions. The thermostat's own card can occupy its own position;
 settings and features follow the capabilities advertised by the installed build.
 
 The sidebar is the main editor for each Nest. **Cards** chooses controls and

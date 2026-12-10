@@ -88,26 +88,30 @@ const RING = {
     ["Long press", "Additional power, color, warmth and individual-light controls, where supported"],
   ],
   switch: [
-    ["Hold", "On / off"],
-    ["Press", "Its menu"],
+    ["Press once", "Open power controls"],
+    ["Long press", "Additional controls"],
   ],
   input_boolean: [
-    ["Hold", "On / off"],
-    ["Press", "Its menu"],
+    ["Press once", "Open power controls"],
+    ["Long press", "Additional controls"],
   ],
   fan: [
-    ["Turn", "Speed, where it has one"],
-    ["Hold", "On / off"],
-    ["Press", "Its menu: on / off, and direction, oscillate and presets where it has them"],
+    ["Press once", "Open speed or power controls"],
+    ["Turn", "Adjust speed, where supported"],
+    ["Press again", "Finish adjusting"],
+    ["Long press", "Power, direction, oscillation and presets where supported"],
   ],
   climate: [
-    ["Turn", "Target temperature"],
-    ["Press", "Its menu: mode, and presets, fan and swing where it has them"],
+    ["Press once", "Open temperature adjustment"],
+    ["Turn", "Adjust target temperature"],
+    ["Press again", "Finish adjusting"],
+    ["Long press", "Mode, presets, fan and swing where supported"],
   ],
   media_player: [
-    ["Turn", "Volume, where supported"],
-    ["Hold", "Play / pause"],
-    ["Press", "Its menu: playback and power where supported"],
+    ["Press once", "Open volume or playback controls"],
+    ["Turn", "Adjust volume, where supported"],
+    ["Press again", "Finish adjusting"],
+    ["Long press", "Playback and power controls where supported"],
     ["Behind the dial", "Album art"],
   ],
   scene: [
@@ -1554,7 +1558,7 @@ function porcelainCard(f, card, ctx = {}) {
     unit = card.volume == null ? "" : "%";
     secondary = "Volume";
     fraction = card.volume == null ? null : alongRing(card.volume, card.volume_limits);
-    footer = card.title || "Hold to play or pause";
+    footer = card.title || (card.volume != null ? "Press once, then turn for volume" : "Press for playback controls");
     if (card.artist && card.title) footer = `${card.title} · ${card.artist}`;
   } else if (kind === "fan") {
     category = "Airflow";
@@ -1566,7 +1570,7 @@ function porcelainCard(f, card, ctx = {}) {
     const stop = card.on && card.speeds?.find((speed) => (card.percentage ?? 0) <= speed.value);
     secondary = stop ? capitalise(stop.label) : "";
     fraction = !card.on ? 0 : card.percentage == null ? 1 : alongRing(card.percentage, card.percentage_limits);
-    footer = card.on ? "Turn to adjust · Hold to turn off" : "Hold to turn on";
+    footer = card.speedable ? "Press once, then turn for speed" : "Press for power controls";
   } else if (kind === "cover") {
     category = "Shades & access";
     icon = card.icon || "mdi:blinds";
@@ -4295,7 +4299,7 @@ class PlumagePanel extends HTMLElement {
       const old = this._current.protocol != null && this._current.protocol < 21;
       return `<div class="group"><div class="muted small">Available media controls</div>
         <div class="capabilities">${["Playback", ...(card?.volume != null ? ["Volume"] : []), ...power].map((label) => `<span class="chip">${label}</span>`).join("")}</div>
-        <p class="muted small">${power.length ? "On the Nest, press to open this player’s menu, then choose Turn on or Turn off. Playback actions are shown where the player supports them." : "This entity does not advertise remote power controls. Its playback actions are shown where supported."}</p>
+        <p class="muted small">${power.length ? "Press once to open volume or playback controls. Turn adjusts volume where supported; press again finishes. Long press for playback and power controls." : "Press once to open volume or playback controls. Long press for additional playback actions where supported; this entity does not advertise remote power controls."}</p>
         ${old && power.length ? '<div class="banner warn inline">Power controls need this Nest’s firmware update. They become available over Wi-Fi after it is installed.</div>' : ""}</div>`;
     }
     return "";

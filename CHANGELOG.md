@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+
+- Align fan, volume, switch and temperature hints with the same direct primary
+  control flow: press to select, turn to adjust, press to finish, and long press
+  for optional actions on Thaw 1.7.1.
+
 ## 1.5.1
 
 - Keep room photos across the full screen and use a broad, lower fade into the
