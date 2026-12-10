@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Softer room photos and direct controls 1.5.1
+
+Room photos now fill the circle and blend gradually from row 300 to the bottom
+edge, with no large solid lower panel. White outlined photo labels preserve
+contrast. Studio Orbit uses the same native thermostat composition. Weather
+source explanations identify what is rendered and what requires a sensor screen
+or Glance line; primary-control help describes the direct adjustment flow.
+
 ## External appearance parity and device evidence 1.5.0
 
 All seven controller packs now carry their own 480-pixel material-background

@@ -136,8 +136,10 @@ its physical device, its climate entity and then its linked Plumage cards
 device, stopping at the first assigned area. No assignment is inferred from a
 room name and no area is changed as a side effect.
 
-The selected scene is fitted into the upper 330 rows of a 480 by 480 RGBA
-image, with a smooth alpha fade between rows 230 and 280. Compatible generic
+The selected scene fills a 480 by 480 RGBA image. Photo alpha stays opaque
+through row 300, then fades smoothly to zero at row 480. There is no solid
+lower appearance panel. Photo foreground uses white labels with thin dark
+outlines on compatible firmware. Compatible generic
 composition adds a smooth top contrast overlay, strongest above row 96 and
 fading out by row 170, to keep the room heading legible. The browser and
 Thaw's native climate renderer composite that image once over their active theme and clip the
