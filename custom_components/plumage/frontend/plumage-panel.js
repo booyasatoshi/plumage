@@ -2622,11 +2622,25 @@ class PlumagePanel extends HTMLElement {
     this._visualDefinitions = new Map();
     this._liveStatus = new Map();
     this._statusInFlight = false;
+    this._renderPending = false;
+    this._userEventDepth = 0;
+    this._pointerUntil = 0;
+    this._controlUntil = 0;
+    this._openPickers = new Set();
     this._statusEpoch = 0;
     this._firmwareSnapshots = new Map();
     this._firmwareRequests = new Map();
     this._firmwarePollErrors = new Map();
     this._entryLink = () => this._followEntryLink();
+    this._pointerReleased = () => {
+      this._pointerUntil = 0;
+      this._queueRender(0);
+    };
+    this._windowBlurred = () => {
+      this._pointerUntil = 0;
+      this._controlUntil = 0;
+      this._queueRender(0);
+    };
     this._statusVisible = () => {
       if (!document.hidden) {
         this._liveStatus.clear();
@@ -2658,21 +2672,32 @@ class PlumagePanel extends HTMLElement {
     } catch (_) {
       this._look = "aurora";
     }
-    this.shadowRoot.addEventListener("click", (e) => this._click(e));
-    this.shadowRoot.addEventListener("input", (e) => this._input(e));
-    this.shadowRoot.addEventListener("change", (e) => this._input(e));
-    this.shadowRoot.addEventListener("value-changed", (e) => this._picked(e));
-    this.shadowRoot.addEventListener("keydown", (e) => this._key(e));
+    this.shadowRoot.addEventListener("click", (e) => this._userEvent(e, () => this._click(e)));
+    this.shadowRoot.addEventListener("input", (e) => this._userEvent(e, () => this._input(e)));
+    this.shadowRoot.addEventListener("change", (e) => this._userEvent(e, () => this._input(e)));
+    this.shadowRoot.addEventListener("value-changed", (e) => this._userEvent(e, () => this._picked(e)));
+    this.shadowRoot.addEventListener("keydown", (e) => this._userEvent(e, () => this._key(e)));
+    this.shadowRoot.addEventListener("pointerdown", (e) => {
+      this._pointerUntil = Date.now() + 30000;
+      this._rememberControl(e);
+    }, { capture: true });
+    this.shadowRoot.addEventListener("focusin", (e) => this._rememberControl(e));
+    this.shadowRoot.addEventListener("picker-opened", (e) => {
+      const picker = e.composedPath().find((element) => element.dataset?.pick);
+      if (picker) this._openPickers.add(picker);
+    });
+    this.shadowRoot.addEventListener("picker-closed", (e) => {
+      const picker = e.composedPath().find((element) => element.dataset?.pick);
+      if (picker) this._openPickers.delete(picker);
+      this._controlUntil = 0;
+      this._queueRender(0);
+    });
     this.shadowRoot.addEventListener("dragstart", (e) => this._dragStart(e));
     this.shadowRoot.addEventListener("dragover", (e) => this._dragOver(e));
     this.shadowRoot.addEventListener("drop", (e) => this._dropped(e));
     this.shadowRoot.addEventListener("dragend", () => this._dragEnd());
-    // A redraw held while a picker was in use: drawn once it's left.
-    this.shadowRoot.addEventListener("focusout", () =>
-      setTimeout(() => {
-        if (this._held && !this._picking()) this._render();
-      }),
-    );
+    // Let the browser finish a click/choice before applying queued live updates.
+    this.shadowRoot.addEventListener("focusout", () => this._queueRender(0));
   }
 
   set hass(hass) {
@@ -2741,6 +2766,9 @@ class PlumagePanel extends HTMLElement {
     this._statusAt = 0;
     document.addEventListener("visibilitychange", this._statusVisible);
     window.addEventListener("location-changed", this._entryLink);
+    document.addEventListener("pointerup", this._pointerReleased, true);
+    document.addEventListener("pointercancel", this._pointerReleased, true);
+    window.addEventListener("blur", this._windowBlurred);
     this._statusTimer = setInterval(() => this._pollStatus(), 2000);
     this._firmwareTimer = setInterval(() => this._refreshFirmwareProgress(), 1000);
     this._pollStatus();
@@ -2751,6 +2779,14 @@ class PlumagePanel extends HTMLElement {
     clearInterval(this._firmwareTimer);
     document.removeEventListener("visibilitychange", this._statusVisible);
     window.removeEventListener("location-changed", this._entryLink);
+    document.removeEventListener("pointerup", this._pointerReleased, true);
+    document.removeEventListener("pointercancel", this._pointerReleased, true);
+    window.removeEventListener("blur", this._windowBlurred);
+    clearTimeout(this._renderTimer);
+    this._renderTimer = null;
+    this._pointerUntil = 0;
+    this._controlUntil = 0;
+    this._openPickers.clear();
     this._statusEpoch += 1;
     this._liveStatus.clear();
     for (const timer of this._themeTimers.values()) clearTimeout(timer);
@@ -2964,6 +3000,7 @@ class PlumagePanel extends HTMLElement {
     if (!g.calendars) g.calendars = g.calendar ? [g.calendar] : [];
     delete g.calendar;
     if (g.night.level == null) g.night.level = 60;
+    this._draftEntryId = t?.entry_id;
     this._saved = this._fingerprint(this._draft);
     if (!keepSelection) this._sel = order.indexOf(THERMO);
     this._sel = Math.max(0, Math.min(this._sel, order.length - 1));
@@ -3170,8 +3207,10 @@ class PlumagePanel extends HTMLElement {
     if (this._metadataBusy || Date.now() - (this._metadataAt || 0) < 2000) return;
     this._metadataBusy = true;
     this._metadataAt = Date.now();
+    const settingsRevision = this._settingsRevision || 0;
     try {
       const result = await this._hass.callWS({ type: "plumage/thermostats" });
+      if (settingsRevision !== (this._settingsRevision || 0)) return;
       const entryId = this._current?.entry_id;
       const wasLoaded = this._current?.loaded;
       if (result.thermostats?.length) {
@@ -3190,6 +3229,10 @@ class PlumagePanel extends HTMLElement {
       // Existing card controls remain usable during a metadata refresh.
     } finally {
       this._metadataBusy = false;
+      if (settingsRevision !== (this._settingsRevision || 0) && this.isConnected) {
+        this._metadataAt = 0;
+        setTimeout(() => this._refreshMetadata(), 0);
+      }
     }
   }
 
@@ -3236,8 +3279,9 @@ class PlumagePanel extends HTMLElement {
     this._busy = true;
     this._error = "";
     this._render();
-    const d = this._draft;
-    const entities = this._entities();
+    const d = JSON.parse(JSON.stringify(this._draft));
+    const entities = this._entities(d);
+    this._settingsRevision = (this._settingsRevision || 0) + 1;
     const pinWrong = this._pinWrong();
     if (pinWrong) {
       this._busy = false;
@@ -3251,7 +3295,7 @@ class PlumagePanel extends HTMLElement {
         entry_id: t.entry_id,
         entities,
         wake: d.wake,
-        thermostat: this._place(),
+        thermostat: this._place(d),
         wake_device: entities.includes(d.wake_device) ? d.wake_device : null,
         glance: d.far === "glance",
         far: d.far,
@@ -3277,16 +3321,16 @@ class PlumagePanel extends HTMLElement {
               },
             ]),
         ),
-        limits: this._limitsFor(entities),
+        limits: this._limitsFor(entities, d),
         glance_settings: d.glance,
-        faces: this._facesOf(),
+        faces: this._facesOf(d),
         focus: d.focus,
         cameras: Object.fromEntries(
           Object.entries(d.cameras).filter(([k, v]) => entities.includes(k) && v.show_name === false),
         ),
         alert_sound: d.alert_sound,
         show_settings: d.show_settings,
-        rooms: this._roomsFor(entities),
+        rooms: this._roomsFor(entities, d),
         ...(d.pin_remove ? { settings_pin: null } : d.pin_new ? { settings_pin: d.pin_new } : {}),
       });
       const name = d.device_name.trim();
@@ -3297,9 +3341,31 @@ class PlumagePanel extends HTMLElement {
           name_by_user: name || null,
         });
       }
+      const target = this._thermostats?.find((item) => item.entry_id === t.entry_id);
+      if (target && saved.options) {
+        target.options = saved.options;
+        target.glance = JSON.parse(JSON.stringify(saved.options.glance_settings || d.glance));
+        target.faces = JSON.parse(JSON.stringify(saved.options.faces || d.faces));
+        target.focus = JSON.parse(JSON.stringify(saved.options.focus || d.focus));
+        target.name_by_user = name || null;
+      }
       this._busy = false;
-      this._flash(saved.reloading ? "Settings saved. Reconnecting Plumage…" : "Settings saved. Plumage will send them to the Nest.", 5000);
-      await this._load(true);
+      if (this._current?.entry_id === t.entry_id && this._draftEntryId === t.entry_id) {
+        // Acknowledge the submitted snapshot, never reset edits made while saving.
+        const baseline = { ...d, pin_set: !!saved.options?.settings_pin, pin_new: "", pin_again: "", pin_remove: false };
+        if (this._draft.pin_new === d.pin_new && this._draft.pin_again === d.pin_again && this._draft.pin_remove === d.pin_remove) {
+          this._draft.pin_set = baseline.pin_set;
+          this._draft.pin_new = "";
+          this._draft.pin_again = "";
+          this._draft.pin_remove = false;
+        }
+        this._saved = this._fingerprint(baseline);
+        this._flash(saved.reloading ? "Settings saved. Reconnecting Plumage…" : "Settings saved. Plumage will send them to the Nest.", 5000);
+      }
+      this._settingsRevision += 1;
+      this._metadataAt = 0;
+      this._refreshMetadata();
+      this._render();
     } catch (err) {
       this._busy = false;
       this._error = err?.message || String(err);
@@ -3673,27 +3739,127 @@ class PlumagePanel extends HTMLElement {
 
   // Rendering
 
-  // A picker of Home Assistant's (entity, icon) with the focus: open, or
-  // being typed in. Drawing the page again would throw it away.
+  _activeElements() {
+    const elements = [];
+    let active = this.shadowRoot.activeElement;
+    while (active) {
+      elements.push(active);
+      active = active.shadowRoot?.activeElement;
+    }
+    return elements;
+  }
+
+  _selectionControl(element) {
+    return element?.matches?.("select,input[list],[role=combobox],[role=listbox]") ||
+      /^(HA-.*(?:PICKER|SELECT|COMBO-BOX)|MWC-SELECT|VAADIN-COMBO-BOX)$/.test(element?.tagName || "");
+  }
+
+  _rememberControl(event) {
+    const path = event.composedPath?.() || [event.target];
+    const control = path.find((element) => this._selectionControl(element));
+    const picker = path.find((element) => element.dataset?.pick);
+    if (picker && ["pointerdown", "keydown"].includes(event.type))
+      this._pickerGesture = { picker, at: Date.now() };
+    if (control) {
+      this._interactionControl = control;
+      if (control.tagName !== "SELECT" || event.type === "pointerdown" ||
+          (event.type === "keydown" && ["ArrowDown", "ArrowUp", " ", "Enter", "F4"].includes(event.key))) {
+        this._controlUntil = Date.now() + 30000;
+        if (control.tagName === "SELECT") this._nativeSelectActive = control;
+      }
+    }
+  }
+
+  _controlOpen(control) {
+    if (!control?.isConnected) return false;
+    if (this._openPickers.has(control)) return true;
+    // :open follows the actual native popup, even while the pointer is in it.
+    try { if (control.matches(":open")) return true; } catch (_) { /* older browsers */ }
+    const opened = (element) => element?.getAttribute?.("aria-expanded") === "true" ||
+      ["expanded", "opened", "open"].some((name) => element?.hasAttribute?.(name));
+    if (opened(control)) return true;
+    const visit = (root) => {
+      if (!root) return false;
+      for (const element of root.querySelectorAll("*")) {
+        if (opened(element) || (element.shadowRoot && visit(element.shadowRoot))) return true;
+      }
+      return false;
+    };
+    return visit(control.shadowRoot);
+  }
+
+  // The selection popup is kept intact; closed focused controls can refresh.
   _picking() {
-    const at = this.shadowRoot.activeElement;
-    return !!at && /^HA-.*PICKER$/.test(at.tagName);
+    const active = this._activeElements();
+    const controls = active.filter((element) => this._selectionControl(element));
+    for (const picker of this._openPickers) {
+      if (picker.isConnected) controls.push(picker);
+      else this._openPickers.delete(picker);
+    }
+    if (this._interactionControl?.isConnected && !controls.includes(this._interactionControl))
+      controls.push(this._interactionControl);
+    for (const control of controls) {
+      if (this._controlOpen(control)) return true;
+      if (control.tagName === "SELECT") {
+        try {
+          // Supported browsers need no focus timeout after the menu closes.
+          control.matches(":open");
+          continue;
+        } catch (_) { /* focus/choice events cover older native select menus */ }
+        if (this._nativeSelectActive === control && active.includes(control) && Date.now() < this._controlUntil) return true;
+        continue;
+      }
+      if (active.includes(control) && Date.now() < this._controlUntil) return true;
+    }
+    return false;
+  }
+
+  _userEvent(event, callback) {
+    this._rememberControl(event);
+    if (["click", "change", "value-changed"].includes(event.type)) this._pointerUntil = 0;
+    if (["change", "value-changed"].includes(event.type)) { this._controlUntil = 0; this._nativeSelectActive = null; }
+    if (event.type === "keydown" && ["Escape", "Enter", "Tab"].includes(event.key)) { this._controlUntil = 0; this._nativeSelectActive = null; }
+    this._userEventDepth += 1;
+    try { return callback(); }
+    finally {
+      this._userEventDepth -= 1;
+      this._queueRender(0);
+    }
+  }
+
+  _queueRender(delay = 200) {
+    if (!this._renderPending || this._renderTimer != null || !this.isConnected) return;
+    this._renderTimer = setTimeout(() => {
+      this._renderTimer = null;
+      if (this._renderPending && this.isConnected) this._render();
+    }, delay);
   }
 
   // Lets go of a picker after its choice, so the page can be drawn again.
   _letGo() {
-    let at = this.shadowRoot.activeElement;
-    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-    at?.blur?.();
+    this._controlUntil = 0;
+    this._interactionControl = null;
+    this._pickerGesture = null;
+    const active = this._activeElements();
+    active.at(-1)?.blur?.();
+    this._queueRender(0);
   }
 
   _render() {
-    // Not while a row is dragged: that would drop it. Drawn as it lands.
     if (!this._hass || this._drag != null) return;
-    // Nor while a picker is in use: entities change all the time, and each
-    // redraw closed its list (#7). Drawn once it's left.
-    this._held = this._picking();
-    if (this._held) return;
+    const popup = this._picking();
+    const gesture = Date.now() < this._pointerUntil;
+    const dialog = this._adding || this._roleAsk;
+    // Polls keep models fresh without replacing a menu, dialog or pressed row.
+    // User actions may update the dialog itself after their choice completes.
+    if (popup || (gesture && !this._userEventDepth) || (dialog && !this._userEventDepth)) {
+      this._renderPending = true;
+      this._saveBarOnly();
+      this._refreshFirmwareProgress();
+      if (!dialog || popup || gesture) this._queueRender();
+      return;
+    }
+    this._renderPending = false;
     const t = this._current;
     let body;
     if (!this._thermostats) body = `<div class="empty">Loading…</div>`;
@@ -3701,11 +3867,30 @@ class PlumagePanel extends HTMLElement {
       body = `<div class="empty"><h2>No thermostat yet</h2><p>Add the Plumage integration for your Nest first.</p>
       <a class="btn solid" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Plumage integration</a></div>`;
     else body = this._tabs() + this._banner() + this._tabBody();
+    const markup = `<style>${STYLE}</style>${this._toolbar()}<div class="content">${body}</div>${this._saveBar()}${this._adding ? this._addDialog() : ""}${this._roleAsk ? this._roleDialog() : ""}`;
+    if (markup === this._renderedMarkup) {
+      this._refreshFirmwareProgress();
+      return;
+    }
     const scroll = this.shadowRoot.querySelector(".content")?.scrollTop || 0;
+    const dialogKey = JSON.stringify([this._query, this._cardFilter, this._domains]);
+    const resultsScroll = dialogKey === this._renderedDialogKey ? this.shadowRoot.querySelector(".results")?.scrollTop : 0;
+    const disclosures = [...this.shadowRoot.querySelectorAll("details")].map((element) => ({
+      label: element.querySelector("summary")?.textContent,
+      open: element.open,
+    }));
     const focus = this._focusKey();
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style>${this._toolbar()}<div class="content">${body}</div>${this._saveBar()}${this._adding ? this._addDialog() : ""}${this._roleAsk ? this._roleDialog() : ""}`;
+    this.shadowRoot.innerHTML = markup;
+    this._renderedMarkup = markup;
+    this._renderedDialogKey = dialogKey;
     const content = this.shadowRoot.querySelector(".content");
     if (content) content.scrollTop = scroll;
+    const results = this.shadowRoot.querySelector(".results");
+    if (results && resultsScroll != null) results.scrollTop = resultsScroll;
+    for (const element of this.shadowRoot.querySelectorAll("details")) {
+      const previous = disclosures.find((item) => item.label === element.querySelector("summary")?.textContent);
+      if (previous) element.open = previous.open;
+    }
     this._wirePickers();
     for (const image of this.shadowRoot.querySelectorAll("img[data-art-fallback]")) {
       const fallback = () => {
@@ -3723,27 +3908,30 @@ class PlumagePanel extends HTMLElement {
 
   // A picker's value and domains can't be attributes: set once drawn.
   _wirePickers() {
+    this._wiringPickers = true;
+    try {
     for (const picker of this.shadowRoot.querySelectorAll("ha-entity-picker[data-pick]")) {
       picker.hass = this._hass;
       picker.includeDomains = picker.dataset.domain.split(",");
       if (picker.dataset.class) {
         picker.entityFilter = (state) => this._matchesDeviceClass(state, picker.dataset.class);
       }
-      picker.value = picker.dataset.value || "";
+      if (picker.value !== (picker.dataset.value || "")) picker.value = picker.dataset.value || "";
       picker.label = picker.dataset.label;
       picker.disabled = picker.hasAttribute("data-disabled");
     }
     for (const picker of this.shadowRoot.querySelectorAll("ha-icon-picker[data-pick]")) {
       picker.hass = this._hass;
-      picker.value = picker.dataset.value || "";
+      if (picker.value !== (picker.dataset.value || "")) picker.value = picker.dataset.value || "";
       picker.label = picker.dataset.label;
       // Its value-changed doesn't bubble (unlike the entity picker's), so
       // the panel's own listener never hears it: heard on the picker itself.
       if (!picker._plumageHeard) {
         picker._plumageHeard = true;
-        picker.addEventListener("value-changed", (e) => this._picked(e));
+        picker.addEventListener("value-changed", (e) => this._userEvent(e, () => this._picked(e)));
       }
     }
+    } finally { this._wiringPickers = false; }
   }
 
   _matchesDeviceClass(state, deviceClass) {
@@ -3772,16 +3960,17 @@ class PlumagePanel extends HTMLElement {
   _focusKey() {
     const el = this.shadowRoot.activeElement;
     if (!el) return null;
-    return { id: el.id, act: el.dataset?.act, i: el.dataset?.i, start: el.selectionStart, end: el.selectionEnd };
+    return { id: el.id, tag: el.tagName, data: { ...el.dataset }, start: el.selectionStart, end: el.selectionEnd };
   }
 
   _restoreFocus(f) {
     if (!f) return;
     let el = f.id ? this.shadowRoot.getElementById(f.id) : null;
-    if (!el && f.act)
-      el = this.shadowRoot.querySelector(`[data-act="${f.act}"]${f.i != null ? `[data-i="${f.i}"]` : ""}`);
+    if (!el && f.tag && Object.keys(f.data || {}).length)
+      el = [...this.shadowRoot.querySelectorAll(f.tag)].find((candidate) =>
+        Object.entries(f.data).every(([key, value]) => candidate.dataset[key] === value));
     if (!el) return;
-    el.focus();
+    el.focus({ preventScroll: true });
     if (f.start != null && el.setSelectionRange) {
       try {
         el.setSelectionRange(f.start, f.end);
@@ -6184,15 +6373,31 @@ class PlumagePanel extends HTMLElement {
     const bar = this.shadowRoot.querySelector(".savebar");
     const html = this._saveBar();
     if (bar && !html) bar.remove();
-    else if (!bar && html) this.shadowRoot.insertAdjacentHTML("beforeend", html);
+    else if (!bar && html) {
+      const template = document.createElement("template");
+      template.innerHTML = html;
+      this.shadowRoot.append(template.content);
+    } else if (bar && html) {
+      const save = bar.querySelector('[data-act="save"]');
+      const revert = bar.querySelector('[data-act="revert"]');
+      if (save) { save.disabled = !!this._busy; save.textContent = this._busy ? "Saving…" : "Save"; }
+      if (revert) revert.disabled = !!this._busy;
+    }
   }
 
   _picked(e) {
     const key = e.target?.dataset?.pick;
-    if (!key) return;
+    if (!key || this._wiringPickers || !e.detail || !Object.hasOwn(e.detail, "value")) return;
+    const value = e.detail.value;
+    if (value != null && typeof value !== "string") return;
+    if (value == null) {
+      const gesture = this._pickerGesture;
+      const intentionalClear = gesture?.picker === e.target && Date.now() - gesture.at < 30000 && !e.target.value;
+      if (!intentionalClear) return;
+    }
     e.stopPropagation();
     this._letGo();
-    this._choose(key, e.detail?.value || "");
+    this._choose(key, value || "");
   }
 
   _choose(key, value) {
@@ -6271,6 +6476,7 @@ class PlumagePanel extends HTMLElement {
   }
 
   _key(e) {
+    if (e.key === "Escape" && this._activeElements().some((element) => this._selectionControl(element) && this._controlOpen(element))) return;
     if (e.key === "Escape" && (this._adding || this._roleAsk)) {
       this._adding = false;
       this._roleAsk = false;

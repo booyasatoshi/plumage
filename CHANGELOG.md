@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2
+
+- Keep open dropdowns, entity pickers and the Add a card dialog stable during
+  background updates, preserving scroll, focus and the first click.
+- Preserve Weather and Glance drafts through refreshes, ignore transient empty
+  selector events, and acknowledge saves only after successful submission.
+
 ## 1.4.1
 
 - Rebuild Display as one aligned workspace with Wake behavior, Glance, Weather

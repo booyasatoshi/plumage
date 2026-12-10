@@ -117,6 +117,10 @@ they are not a second card editor. Use the Device tab's links when those
 advanced controls are needed. Existing entity IDs, areas and automation
 references remain unchanged.
 
+Background updates preserve open selectors and Add a card list position.
+Weather and Glance changes remain drafts until Save succeeds; failed saves
+keep the draft available to retry.
+
 ## Wake, presence and glance
 
 These settings share the **Display** tab with weather sources. Its section

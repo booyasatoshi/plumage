@@ -6,6 +6,13 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Stable editor interactions 1.4.2
+
+Background status and preview updates preserve open menus, Add a card scroll
+position and the first click. Weather and Glance retain unsaved changes, ignore
+transient selector hydration events and acknowledge only a successful save.
+Changes made while a save is in progress remain available as a new draft.
+
 ## Display workspace and privacy disclosure 1.4.1
 
 Display now opens one aligned section at a time: Wake behavior, Glance,
