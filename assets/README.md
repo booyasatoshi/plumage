@@ -1,6 +1,6 @@
 # Plumage asset library
 
-Browse all **95 dimensional PNGs**, **21 SVG illustrations**, **6 themes**, the Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.
+Browse all **96 dimensional PNGs**, **21 SVG illustrations**, **6 themes**, the Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.
 
 [Complete file inventory and SHA-256 hashes](catalog.json) · [Artwork provenance and retained prompts](../custom_components/plumage/frontend/artwork/catalog.json) · [Theme definitions](../custom_components/plumage/frontend/themes/catalog.json)
 
@@ -12,7 +12,7 @@ Browse all **95 dimensional PNGs**, **21 SVG illustrations**, **6 themes**, the 
 
 ## Themes
 
-The six native fallback presets remain available. Installable controller visual packs below own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.
+The six reference palettes are listed below; native fallback choices depend on the installed firmware. Installable controller visual packs own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.
 
 | Theme | Stable preview ID | Appearance |
 | --- | --- | --- |
@@ -29,19 +29,19 @@ The six native fallback presets remain available. Installable controller visual 
 
 | Pack | ID | Version | Definition |
 | --- | --- | --- | --- |
-| Aurora | `aurora` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/aurora.json) |
-| Cobalt | `cobalt` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/cobalt.json) |
-| Ember | `ember` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/ember.json) |
-| Juniper | `juniper` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/juniper.json) |
-| Nest | `nest` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/nest.json) |
-| Porcelain | `porcelain` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/porcelain.json) |
-| Studio Orbit | `studio-orbit` | 1.0.0 | [JSON](../custom_components/plumage/frontend/visual-packs/studio-orbit.json) |
+| Aurora | `aurora` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/aurora.json) |
+| Cobalt | `cobalt` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/cobalt.json) |
+| Ember | `ember` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/ember.json) |
+| Juniper | `juniper` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/juniper.json) |
+| Nest | `nest` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/nest.json) |
+| Porcelain | `porcelain` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/porcelain.json) |
+| Studio Orbit | `studio-orbit` | 1.1.0 | [JSON](../custom_components/plumage/frontend/visual-packs/studio-orbit.json) |
 
 Porcelain’s stable ID is `plumage`; its visible label and MQTT option remain `Porcelain`. [Machine-readable palettes and gradients](../custom_components/plumage/frontend/themes/catalog.json) are extracted from the panel source.
 
 ## Dimensional PNG artwork
 
-Every distributed artwork PNG appears below. The 74 expanded entries retain their original subjects and prompts. The 21 base images are recorded as retained artwork with no invented prompt or original-master provenance. PNGs and SVGs with matching names are separate visual variants; the catalogue does not claim one was rendered from the other.
+Every distributed artwork PNG appears below. The 75 expanded entries retain their original subjects and prompts. The 21 base images are recorded as retained artwork with no invented prompt or original-master provenance. PNGs and SVGs with matching names are separate visual variants; the catalogue does not claim one was rendered from the other.
 
 ### Access (9)
 
@@ -109,11 +109,11 @@ Every distributed artwork PNG appears below. The 74 expanded entries retain thei
 <tr><td align="center"><a href="../custom_components/plumage/frontend/artwork/unifi-switch.png"><img src="../custom_components/plumage/frontend/artwork/unifi-switch.png" width="96" alt="unifi-switch"></a><br><code>unifi-switch</code></td></tr>
 </table>
 
-### Security (6)
+### Security (7)
 
 <table>
-<tr><td align="center"><a href="../custom_components/plumage/frontend/artwork/camera.png"><img src="../custom_components/plumage/frontend/artwork/camera.png" width="96" alt="camera"></a><br><code>camera</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/doorbell-camera.png"><img src="../custom_components/plumage/frontend/artwork/doorbell-camera.png" width="96" alt="doorbell-camera"></a><br><code>doorbell-camera</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/pin-pad.png"><img src="../custom_components/plumage/frontend/artwork/pin-pad.png" width="96" alt="pin-pad"></a><br><code>pin-pad</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/security-camera.png"><img src="../custom_components/plumage/frontend/artwork/security-camera.png" width="96" alt="security-camera"></a><br><code>security-camera</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/security.png"><img src="../custom_components/plumage/frontend/artwork/security.png" width="96" alt="security"></a><br><code>security</code></td></tr>
-<tr><td align="center"><a href="../custom_components/plumage/frontend/artwork/siren.png"><img src="../custom_components/plumage/frontend/artwork/siren.png" width="96" alt="siren"></a><br><code>siren</code></td></tr>
+<tr><td align="center"><a href="../custom_components/plumage/frontend/artwork/camera.png"><img src="../custom_components/plumage/frontend/artwork/camera.png" width="96" alt="camera"></a><br><code>camera</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/door-lock.png"><img src="../custom_components/plumage/frontend/artwork/door-lock.png" width="96" alt="door-lock"></a><br><code>door-lock</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/doorbell-camera.png"><img src="../custom_components/plumage/frontend/artwork/doorbell-camera.png" width="96" alt="doorbell-camera"></a><br><code>doorbell-camera</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/pin-pad.png"><img src="../custom_components/plumage/frontend/artwork/pin-pad.png" width="96" alt="pin-pad"></a><br><code>pin-pad</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/security-camera.png"><img src="../custom_components/plumage/frontend/artwork/security-camera.png" width="96" alt="security-camera"></a><br><code>security-camera</code></td></tr>
+<tr><td align="center"><a href="../custom_components/plumage/frontend/artwork/security.png"><img src="../custom_components/plumage/frontend/artwork/security.png" width="96" alt="security"></a><br><code>security</code></td><td align="center"><a href="../custom_components/plumage/frontend/artwork/siren.png"><img src="../custom_components/plumage/frontend/artwork/siren.png" width="96" alt="siren"></a><br><code>siren</code></td></tr>
 </table>
 
 ### Sensors (8)

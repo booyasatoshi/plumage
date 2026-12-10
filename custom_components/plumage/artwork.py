@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 CATALOG = frozenset(
-    """tv speaker lamp outdoor-light fan blinds thermostat security camera scene
+    """tv speaker lamp outdoor-light fan blinds thermostat security door-lock camera scene
     weather-sunny weather-clear-night weather-partly-cloudy weather-cloudy weather-rain
     weather-snow weather-thunder weather-fog weather-wind weather-hail weather-sleet
     weather-lightning weather-tornado weather-flood weather-overcast weather-heat-alert
@@ -150,7 +150,9 @@ def resolve(
         return "irrigation-valve" if has("irrigation", "sprinkler", "garden") else "water-valve"
     if domain == "humidifier":
         return "diffuser"
-    if domain in ("lock", "alarm_control_panel"):
+    if domain == "lock":
+        return "door-lock"
+    if domain == "alarm_control_panel":
         return "security"
     if domain == "fan":
         return "ceiling-fan" if has("ceiling") else "fan"

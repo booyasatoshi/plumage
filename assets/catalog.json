@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "file_count": 139,
+  "file_count": 140,
   "counts": {
-    "artwork_png": 95,
+    "artwork_png": 96,
     "illustration_svg": 21,
     "font_ttf": 3,
     "brand_exports_png": 5,
@@ -343,8 +343,8 @@
         "kind": "artwork-catalogue",
         "record": "custom_components/plumage/frontend/artwork/catalog.json"
       },
-      "sha256": "4669e6d80ecb3b4e19554cd9abf49aadfe54f57d921918cbb39372be3b86b10c",
-      "bytes": 161630
+      "sha256": "324d34fa6149e3714e10342cd17e6ddc27931b506031d9bcac7ce6d7ce1a9d08",
+      "bytes": 166285
     },
     {
       "path": "custom_components/plumage/frontend/artwork/ceiling-fan.png",
@@ -544,6 +544,30 @@
       },
       "sha256": "0a96562ab59f441a865ad2faa07655f963d0efbf49db88f6c15674d02484b62c",
       "bytes": 60702,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
+      "path": "custom_components/plumage/frontend/artwork/door-lock.png",
+      "group": "dimensional-artwork",
+      "category": "dimensional-artwork",
+      "description": "door lock asset",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "project-artwork-refresh",
+        "record": "Original generation prompt, final edit prompts, source-master SHA-256 and export dimensions retained in this entry.",
+        "prompt_recorded": true,
+        "generator": "built-in image_gen.imagegen",
+        "license": "GPL-3.0"
+      },
+      "sha256": "5e59d08a7aa5e77829e2616d62b4f9a593f299edc8415e6363ac5fb05f5bfcd5",
+      "bytes": 75423,
       "size": [
         320,
         320
@@ -976,13 +1000,14 @@
       "description": "light bulb asset",
       "license": "GPL-3.0",
       "provenance": {
-        "kind": "project-artwork-expansion",
-        "record": "Original subject and generation prompt retained in this entry.",
+        "kind": "project-artwork-refresh",
+        "record": "Original generation prompt, final edit prompts, source-master SHA-256 and export dimensions retained in this entry.",
         "prompt_recorded": true,
+        "generator": "built-in image_gen.imagegen",
         "license": "GPL-3.0"
       },
-      "sha256": "ff6670f8bb50ad06d6b1dcbfd83a307c3911c38b79639c5942220cfe4e7c7398",
-      "bytes": 38232,
+      "sha256": "3548ac685f9a732831a04ed0fcb530665b73b6c9202e83ff2de2907e30b94f48",
+      "bytes": 79859,
       "size": [
         320,
         320
@@ -2879,8 +2904,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "61156c0598828a3d113fd9ba6fa4317e689d61ce4d7605f0d7d5f6446856f0e3",
-      "bytes": 319668
+      "sha256": "49dd2e139d1f66fb1570426ea75713d6fce65ce63ca9a0b76b04625e093aae99",
+      "bytes": 321100
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/cobalt.json",
@@ -2897,8 +2922,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "85042a2f5bd23073cbf3312036c20d591b2d39bf5996569341c431661ec1d1ec",
-      "bytes": 319668
+      "sha256": "c95cd2294d437a3d91991bb9418e83072579177fa53d5a6bb1933a19ad21a821",
+      "bytes": 321100
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/ember.json",
@@ -2915,8 +2940,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "a5d4e17000343f4ae77f98be4fa648b5efd0dcbe36fff2590176e2f086682ed3",
-      "bytes": 319666
+      "sha256": "1ca181f5954900b0e930a8578bc8f1457e31afd02bec385e25e99a684fa5b1ef",
+      "bytes": 321098
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/juniper.json",
@@ -2933,8 +2958,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "84f754313ddf1668efcd5f80c43fd3b136f85ae5e647660a6d2e8e7310fb4463",
-      "bytes": 319671
+      "sha256": "79e98e9cf2c4649b06e88cea8372026bf0c859530752eeed6442f96335a18295",
+      "bytes": 321103
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/nest.json",
@@ -2951,8 +2976,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "690015efdf3c25b7c8401f24891e28960738bfc8f73146a5a221e3602d805c16",
-      "bytes": 319665
+      "sha256": "5f51fed5e65dfa323b6ee4fed91eaf9629aba5b2bbb54736783a62941afb9e77",
+      "bytes": 321097
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/porcelain.json",
@@ -2969,8 +2994,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "c7fa0bd8d7067a20e655207c833a5fa608d9d78df63cada638a19e9874196a70",
-      "bytes": 319675
+      "sha256": "48cc623a38eee4f2af4ade8fa47f9fb4bc112610ebe112bbbcbf1e464f293303",
+      "bytes": 321107
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/studio-orbit.json",
@@ -2987,8 +3012,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "0f901053a2b359cb4d9492932d51f43afea7a62e94c142d2a3586a83e2ce838f",
-      "bytes": 545365
+      "sha256": "14014ec600623ec037f26568000536cf29687f169443d64fc8eee4c2babaff13",
+      "bytes": 546797
     }
   ],
   "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"

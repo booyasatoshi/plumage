@@ -436,6 +436,36 @@
       "alpha_channel": true
     },
     {
+      "slug": "door-lock",
+      "file": "door-lock.png",
+      "category": "security",
+      "subject": "Pearl-white front door with brushed-silver smart deadbolt and lever; neutral display, with no fixed live-state symbol.",
+      "description": "Pearl-white front door with brushed-silver smart deadbolt and lever; neutral display, with no fixed live-state symbol.",
+      "prompt": "Create ONE premium smart-home icon: a clearly recognizable modern FRONT DOOR WITH SMART DEADBOLT. Small upright freestanding cutaway door slab with simple warm ivory door face, subtle recessed panel, slightly thick blue-gray frame visible around it, brushed-silver smart deadbolt above a short horizontal lever handle on the right side. On the deadbolt a small clean warm green closed-padlock mark, no text or numbers. Door is CLOSED, front three-quarter view only slightly angled so the familiar door rectangle remains obvious. One coherent door object with realistic refined 3D studio product rendering, large clean shapes and clear silhouette, readable at 100 pixels; whole subject centered square and fills 78% with 12% safe margins. Genuine transparent background, including corners. No room, wall outside the narrow frame, floor, building, shield, floating padlock, key, house symbol, badge, circular plate, tile, watermark or words. Use premium pearl-white, brushed silver and a small teal accent. Short door rather than excessively tall narrow proportions, appropriate for circular thermostat UI artwork. Intrinsic shading only; no backdrop or ground shadow.",
+      "edit_prompts": [
+        "Keep this exact door and smart lock icon, its material, lighting, composition, dimensions, framing, and transparent background. Change only the tiny green closed-padlock mark on the smart lock: remove that green symbol and make the small black display uniformly dark, neutral and unlit. The graphic represents the door lock device; live locked/unlocked status will be separate text. No green/red status indicators or symbols of any kind. Preserve alpha transparency."
+      ],
+      "source_master_sha256": "d4350d5b815ed9be7c96b0a4609d63677016ef53b522304ec9349a1b28f58e7c",
+      "derivative": "Lanczos resize to 320-by-320 RGBA PNG, preserving alpha.",
+      "provenance": {
+        "kind": "project-artwork-refresh",
+        "record": "Original generation prompt, final edit prompts, source-master SHA-256 and export dimensions retained in this entry.",
+        "prompt_recorded": true,
+        "generator": "built-in image_gen.imagegen",
+        "license": "GPL-3.0"
+      },
+      "sha256": "5e59d08a7aa5e77829e2616d62b4f9a593f299edc8415e6363ac5fb05f5bfcd5",
+      "bytes": 75423,
+      "size": [
+        320,
+        320
+      ],
+      "format": "PNG",
+      "bit_depth": 8,
+      "color_type": 6,
+      "alpha_channel": true
+    },
+    {
       "slug": "door-open",
       "file": "door-open.png",
       "category": "access",
@@ -871,25 +901,45 @@
       "slug": "light-bulb",
       "file": "light-bulb.png",
       "category": "lighting",
-      "subject": "A premium white smart light bulb with opal glass globe and brushed silver screw base, warm ivory illumination entirely inside the bulb.",
-      "prompt": "Use case: product-mockup. Asset type: premium transparent 3D smart-home icon. One isolated white smart LED bulb with a frosted opal globe, white tapered body and realistic brushed silver screw base, subtle warm illumination CONTAINED INSIDE the bulb only. The entire bulb is completely within frame and occupies about74% of square image height. Studio key light upper left and tiny cool edge light, clean realistic materials. Precisely cut out against genuinely transparent background. Completely clean hard silhouette except normal antialiasing. NO EXTERIOR GLOW, NO BLOOM, NO HALO, NO FOG, NO LIGHT RAYS, NO white shadow, no floor plane, no badge or tile, no words or text. Outer12% of all four sides must be entirely transparent.",
+      "subject": "Illuminated opal-and-brass pendant light with short warm light rays.",
+      "prompt": "Create ONE premium smart-home icon asset: a sculptural contemporary pendant light, recognizable at a small size. Broad shallow cream opal-glass dome shade, brushed warm brass crown and short suspension stem, soft amber illuminated underside, three subtle short warm light rays immediately below. Three-quarter front view with dimensional polished studio product rendering, refined clean silhouette. Centered square composition filling 78% of square with clear safe margins. Genuine transparent background including every corner. The subject is just ONE ceiling pendant light and its tiny close light rays. No room, ceiling, cable continuing outside the image, floor, background, square tile, badge, border, text, symbols, labels, watermark or large exterior glow. Design intended to replace a boring plain lightbulb on a circular thermostat screen; readable at 100px. Warm welcoming smart-home design; restrained object shading and tiny intrinsic shadow only.",
       "size": [
         320,
         320
       ],
-      "sha256": "ff6670f8bb50ad06d6b1dcbfd83a307c3911c38b79639c5942220cfe4e7c7398",
-      "description": "A premium white smart light bulb with opal glass globe and brushed silver screw base, warm ivory illumination entirely inside the bulb.",
+      "sha256": "3548ac685f9a732831a04ed0fcb530665b73b6c9202e83ff2de2907e30b94f48",
+      "description": "Illuminated opal-and-brass pendant light with short warm light rays.",
       "provenance": {
-        "kind": "project-artwork-expansion",
-        "record": "Original subject and generation prompt retained in this entry.",
+        "kind": "project-artwork-refresh",
+        "record": "Original generation prompt, final edit prompts, source-master SHA-256 and export dimensions retained in this entry.",
         "prompt_recorded": true,
+        "generator": "built-in image_gen.imagegen",
         "license": "GPL-3.0"
       },
-      "bytes": 38232,
+      "bytes": 79859,
       "format": "PNG",
       "bit_depth": 8,
       "color_type": 6,
-      "alpha_channel": true
+      "alpha_channel": true,
+      "historical_records": [
+        {
+          "subject": "A premium white smart light bulb with opal glass globe and brushed silver screw base, warm ivory illumination entirely inside the bulb.",
+          "prompt": "Use case: product-mockup. Asset type: premium transparent 3D smart-home icon. One isolated white smart LED bulb with a frosted opal globe, white tapered body and realistic brushed silver screw base, subtle warm illumination CONTAINED INSIDE the bulb only. The entire bulb is completely within frame and occupies about74% of square image height. Studio key light upper left and tiny cool edge light, clean realistic materials. Precisely cut out against genuinely transparent background. Completely clean hard silhouette except normal antialiasing. NO EXTERIOR GLOW, NO BLOOM, NO HALO, NO FOG, NO LIGHT RAYS, NO white shadow, no floor plane, no badge or tile, no words or text. Outer12% of all four sides must be entirely transparent.",
+          "sha256": "ff6670f8bb50ad06d6b1dcbfd83a307c3911c38b79639c5942220cfe4e7c7398",
+          "provenance": {
+            "kind": "project-artwork-expansion",
+            "record": "Original subject and generation prompt retained in this entry.",
+            "prompt_recorded": true,
+            "license": "GPL-3.0"
+          }
+        }
+      ],
+      "edit_prompts": [],
+      "source_master_sha256": "8d5a78741dc7ef7a34e44da2dccaa97c17386c0b44a8521cbf58319c265ffefd",
+      "derivative": "Lanczos resize to 320-by-320 RGBA PNG, preserving alpha.",
+      "historical_sha256": [
+        "ff6670f8bb50ad06d6b1dcbfd83a307c3911c38b79639c5942220cfe4e7c7398"
+      ]
     },
     {
       "slug": "location-pin",
@@ -2285,6 +2335,6 @@
     }
   ],
   "schema_version": 2,
-  "asset_count": 95,
+  "asset_count": 96,
   "generator_scope": "The retained generator field describes entries with recorded prompts; retained base artwork has separate provenance."
 }

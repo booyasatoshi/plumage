@@ -1,5 +1,12 @@
 # Plumage architecture
 
+The sidebar is the canonical editor for screen configuration. Integration
+options link into that editor; physical MQTT entities continue to expose
+automation, native heating and diagnostic controls. Display composition,
+weather and wake behavior share one Display tab. Device status distinguishes
+integration setup, MQTT contact and the reported heating role; a screen-card
+visibility option does not determine whether HVAC control is active.
+
 Plumage is one Home Assistant integration package. Thaw is the companion
 firmware. Their responsibilities meet at a local MQTT protocol; their source
 repositories and release versions are separate.

@@ -6,6 +6,23 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Unified editor 1.4.0
+
+The sidebar now groups configuration by purpose: Cards, Display, Notifications
+and Device. Wake/presence choices, the Glance composer and weather sources share
+Display, with screen power separately labeled. Dimmer behavior lives with card
+controls. Integration Configure links to the selected Nest's sidebar editor.
+The physical MQTT device remains the underlying Home Assistant device for
+automation and native heating/diagnostic entities.
+
+Saving weather sources can restart a feed through an integration reload. Setup
+status now distinguishes that transition from disabled or failed entries, so a
+successful save does not leave an incorrect setup-failed banner. Heating role
+uses reported device evidence independently of whether its card is visible.
+New light and door-lock illustrations improve recognition; animation research
+records the current renderer boundary and the work needed for moving weather
+and continuously varying light glow.
+
 ## Initial customization and import
 
 The initial integration import retained the upstream MQTT card model and saved

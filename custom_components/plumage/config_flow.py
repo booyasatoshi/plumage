@@ -7,7 +7,6 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.const import UnitOfTemperature
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
@@ -46,18 +45,11 @@ from .const import (
     DOCS,
     DOMAIN,
     DOMAINS,
-    FAR_DARK,
     FAR_GLANCE,
-    FAR_WAKE,
     FOCUS_DOMAIN,
-    NEAR_GLANCE,
-    NEAR_NONE,
-    NEAR_WAKE,
     SOUNDS,
     TOPIC_PREFIX,
-    WAKE_AUTO,
     WAKE_CHOOSER,
-    WAKE_THERMOSTAT,
     presence,
 )
 
@@ -90,70 +82,14 @@ def _own_entities(hass: HomeAssistant, serial: str) -> list[str]:
 
 
 def _cards_schema(hass: HomeAssistant, serial: str, current: dict[str, Any]) -> vol.Schema:
-    """The devices, a card each in the order given, and what it wakes to."""
+    """Pick initial cards; all later configuration lives in the Plumage panel."""
     devices = selector.EntitySelector(
         selector.EntitySelectorConfig(
             domain=DOMAINS, multiple=True, reorder=True, exclude_entities=_own_entities(hass, serial)
         )
     )
-    wake = selector.SelectSelector(
-        selector.SelectSelectorConfig(
-            options=[WAKE_CHOOSER, WAKE_AUTO, WAKE_THERMOSTAT],
-            translation_key="wake",
-            mode=selector.SelectSelectorMode.LIST,
-        )
-    )
-    device = selector.EntitySelector(selector.EntitySelectorConfig(domain=DOMAINS))
-    far, near, idle = presence(current)
-    # Ambient Weather and template sensors may have units without a device class.
-    temperatures = [
-        state.entity_id for state in hass.states.async_all("sensor")
-        if state.attributes.get("device_class") == "temperature"
-        or state.attributes.get("unit_of_measurement") in (
-            UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN
-        )
-    ]
-    thermometer = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", include_entities=temperatures))
-    observations = current.get(CONF_WEATHER_SENSORS) or {}
-
-    def choose(key, options):
-        return selector.SelectSelector(
-            selector.SelectSelectorConfig(  # noqa: E731
-                options=options, translation_key=key, mode=selector.SelectSelectorMode.LIST
-            )
-        )
-
-    # Glance faces and the Focus card aren't entities to pick: the panel's
-    # (kept by the options flow).
     picked = [e for e in current.get(CONF_ENTITIES, []) if not faces.is_ours(e)]
-    return vol.Schema(
-        {
-            vol.Optional(CONF_ENTITIES, description={"suggested_value": picked}): devices,
-            vol.Required(CONF_WAKE, default=current.get(CONF_WAKE, WAKE_CHOOSER)): wake,
-            vol.Optional(CONF_WAKE_DEVICE, description={"suggested_value": current.get(CONF_WAKE_DEVICE)}): device,
-            vol.Required(CONF_FAR, default=far): choose(CONF_FAR, [FAR_GLANCE, FAR_WAKE, FAR_DARK]),
-            vol.Required(CONF_NEAR, default=near): choose(CONF_NEAR, [NEAR_WAKE, NEAR_GLANCE, NEAR_NONE]),
-            vol.Required(CONF_CARD_IDLE, default=idle): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=5, max=600, step=1, unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX
-                )
-            ),
-            vol.Required(CONF_DIM_OFF, default=current.get(CONF_DIM_OFF, True)): selector.BooleanSelector(),
-            vol.Required(
-                CONF_SHOW_THERMOSTAT, default=current.get(CONF_SHOW_THERMOSTAT, True)
-            ): selector.BooleanSelector(),
-            vol.Optional(
-                CONF_WEATHER, description={"suggested_value": current.get(CONF_WEATHER)}
-            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
-            vol.Optional(CONF_OUTDOOR, description={"suggested_value": current.get(CONF_OUTDOOR)}): thermometer,
-            vol.Optional(CONF_ROOM_SENSOR, description={"suggested_value": current.get(CONF_ROOM_SENSOR)}): thermometer,
-            **{
-                vol.Optional(f"weather_sensor_{key}", description={"suggested_value": observations.get(key)}):
-                    selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
-                for key in WEATHER_SENSOR_FIELDS
-            },
-        }
-    )
+    return vol.Schema({vol.Optional(CONF_ENTITIES, description={"suggested_value": picked}): devices})
 
 
 def options_from(
@@ -311,42 +247,17 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         return PlumageOptionsFlow()
 
 
-# The panel's own settings, which the options flow keeps as they are.
-KEPT = (CONF_CAMERAS, CONF_ALERT_SOUND, CONF_SETTINGS_PIN, CONF_SHOW_SETTINGS, CONF_ROOMS, CONF_VISUAL_PACK)
-
-
 class PlumageOptionsFlow(OptionsFlow):
-    """Changing which devices the thermostat shows, and what it wakes to."""
+    """Point every configuration entry back to the same device editor."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            # Names, the thermostat's place and rings' limits are the panel's: kept.
-            names = self.config_entry.options.get(CONF_NAMES)
-            place = self.config_entry.options.get(CONF_THERMOSTAT)
-            alarms = self.config_entry.options.get(CONF_ALARMS)
-            # The glance's settings are the panel's too, and its faces.
-            glance = self.config_entry.options.get(CONF_GLANCE_SETTINGS)
-            before = list(self.config_entry.options.get(CONF_ENTITIES, []))
-            entities = with_faces(list(user_input.get(CONF_ENTITIES) or []), before)
-            return self.async_create_entry(
-                data=options_from(
-                    {
-                        **user_input,
-                        CONF_ENTITIES: entities,
-                        CONF_THERMOSTAT: place,
-                        CONF_GLANCE_SETTINGS: glance,
-                        CONF_FACES: self.config_entry.options.get(CONF_FACES),
-                        CONF_FOCUS: self.config_entry.options.get(CONF_FOCUS),
-                        **{k: self.config_entry.options.get(k) for k in KEPT},
-                    },
-                    names,
-                    alarms,
-                    self.config_entry.options.get(CONF_LIMITS),
-                )
-            )
-        serial = self.config_entry.data[CONF_SERIAL]
+            return self.async_create_entry(data=dict(self.config_entry.options))
         return self.async_show_form(
             step_id="init",
-            data_schema=_cards_schema(self.hass, serial, dict(self.config_entry.options)),
-            description_placeholders={"docs": DOCS},
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "name": self.config_entry.title,
+                "panel": f"/plumage?entry={self.config_entry.entry_id}",
+            },
         )
