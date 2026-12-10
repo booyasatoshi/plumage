@@ -83,12 +83,11 @@ area. The Nest's own card checks its thermostat device's area, then its climate
 entity's area. If neither supplies an area, it uses the explicitly assigned
 area of its linked Plumage cards device. An assigned area without a usable
 photo keeps normal artwork; it does not select a different room's photo.
-The photograph fills the upper screen, with a smooth transparent fade into
-the active theme below it. Room photos are prepared at 480 by 480 pixels;
-the source scene is fitted into the upper 330 rows, with its alpha fading
-between rows 230 and 280. This leaves the status and temperature controls on
-the appearance below. Compatible generic drawing adds a smooth top contrast
-overlay to keep the room heading readable. Both the browser preview and Thaw composite this
+The photograph fills the 480 by 480 screen. It stays opaque through row 300,
+then blends gradually into the selected appearance through the bottom edge at
+row 480, without a solid lower panel. White text with thin dark outlines keeps
+status and temperatures legible over the photo on compatible firmware. A
+smooth top contrast overlay protects the room heading. The browser and Thaw composite this
 image over their selected theme and clip it to the circular screen. The RGBA
 PNG is bounded to 240 KiB for older MQTT clients; if necessary, only RGB
 precision is reduced, preserving the full alpha channel and pixel dimensions.
@@ -160,9 +159,46 @@ and native brightness setting are also separate from this editor.
 
 ## Live weather stations
 
-The Display tab separates a **Forecast and condition provider** from optional
-**Live weather station readings**. Choose a weather entity for conditions and
-forecasts, then choose only the sensor overrides you want.
+Display → Weather chooses data sources. It does not add a weather dashboard,
+screens or measurement rows to the Nest.
+
+The **Conditions and forecast provider** is a Home Assistant weather entity.
+It supplies the current condition (sunny, cloudy, rain or snow) and future
+forecasts. The optional sensor mappings below replace matching current readings;
+they do not replace the provider's hourly/daily forecasts.
+
+### Where the information appears
+
+- Add the selected weather provider as a screen in **Cards**, choose the
+  **Weather** layout in **Display → Glance**, or add a **Weather now** Glance
+  line to show current conditions and outside temperature.
+- Glance **forecast** and **rain-arrival** lines use the provider's forecasts.
+  Selecting a rain-rate or rainfall-total sensor does not change those forecasts.
+- To display humidity, wind, feels-like temperature, dew point, pressure, UV,
+  solar irradiance, rainfall or cloud cover, add the individual sensor as a
+  screen in **Cards**, or choose that sensor for a Glance entity line. Its
+  live value and unit appear there independently of the source mapping.
+
+The current Weather layout in Aurora, Porcelain and the other custom
+appearances shows the condition illustration and outside temperature. It does
+not expand to show every configured station reading. The weather-entity card
+also supplies humidity and wind text lines, which the Classic Nest layout can
+show; custom Weather layouts currently omit those extra text slots.
+
+### What each source changes
+
+| Selected source | Current use |
+| --- | --- |
+| Outside temperature | Replaces the current temperature on the selected provider's weather screen, Weather Glance and Weather now line; also feeds native outdoor temperature |
+| Outside humidity | Feeds native outdoor humidity and the weather card's optional humidity line; use a sensor screen or Glance entity line for a visible humidity reading in custom appearances |
+| Wind speed | Supplies the weather card's optional wind line; use a sensor screen or Glance entity line in custom appearances |
+| Feels like, dew point, pressure, wind gust, wind direction, UV, solar irradiance, rain rate, rainfall total and cloud cover | Saved as current observation data; current weather layouts do not render these fields automatically. Add the sensor itself to display its reading |
+
+Plumage carries all selected observation fields in its weather payload, but the
+current Thaw native-weather parser consumes conditions, forecasts and the
+separate outdoor temperature/humidity feeds. It does not consume the additional
+observation object. Populating these mappings therefore does not establish that
+all their measurements are displayed or used by native thermostat screens.
 
 | Reading | Saved mapping key |
 | --- | --- |
@@ -195,10 +231,9 @@ total represents a year, day or another interval; Plumage does not change that
 sensor's accumulation period.
 
 A station reading alone does not establish sunny/cloudy conditions. Without a
-provider, those conditions remain unknown. The integration carries additional
-observations in the weather payload, but an installed native screen may only
-render some of them. To show a particular station value directly, select that
-sensor as an information card or glance line.
+provider, those conditions remain unknown. Current temperature/humidity can
+still feed their supported native inputs; show other station values through
+the individual sensor screens or Glance entity lines described above.
 
 ### Weather artwork
 

@@ -82,9 +82,10 @@ const KINDS = {
 // What the ring does on each kind of card.
 const RING = {
   light: [
-    ["Turn", "Brightness"],
-    ["Hold", "On / off"],
-    ["Press", "Its menu: on / off, warmth and colour where it has them"],
+    ["Press once", "Open brightness or power controls"],
+    ["Turn", "Adjust brightness, where supported"],
+    ["Press again", "Finish adjusting"],
+    ["Long press", "Additional power, color, warmth and individual-light controls, where supported"],
   ],
   switch: [
     ["Hold", "On / off"],
@@ -132,9 +133,10 @@ const RING = {
   select: [["Press", "Its options: turn to one, press to choose it"]],
   input_select: [["Press", "Its options: turn to one, press to choose it"]],
   cover: [
-    ["Turn", "Position"],
-    ["Hold", "Open / close"],
-    ["Press", "Its menu: open and close"],
+    ["Press once", "Open shade controls"],
+    ["Turn", "Adjust position, where supported"],
+    ["Press again", "Finish adjusting"],
+    ["Long press", "Additional Open and Close controls"],
   ],
   alarm_control_panel: [
     ["Press", "Opens it: press again to arm or disarm"],
@@ -1405,18 +1407,30 @@ function climatePhoto(f, card, ctx = {}) {
   f.svg.push(`<rect width="480" height="170" fill="url(#${scrim})"/>`);
   const name = previewFit(card.name || photo.name || "Thermostat", 30, 0, 310);
   f.svg.push(`<text x="240" y="72" text-anchor="middle" font-family="${f.font("regular")}" font-size="30" font-weight="500" fill="#fff">${esc(name)}</text>`);
-  climateStatus(f, card);
+  // Photo foregrounds stay white across every theme. A thin glyph outline
+  // preserves contrast without covering the picture with another panel.
+  const foreground = Object.create(f);
+  foreground.palette = { ...f.palette, INK: N.WHITE, MUTED: N.WHITE, FAN: N.WHITE };
+  foreground.text = (x, y, words, size, options = {}) =>
+    f.text.call(foreground, x, y, words, size, { ...options, c: N.WHITE });
+  const outlined = (draw, width = 2) => {
+    const start = f.svg.length;
+    draw();
+    const content = f.svg.splice(start).join("");
+    f.svg.push(`<g stroke="#000" stroke-opacity=".72" stroke-width="${width}" stroke-linejoin="round" paint-order="stroke fill">${content}</g>`);
+  };
+  outlined(() => climateStatus(foreground, card));
   const off = card.mode === "off";
   const controlled = ctx.nest?.asked;
   const value = off ? "Off" : ctx.nest?.eco ? "Eco" : controlled ? card.action === "heating" ? "Heating" : "Idle" : card.target ?? "—";
   const unit = off || ctx.nest?.eco || controlled || card.target == null ? "" : card.unit || "°";
-  porcelainValue(f, value, unit, 398, f.plumage ? P.INK : N.WHITE);
+  outlined(() => porcelainValue(foreground, value, unit, 398, N.WHITE), 3);
   if (f.plumage) {
     const fraction = off || card.target == null ? 0 : (card.target - card.min) / Math.max(.5, card.max - card.min);
     const marker = card.current == null ? null : (card.current - card.min) / Math.max(.5, card.max - card.min);
     porcelainRail(f, fraction, accent, marker);
   }
-  if (card.current != null) f.text(240, 450, `${Number(card.current.toFixed(1))}${card.unit || "°"} in the room`, 23, { c: f.plumage ? P.MUTED : N.GREY, max: 250 });
+  if (card.current != null) outlined(() => foreground.text(240, 450, `${Number(card.current.toFixed(1))}${card.unit || "°"} in the room`, 23, { max: 250 }));
   return true;
 }
 
@@ -1505,7 +1519,7 @@ function porcelainCard(f, card, ctx = {}) {
         ? light.rgb.map((value) => (f.aurora ? Math.floor((value * 4 + 255) / 5) : Math.floor((value * 3 + 28) / 4)))
         : P.LIGHT;
     fraction = dimmable ? (on.length ? alongRing(level, light.brightness_limits) : 0) : light.on ? 1 : 0;
-    footer = on.length ? "Turn to adjust · Hold to turn off" : "Hold to turn on";
+    footer = dimmable ? "Press once · Turn for brightness" : "Press once for power controls";
   } else if (kind === "climate") {
     category = "Climate";
     const cooling = card.action === "cooling" || card.mode === "cool";
@@ -1563,7 +1577,7 @@ function porcelainCard(f, card, ctx = {}) {
     unit = typeof value === "number" ? "%" : "";
     secondary = unit ? "Open position" : "";
     fraction = alongRing(card.position ?? (open ? 100 : 0), card.position_limits);
-    footer = open ? "Hold to close" : "Hold to open";
+    footer = card.positionable ? "Press once · Turn for position" : "Press once for shade controls";
   } else if (kind === "options") {
     const lock = domainOf(card.id || "") === "lock";
     category = lock ? "Security" : "Options";
@@ -1925,7 +1939,7 @@ const FACES = {
     f.icon(light.icon || card.icon || NEST_ICONS[domainOf(light.id || "")], 240, 98, 40, accent);
     f.label(150, light.name, accent);
     if (!on || !light.dimmable) f.text(240, NUMBER - 8, on ? "On" : "Off", 96);
-    f.line(366, on ? "Hold to turn off" : "Hold to turn on", N.GREY);
+    f.line(366, light.dimmable ? "Press once · Turn for brightness" : "Press once for power controls", N.GREY);
     if (light.dimmable && on) f.big(value, false, "%");
   },
   climate(f, card) {
@@ -2036,7 +2050,7 @@ const FACES = {
     f.icon(card.icon || (open ? "mdi:window-shutter-open" : "mdi:window-shutter"), 240, 98, 40, N.COVER);
     f.label(150, card.name, N.COVER);
     if (!card.positionable) f.text(240, NUMBER - 12, capitalise(card.state), 80);
-    f.line(366, open ? "Hold to close" : "Hold to open", N.GREY);
+    f.line(366, card.positionable ? "Press once · Turn for position" : "Press once for shade controls", N.GREY);
     if (card.positionable) f.big(value, false, "%");
   },
   // screens.rs alarm_screen, as its card shows it among the others: its
@@ -4090,7 +4104,7 @@ class PlumagePanel extends HTMLElement {
         <button class="add" data-act="add"><ha-icon icon="mdi:plus"></ha-icon>Add a card</button>
         <p class="muted small foot"><ha-icon icon="mdi:cog"></ha-icon>Settings always comes last on the Nest.</p>
         <div class="group"><h2>Light controls</h2>
-          <div class="kv flat"><span>Dim down to turn off<span class="sub">Pause at 1%, then turn farther left to switch the light off.</span></span>${this._switch("dimoff", this._draft.dim_off, "Dim down to turn off")}</div>
+          <div class="kv flat"><span>Dim down to turn off<span class="sub">With a light open, dim to 1%, then keep turning left to switch it off.</span></span>${this._switch("dimoff", this._draft.dim_off, "Dim down to turn off")}</div>
           <p class="muted small">Applies to dimmable light cards on this Nest. Save to apply.</p>
         </div>
       </section>
@@ -4265,9 +4279,12 @@ class PlumagePanel extends HTMLElement {
       ];
       return `<div class="group"><div class="muted small">Available light controls</div>
         <div class="capabilities">${labels.map((label) => `<span class="chip">${label}</span>`).join("")}</div>
-        <p class="muted small">${color || warmth ? `On the Nest, open this light and press for its menu.${color ? " Choose Color to turn through its colors." : ""}${warmth ? " Choose Warmth to adjust its white temperature." : ""}` : dim ? "Turn the ring for brightness; hold to switch the light on or off." : "This entity provides an on/off control."}</p>
+        <p class="muted small">${dim ? "Press once to open brightness, then turn the ring to adjust. Press again to finish." : this._draft.dim_off ? "Press once to open power controls. Turn right for on or left for off, then press to finish." : "Press once to open this light's power controls."} Long press for additional controls.${color ? " Color control is available." : ""}${warmth ? " White-temperature control is available." : ""}${card?.members?.length ? " This group opens as one light; individual lights remain available in the additional controls." : ""}</p>
         <button class="btn ghost" data-act="more" data-id="${esc(id)}">${color || warmth ? "Open color & light controls" : "Open light controls"}</button></div>`;
     }
+    if (domain === "cover")
+      return `<div class="group"><div class="muted small">Shade controls</div>
+        <p class="muted small">${card?.positionable ? "Press once to open position, then turn the ring to adjust. Press again to finish." : "Press once to open this shade's controls."} Long press for additional Open and Close controls.</p></div>`;
     if (READING_DOMAINS.has(domain))
       return `<div class="group"><span class="chip">Read-only live reading</span>
       <p class="muted small">${domain === "weather" ? "Shows this station’s current conditions and temperature. Add its individual sensor entities for humidity, wind, rainfall, pressure and other measurements." : "Shows the entity’s current state and unit. Its status follows changes in Home Assistant."}</p></div>`;
@@ -5679,14 +5696,22 @@ class PlumagePanel extends HTMLElement {
       return this._entityField(`weather_sensor_${key}`, "sensor", label, d.weather_sensors[key] || (key === "temperature" ? d.outdoor_temperature : null));
     }).join("")}</div>`;
     return `<section class="card pad weather-sources">
-      <div class="weather-provider"><h3>Forecast provider</h3>
-        <p class="muted small">Provides current conditions and forecasts. Live sensors below override individual current readings.</p>
+      <div class="weather-provider"><h3>Conditions and forecast provider</h3>
+        <p class="muted small">Choose the weather entity that supplies sunny, cloudy, rain or snow conditions and future forecasts. Outside temperature below can replace its current temperature; sensor readings do not replace its forecast.</p>
         ${this._entityField("weather", "weather", "Weather provider (optional)", d.weather)}
+      </div>
+      <div class="weather-help"><h3>Where this appears</h3>
+        <ul class="muted small">
+          <li><b>Current weather:</b> add this provider as a screen in Cards, choose the Weather layout in Glance, or add a Weather now Glance line. These show the condition and outside temperature.</li>
+          <li><b>Forecasts:</b> Glance forecast and rain-arrival lines use the provider's forecasts.</li>
+          <li><b>Individual measurements:</b> add the humidity, wind, dew point, UV, rainfall or other sensor in Cards, or choose that sensor for a Glance line. Filling in its source below does not add a screen or a row to the Weather layout.</li>
+        </ul>
+        <div class="actions"><button class="btn text" data-act="tab" data-tab="cards">Add sensor screens in Cards</button><button class="btn text" data-act="displaysection" data-section="glance">Edit Glance</button></div>
       </div>
       <fieldset class="weather-group"><legend>Temperature and humidity</legend>${fields(["temperature", "humidity", "apparent_temperature", "dew_point"])}</fieldset>
       <fieldset class="weather-group"><legend>Wind and pressure</legend>${fields(["wind_speed", "wind_gust_speed", "wind_bearing", "pressure"])}</fieldset>
       <fieldset class="weather-group"><legend>Rain and sky</legend>${fields(["rain_rate", "rain_total", "uv_index", "solar_irradiance", "cloud_coverage"])}</fieldset>
-      <p class="muted small weather-help">Selecting sources updates weather data without adding cards. To show an additional measurement, add its sensor in Cards or choose it as a glance line. Weather sources work independently of thermostat control.</p>
+      <p class="muted small weather-help">These are saved source choices, not a list of measurements already on the Nest. A selected reading overrides matching current data where supported; additional measurements need a sensor screen or Glance sensor line. Weather sources are separate from the room temperature used for heating.</p>
     </section>`;
   }
 

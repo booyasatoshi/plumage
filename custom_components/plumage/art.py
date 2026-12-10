@@ -17,9 +17,10 @@ AREA_PNG_BYTES = 240 * 1024
 def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
     """A full-width room photograph fading into the screen's lower theme.
 
-    Fit the scene into the upper 330/480 of the display, then fade between
-    rows 230 and 280 so the status line and controls remain on the theme. The renderer clips the screen's circle and composites
-    this alpha once over its selected theme. Apply EXIF orientation and retain
+    Fit the scene across the full display, then fade smoothly from row 300
+    to the bottom edge at 480. The photograph remains visible beneath the
+    controls without a solid lower theme panel. The renderer clips the circle
+    and composites this alpha once over the selected theme. Apply EXIF orientation and retain
     existing transparency; never bake a theme or circular mask into the photo.
     Keep the RGBA PNG within the room-art transport budget, reducing only RGB
     precision when lossless encoding is too large. Alpha and geometry stay exact.
@@ -31,14 +32,14 @@ def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
     try:
         with Image.open(BytesIO(data)) as image:
             image.draft("RGB", (size, size))
-            height = max(1, round(size * 330 / SCREEN))
+            height = size
             scene = ImageOps.fit(
                 ImageOps.exif_transpose(image).convert("RGBA"), (size, height), Image.Resampling.LANCZOS
             )
         fitted = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         fitted.paste(scene, (0, 0))
-        fade_start = size * 230 / SCREEN
-        fade_end = size * 280 / SCREEN
+        fade_start = size * 300 / SCREEN
+        fade_end = size
         values = []
         for y in range(size):
             t = max(0.0, min(1.0, (y - fade_start) / (fade_end - fade_start)))

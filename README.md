@@ -205,10 +205,10 @@ existing resource path.
 ### Room photographs
 
 A thermostat or climate card can use the photograph of its explicitly assigned
-Home Assistant area. The photograph fills the upper part of the circular
-screen, fading between rows 230 and 280 into the selected appearance before
-the status and temperature controls. A shared top contrast overlay keeps the
-room heading readable on compatible firmware. The room name sits above the scene; the HVAC mode, current action
+Home Assistant area. The photograph fills the circular screen, with a broad
+fade from row 300 to the bottom edge at row 480. The appearance blends through
+the lower photo without a solid lower panel. White text with thin dark outlines
+and a shared top contrast overlay keep labels readable on compatible firmware. The room name sits above the scene; the HVAC mode, current action
 and fan status sit above the target and current room temperatures. The fan
 indicator rotates only when the fan reports running. An unreported fan status
 is shown as unknown, independently of its automatic scheduling setting.

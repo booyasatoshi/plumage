@@ -3159,8 +3159,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "d3eadb8704afe4cef563974ee549051de9010855fe9ab2aef80c237f49e74b39",
-      "bytes": 563378
+      "sha256": "5ca647f6d35e1ea8cd1354fbab64917049a8003177993ac4afc7880bce7da9f4",
+      "bytes": 558455
     }
   ],
   "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"

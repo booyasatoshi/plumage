@@ -18,11 +18,11 @@ historical until a fresh status exchange confirms it.
 The six familiar packages retain their palettes and provide declarative device
 cards and adjustment screens. Their thermostat/photo/HVAC views, configurable
 glance layouts, lists and security input use the stable native rendering
-primitive to preserve existing behavior. **Studio Orbit** replaces the climate
-scene with a declarative layout, demonstrating a different composition,
-conditional room photos, a bundled PNG illustration, a package-defined vector
-glyph and shared font data. All seven Glance scenes preserve generic native
-composition so the selected Clock, Weather, Up next and other layouts remain
+primitive to preserve existing behavior. **Studio Orbit** demonstrates custom
+card compositions, a bundled PNG illustration, a package-defined vector glyph
+and shared font data. Its thermostat and Glance views now also use generic
+native composition, keeping the common photo treatment and the selected
+Clock, Weather, Up next and other Glance layouts
 authoritative. Missing scenes use generic native rendering.
 **Standard appearance** returns to that generic composition; older firmware may expose additional
 legacy native choices.
@@ -45,7 +45,7 @@ Plumage content and consume the normal image-byte and decoded-pixel budgets;
 no firmware image catalogue or named-theme enum is required.
 
 Native room-photo composition uses the supplied material once, then the
-prepared photograph with its 230–280-row alpha fade and shared header contrast
+prepared photograph with its broad 300–480-row alpha fade and shared header contrast
 overlay. A fully declarative replacement owns its own node order and photo
 placement; match that order when authoring a replacement. Native fixed-position
 animation continues to require a scene that preserves native composition.

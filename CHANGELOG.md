@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.1
+
+- Keep room photos across the full screen and use a broad, lower fade into the
+  appearance, replacing the large solid panel below the photo.
+- Use white photo text with restrained dark outlines; keep Studio Orbit's
+  thermostat composition aligned with the shared photo treatment.
+- Clarify direct light and shade adjustment and where selected weather sources
+  appear on the Nest.
+
 ## 1.5.0
 
 - Keep the original control through mouse release and click completion, preventing
