@@ -273,7 +273,7 @@ def write_readmes(art: dict, themes: dict, all_assets: dict) -> None:
         linked_image('icon/plumage.png', 'Plumage three-feather master', 160), '',
         '[Identity notes](icon/PLUMAGE.md) · [256 px icon](../custom_components/plumage/brand/icon.png) · [512 px icon](../custom_components/plumage/brand/icon@2x.png) · [256 px logo](../custom_components/plumage/brand/logo.png) · [512 px logo](../custom_components/plumage/brand/logo@2x.png) · [Panel image](../custom_components/plumage/frontend/plumage-logo.png)', '',
         '## Themes', '',
-        'The six native fallback presets remain available. Installable controller visual packs below own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.', '',
+        'The six reference palettes are listed below; native fallback choices depend on the installed firmware. Installable controller visual packs own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.', '',
         '| Theme | Stable preview ID | Appearance |', '| --- | --- | --- |',
     ]
     for theme in themes['themes']:

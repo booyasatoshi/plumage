@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.0
+
+- Make the Plumage sidebar the main editor, with Cards, Display, Notifications
+  and Device tabs; integration Configure links to the same device editor.
+- Combine wake behavior, presence, Glance design and weather sources in Display,
+  with a separate screen-power section. Put dimmer behavior with Cards.
+- Distinguish a normal integration reload after saving from a failed setup,
+  and report heating role separately from thermostat-card visibility.
+- Replace generic light and lock artwork with clearer device illustrations and
+  matching vector fallbacks.
+- Document animated weather and dimmer feasibility and the renderer changes
+  required beyond the current visual-pack API.
+
 ## 1.3.2 — 2026-12-09
 
 - Show Thaw's actual download byte counts and download percentage when the

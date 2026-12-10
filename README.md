@@ -67,6 +67,14 @@ Use the Cards tab to select entities, reorder them, rename cards for the Nest,
 and preview an open card. The thermostat's own card can occupy its own position;
 settings and features follow the capabilities advertised by the installed build.
 
+The sidebar is the main editor for each Nest. **Cards** chooses controls and
+their behavior. **Display** brings together the screen shown at wake, far/near
+presence, the Glance layout, weather sources and screen power. **Notifications**
+previews alerts. **Device** shows heating status, native settings, identity and
+updates. The integration's Configure action links to this same editor; the
+physical MQTT device remains available for Home Assistant automations and
+advanced heating or diagnostic entities.
+
 | Entity or card | What the Nest can show or do |
 | --- | --- |
 | Lights and light groups | On/off, supported brightness, white temperature and color controls; a group can contain its member lights |
@@ -107,7 +115,7 @@ under the thermostat foundation.
 | Juniper | Celadon, forest and clay | `juniper` |
 | Ember | Smoked plum, copper and dusk | `ember` |
 
-Plumage 1.3.2 owns installable **controller visual packs**: versioned JSON scenes,
+Plumage owns installable **controller visual packs**: versioned JSON scenes,
 palettes, typography, PNG graphics and vector glyph definitions in
 [`frontend/visual-packs`](custom_components/plumage/frontend/visual-packs).
 The editor discovers these files and previews the same definitions that Thaw
@@ -122,25 +130,21 @@ capabilities before transferring content. Plumage sends bounded chunks through t
 atomic durable activation, and displays the acknowledged active hash separately
 from the requested selection. Installed packs persist without Home Assistant.
 Missing or invalid content preserves the previous working pack or the built-in
-renderer. The six established native theme choices remain available as fallbacks;
-older firmware retains its existing controls and receives no pack transfer.
+renderer. Native fallback choices depend on the installed firmware; the editor
+offers only choices the Nest reports. Older firmware retains its existing
+controls and receives no unsupported pack transfer.
 Selecting a controller pack is explicit; installing the integration alone does
 not select a pack or install firmware.
 
-**Lua themes** are downloadable programs for the native thermostat home dial.
-Thaw already includes their Lua execution/drawing engine and separate package
-installer. That engine must run on the Nest because it draws in the native
-screen context from local thermostat state, including when Home Assistant is
-offline. Its existing home scene does not expose the controller card graph,
-chooser, light/media controls or their input state. Extending it to all those
-screens would add another programmable interaction surface and duplicate the
-browser implementation. Controller visual packs instead use bounded declarative
-scenes, keeping actions, security prompts and thermostat safety in the native
-runtime. The existing Lua dial mechanism remains available and unchanged.
+Older firmware can expose a separate **Lua home-dial theme** system. Its
+availability is a firmware capability, separate from Plumage controller packs.
+Plumage does not require that legacy engine or its theme selector. Controller
+visual packs use bounded declarative scenes while actions, security prompts
+and thermostat safety stay in the native runtime.
 
 Plumage's artwork is shared across these themes. It currently includes
-**95 transparent PNGs**, **21 SVG illustrations**, **4,298 thermostat symbol
-glyphs**, the bundled UI fonts, six documented native presets, seven installable
+**96 transparent PNGs**, **21 SVG illustrations**, **4,298 thermostat symbol
+glyphs**, the bundled UI fonts, six reference palettes, seven installable
 controller packs and the original
 feather logo. The [asset browser](assets/README.md) shows the full
 collection and links to its files, metadata and notices. Device and weather
@@ -154,8 +158,8 @@ Home Assistant icon. Branded object images describe the represented device;
 they do not imply affiliation with its manufacturer.
 
 Only artwork referenced by the configured card payload is sent over MQTT.
-The Nest retains its embedded fallback images. Theme selection does not copy
-the entire catalogue. Album artwork, camera snapshots and room photographs use
+Theme selection does not copy the entire catalogue. Firmware may also provide
+fallback graphics. Album artwork, camera snapshots and room photographs use
 their own image paths. Material icons remain named in card data. An active controller pack can supply
 additional or replacement vector paths for those names without firmware changes. The complete
 [thermostat symbol index](assets/symbols/README.md) contains the exact Thaw
@@ -194,7 +198,7 @@ to fit the photograph within that budget.
 ## Local weather and thermostat information
 
 A forecast provider can supply conditions and forecasts while a real weather
-station supplies current measurements. The Thermostat tab exposes optional
+station supplies current measurements. The Display tab exposes optional
 sources for **outside temperature, humidity, feels-like temperature, dew point,
 pressure, wind speed, wind gusts, wind direction, UV index, solar irradiance,
 rain rate, rainfall total and cloud cover**. Ambient Weather and template sensors
@@ -209,7 +213,7 @@ mapping and fallback rules. Display weather and an external room thermometer
 used for HVAC regulation are separate choices.
 
 The integration's service headings follow the thermostat's friendly name.
-The Thermostat tab shows the serial, reported IP and MAC addresses, installed
+The Device tab shows the serial, reported IP and MAC addresses, installed
 Thaw firmware, original Nest software, protocol and Plumage package version.
 Its Bluetooth sensor section lists reported physical Nest sensor pairings and
 which is selected, keeping a virtual Home Assistant thermometer separate.

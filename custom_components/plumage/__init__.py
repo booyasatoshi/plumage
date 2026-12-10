@@ -460,6 +460,7 @@ class Thermostat:
             model="Home screen cards",
             serial_number=self.serial,
             sw_version=self.version,
+            configuration_url=f"homeassistant://plumage?entry={self.entry.entry_id}",
         )
         if thermostat is not None and device.via_device_id != thermostat.id:
             devices.async_update_device(

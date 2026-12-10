@@ -98,7 +98,32 @@ their theme's usual artwork and layout with the same status row. Plumage 1.2.0
 includes the preview and supplies the photograph/status fields; the physical
 photo layout requires Thaw 1.3.0.
 
+## One editor for each Nest
+
+Open **Plumage** in the Home Assistant sidebar and select a Nest. The
+integration's **Configure** dialog links to the same editor instead of offering
+a second set of screen settings.
+
+| Tab | Purpose |
+| --- | --- |
+| Cards | Choose and arrange controls; configure card interaction and dimmer behavior |
+| Display | Choose wake and presence views, design the Glance, select weather sources and set screen power |
+| Notifications | Compose and preview an alert |
+| Device | Inspect heating status, identity and firmware; access native settings and advanced Home Assistant entities |
+
+The physical MQTT device contains Home Assistant entities used by automations,
+heating controls and diagnostics. Its settings describe the underlying device;
+they are not a second card editor. Use the Device tab's links when those
+advanced controls are needed. Existing entity IDs, areas and automation
+references remain unchanged.
+
 ## Wake, presence and glance
+
+These settings now share the **Display** tab with weather sources. The wake
+view is the interactive starting screen. Presence settings decide what appears
+at a distance and close up. The Glance is a readable information layout whose
+content is chosen below those wake settings; it is shown only when selected
+for a presence or wake view. Screen-power controls have their own section.
 
 Wake settings choose the card chooser, automatic selection, the thermostat or
 a particular configured card. Far and near presence choices control which
@@ -118,7 +143,7 @@ and native brightness setting are also separate from this editor.
 
 ## Live weather stations
 
-The Thermostat tab separates a **Forecast and condition provider** from optional
+The Display tab separates a **Forecast and condition provider** from optional
 **Live weather station readings**. Choose a weather entity for conditions and
 forecasts, then choose only the sensor overrides you want.
 
@@ -180,7 +205,7 @@ virtual-input support from a physical temperature-source selector.
 Integration headings follow the thermostat's friendly name and update when
 that registered device name changes. Serial numbers remain in the details.
 
-The Thermostat tab shows:
+The Device tab shows:
 
 - **Serial**, followed by the reported **IP address** and **MAC address**.
 - **Thaw firmware** installed on the thermostat and original **Nest software**.
@@ -198,7 +223,7 @@ nearby Bluetooth devices.
 
 ## Firmware update progress
 
-The Thermostat tab retains the existing **Check** and **Install** actions.
+The Device tab retains the existing **Check** and **Install** actions.
 Plumage 1.3.2 can display the progress emitted by Thaw 1.4.1's local updater:
 
 - **Downloading:** actual package bytes received. When the server supplies a

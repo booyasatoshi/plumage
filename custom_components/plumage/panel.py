@@ -204,6 +204,36 @@ def _device_details(hass: HomeAssistant, device: Any, own: list[Any], running: A
     }
 
 
+def _lifecycle(entry: ConfigEntry) -> dict[str, Any]:
+    """Separate a normal entry reload from a disabled or failed integration."""
+    state = entry.state.value
+    disabled = entry.disabled_by is not None
+    loaded = entry.state is ConfigEntryState.LOADED and getattr(entry, "runtime_data", None) is not None
+    return {
+        "loaded": loaded,
+        "entry_state": state,
+        "entry_disabled": disabled,
+        "reloading": not disabled and state in ("not_loaded", "setup_in_progress", "unload_in_progress"),
+        "setup_error": state in ("setup_error", "setup_retry", "migration_error", "failed_unload"),
+    }
+
+
+def _role_details(hass: HomeAssistant, serial: str, own: list[Any], running: Any) -> dict[str, Any]:
+    """Report an observed thermostat role; card visibility never determines it."""
+    switch = role_switch(hass, serial)
+    state = hass.states.get(switch) if switch else None
+    role = "unreported"
+    if state is not None and state.state in ("on", "off"):
+        role = "thermostat" if state.state == "on" else "controller_only"
+    elif any(
+        (reading := hass.states.get(entity.entity_id)) is not None
+        and reading.state in ("off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only")
+        for entity in own if entity.domain == "climate"
+    ) or (running and running.thermostat_status().get("mode")):
+        role = "thermostat"
+    return {"thermostat_role": role, "role_reported": role != "unreported"}
+
+
 def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """One thermostat as the panel shows it: its options, its own entities
     (the Nest's, over MQTT) and Plumage's, and what its build understands."""
@@ -222,7 +252,8 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "entry_id": entry.entry_id,
         "title": entry.title,
         "serial": serial,
-        "loaded": running is not None,
+        **_lifecycle(entry),
+        **_role_details(hass, serial, own, running),
         "options": dict(entry.options),
         "device_id": device.id if device else None,
         "name": (device.name_by_user or device.name) if device else None,
@@ -308,10 +339,15 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
 def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Live thermostat and update status without resending room photographs."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
-        connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such Nest")
+        return
+    lifecycle = _lifecycle(entry)
+    if not lifecycle["loaded"]:
+        connection.send_result(msg["id"], lifecycle)
         return
     connection.send_result(msg["id"], {
+        **lifecycle,
         **entry.runtime_data.thermostat_status(),
         "visual_packs": entry.runtime_data.visual_packs.view(),
         "firmware_update": entry.runtime_data.firmware_update.view(),
@@ -613,16 +649,34 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
         alarm_settings(msg[CONF_ALARMS]) if CONF_ALARMS in msg else entry.options.get(CONF_ALARMS),
         msg[CONF_LIMITS] if CONF_LIMITS in msg else entry.options.get(CONF_LIMITS),
     )
+    running = getattr(entry, "runtime_data", None) if entry.state is ConfigEntryState.LOADED else None
+    reload_needed = bool(running and (
+        entities != running.entities
+        or options.get(CONF_WEATHER) != running.weather
+        or options.get(CONF_WEATHER_SENSORS, {}) != running.feeds.weather_sensors
+        or options.get(CONF_OUTDOOR) != running.feeds.thermometer
+        or options.get(CONF_ROOM_SENSOR) != running.feeds.room
+    ))
     hass.config_entries.async_update_entry(entry, options=options)
-    connection.send_result(msg["id"], {"options": options})
+    lifecycle = _lifecycle(entry)
+    lifecycle["reloading"] = lifecycle["reloading"] or reload_needed
+    connection.send_result(msg["id"], {"options": options, **lifecycle})
 
 
 def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
     """The thermostat a glance command is for, loaded; else an error sent."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
     running = getattr(entry, "runtime_data", None) if entry and entry.state is ConfigEntryState.LOADED else None
-    if entry is None or entry.domain != DOMAIN or running is None:
-        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such thermostat")
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such Nest")
+        return None
+    if running is None:
+        detail = (
+            "Plumage is applying saved settings. Wait for it to reconnect, then try again."
+            if _lifecycle(entry)["reloading"]
+            else "Plumage is not loaded for this Nest. Check its integration status."
+        )
+        connection.send_error(msg["id"], "not_loaded", detail)
         return None
     try:
         glance.SCHEMA(msg["glance"])
