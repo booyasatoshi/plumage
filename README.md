@@ -75,6 +75,12 @@ updates. The integration's Configure action links to this same editor; the
 physical MQTT device remains available for Home Assistant automations and
 advanced heating or diagnostic entities.
 
+Display opens one section at a time: Wake behavior, Glance, Weather or Screen
+power. Device also includes a [privacy disclosure](docs/DEVICE_PRIVACY.md).
+It explicitly marks credential, account, blocking and traffic details as
+unreported or unmeasured until device evidence is available; local MQTT control
+alone does not establish internet isolation.
+
 | Entity or card | What the Nest can show or do |
 | --- | --- |
 | Lights and light groups | On/off, supported brightness, white temperature and color controls; a group can contain its member lights |

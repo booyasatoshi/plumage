@@ -202,13 +202,13 @@ const WAKES = [
 // Someone across the room (the Nest's Farsight) and someone close (its
 // approach reading), as Plumage's options name them.
 const FARS = [
-  ["glance", "The glance below", "Clock, weather and read-only information designed on this page"],
+  ["glance", "Glance", "Clock, weather and read-only information designed in Glance"],
   ["wake", "Controls selected above", "Open the view chosen in step 1"],
   ["dark", "Nothing", "The screen stays dark"],
 ];
 const NEARS = [
   ["wake", "Controls selected above", "Open the view chosen in step 1 without a touch"],
-  ["glance", "The glance below", "Show the read-only glance instead of controls"],
+  ["glance", "Glance", "Show the read-only information screen instead of controls"],
   ["none", "Keep the distant view", "Keep whatever step 2 shows, including a dark screen"],
 ];
 const ACTIVE = ["on", "playing", "open", "heat", "cool", "heat_cool", "auto"];
@@ -2609,6 +2609,7 @@ class PlumagePanel extends HTMLElement {
     this._saved = "";
     this._sel = 0;
     this._tab = "cards";
+    this._displaySection = "wake";
     this._preview = { cards: {}, thermostat: null };
     this._adding = false;
     this._roleAsk = false;
@@ -3574,7 +3575,7 @@ class PlumagePanel extends HTMLElement {
     if (!pack || !p) {
       if (!pack && (this._visualView().active || this._visualView().historical)) {
         const f = this._makeFace();
-        FACES.missing(f, "Package preview", "Waiting for its exact definition");
+        FACES.missing(f, "Appearance preview", "Waiting for this Nest's appearance");
         return f.html();
       }
       return native();
@@ -3598,7 +3599,7 @@ class PlumagePanel extends HTMLElement {
 
   _visualPackControls() {
     const view = this._visualView();
-    if (!view.available?.length && !view.renderer_api) return "";
+    if (!view.supported) return "";
     const active = view.active;
     const desired = (view.available || []).find((item) => item.id === view.desired);
     const pending = view.desired ? active?.sha256 !== desired?.sha256 : view.managed && !!active;
@@ -3606,17 +3607,15 @@ class PlumagePanel extends HTMLElement {
     const descriptor = (view.available || []).find((item) => item.sha256 === active?.sha256);
     const definition = active?.sha256 && this._visualDefinitions.get(active.sha256);
     const installed = (view.installed || []).map((item) => item.name || item.id).join(", ") || "None reported";
-    const options = (view.available || []).map((item) => `<option value="${esc(item.id)}" ${selection === item.id ? "selected" : ""}>${esc(item.name)} · ${esc(item.version)}</option>`).join("");
-    let note = active ? `<strong>${esc(active.name || active.id)} ${esc(active.version || "")} is acknowledged active.</strong>` : view.historical || ["unreported", "checking"].includes(view.state) ? "Waiting for this Nest to report its visual package state." : "The device reports its built-in renderer.";
+    const options = (view.available || []).map((item) => `<option value="${esc(item.id)}" ${selection === item.id ? "selected" : ""}>${esc(item.name)}</option>`).join("");
+    let note = active ? `<strong>${esc(active.name || active.id)} is active on this Nest.</strong>` : view.historical || ["unreported", "checking"].includes(view.state) ? "Waiting for this Nest to report its appearance." : "Standard appearance is active on this Nest.";
     if (view.historical && view.last_active) note += `<br>Last reported: ${esc(view.last_active.name || view.last_active.id)}.`;
-    if (!view.supported) note = "These packages need renderer API 1 on the Nest. Existing theme controls remain available.";
-    else if (view.state === "error") note += `<br>${esc(view.error || "Package installation failed; the prior screen remains available.")}`;
-    else if (pending || ["receiving", "installing", "transferring"].includes(view.state)) note += `<br>Requested ${esc(view.desired || "built-in renderer")} · ${esc(view.state || "waiting for device acknowledgement")}.`;
-    if (active && !descriptor) note += "<br>The active definition is absent from this Plumage catalogue; its exact preview is unavailable.";
+    if (view.state === "error") note += `<br>${esc(view.error || "The appearance could not be applied. The previous appearance is still available.")}`;
+    else if (pending || ["receiving", "installing", "transferring"].includes(view.state)) note += `<br>Applying ${esc(desired?.name || view.desired || "Standard appearance")}… waiting for the Nest to confirm.`;
+    if (active && !descriptor) note += "<br>This appearance is not in the current catalogue, so its preview is unavailable.";
     else if (definition?.error) note += `<br>Preview unavailable: ${esc(definition.error)}.`;
-    else if (active && !definition?.definition) note += "<br>Loading the verified active definition…";
-    if (view.catalog_errors?.length) note += `<br>Unavailable definitions: ${view.catalog_errors.slice(0, 3).map(esc).join("; ")}${view.catalog_errors.length > 3 ? `; ${view.catalog_errors.length - 3} more` : ""}.`;
-    return `<div class="theme-controls visual-pack-controls"><div class="muted small">Plumage visual packages</div><div class="field"><select class="pick" data-input="visualpack" aria-label="Visual package" ${view.supported ? "" : "disabled"}><option value="" ${selection ? "" : "selected"}>Built-in renderer</option>${selection && !(view.available || []).some((item) => item.id === selection) ? `<option selected disabled>${esc(selection)} · definition unavailable</option>` : ""}${options}</select></div><p class="preview-theme-note" role="status" aria-live="polite">${note}</p>${view.supported && view.error ? '<button class="btn ghost" data-act="packretry">Retry package</button>' : ""}${definition?.error ? '<button class="btn ghost" data-act="previewpackretry">Retry preview</button>' : ""}<div class="pack-inventory muted">Renderer API: ${view.renderer_api ?? "unreported"} · ${view.available?.length || 0} available<br>Installed: ${esc(installed)}</div></div>`;
+    else if (active && !definition?.definition) note += "<br>Loading its preview…";
+    return `<div class="theme-controls visual-pack-controls"><div class="muted small">Screen appearance</div><div class="field"><select class="pick" data-input="visualpack" aria-label="Screen appearance"><option value="" ${selection ? "" : "selected"}>Standard appearance</option>${selection && !(view.available || []).some((item) => item.id === selection) ? `<option selected disabled>${esc(selection)} · unavailable</option>` : ""}${options}</select></div><p class="preview-theme-note" role="status" aria-live="polite">${note}</p>${view.error ? '<button class="btn ghost" data-act="packretry">Try again</button>' : ""}${definition?.error ? '<button class="btn ghost" data-act="previewpackretry">Retry preview</button>' : ""}<details class="appearance-diagnostics"><summary>Appearance details</summary><div class="pack-inventory muted">Renderer API: ${view.renderer_api ?? "unreported"}<br>Active version: ${esc(active?.version || "Not reported")}<br>Installed: ${esc(installed)}${view.catalog_errors?.length ? `<br>${view.catalog_errors.map(esc).join("<br>")}` : ""}</div></details></div>`;
   }
 
   _nativeScreen(sel, undim = false) {
@@ -3881,8 +3880,8 @@ class PlumagePanel extends HTMLElement {
     const order = this._draft.order;
     const rows = order.map((id, i) => this._row(i, id)).join("");
     return `<div class="deck">
-      <section class="card list" aria-label="Cards in ring order">
-        <div class="head"><h2>Ring order</h2><span class="muted small">${order.length} cards · drag to reorder</span></div>
+      <section class="card list" aria-label="Screens order">
+        <div class="head"><h2>Screens order</h2><span class="muted small">${order.length} cards · drag to reorder</span></div>
         <div class="rows">${rows}</div>
         <button class="add" data-act="add"><ha-icon icon="mdi:plus"></ha-icon>Add a card</button>
         <p class="muted small foot"><ha-icon icon="mdi:cog"></ha-icon>Settings always comes last on the Nest.</p>
@@ -3928,38 +3927,36 @@ class PlumagePanel extends HTMLElement {
   }
 
   _themeControls() {
+    if (this._visualView().supported) return "";
     this._reconcileTheme();
     const device = this._deviceTheme();
+    if (!device.supported) return "";
     const request = this._themeRequests.get(this._current?.serial);
     const waiting = request?.state === "waiting";
     const selected = device.supported ? device.look : this._look;
     const choices = Object.keys(DEVICE_THEMES).filter((key) => device.supported && device.options.some((option) => themeLook(option) === key));
     const look = (key, label) => {
       const offered = !device.supported || device.options.some((option) => themeLook(option) === key);
-      const disabled = device.supported && (!device.available || waiting || !offered || !!this._visualView().active);
+      const disabled = device.supported && (!device.available || waiting || !offered);
       const pending = waiting && request.look === key;
       return `<button class="seg ${selected === key ? "on" : ""} ${pending ? "theme-pending" : ""}" data-act="look" data-look="${key}" aria-pressed="${selected === key}" ${disabled ? "disabled" : ""} ${pending ? 'aria-busy="true"' : ""}>${key === "aurora" ? '<span class="aurora-swatch" aria-hidden="true"></span>' : ""}${label}${pending ? '<ha-icon class="theme-spinner" icon="mdi:loading"></ha-icon>' : ""}</button>`;
     };
     let note;
-    if (!device.supported)
-      note =
-        "This Nest does not report a separate native fallback theme selector. Choose a Plumage visual package above for its controller screens.";
-    else if (this._visualView().active) note = "The native theme remains the fallback. Choose Built-in renderer above to use it directly.";
-    else if (waiting) note = `Applying ${esc(request.option)}… waiting for this Nest to confirm.`;
+    if (waiting) note = `Applying ${esc(request.option)}… waiting for this Nest to confirm.`;
     else if (request?.state === "unconfirmed")
       note = `This Nest hasn’t confirmed ${esc(request.option)} yet. Choose it again to retry.`;
-    else if (request?.state === "failed") note = "The theme command could not be sent. Try again.";
+    else if (request?.state === "failed") note = "The appearance change could not be sent. Try again.";
     else if (!device.available)
       note =
         device.raw === "unavailable"
-          ? "This Nest is offline. Theme controls reconnect with it."
-          : "Waiting for this Nest to report its theme.";
+          ? "This Nest is offline. Appearance controls reconnect with it."
+          : "Waiting for this Nest to report its appearance.";
     else if (device.look)
       note = `<strong>${DEVICE_THEMES[device.look]} is active on this Nest.</strong><br>Changes apply over Wi-Fi and survive restarts.`;
-    else note = "Waiting for this Nest to confirm its active theme.";
+    else note = "Waiting for this Nest to confirm its appearance.";
     return `<div class="theme-controls ${device.supported ? "" : "is-preview"}">
-      <div class="muted small">Native fallback on this Nest</div>
-      ${choices.length ? `<div class="segs" role="group" aria-label="Native fallback theme">${choices.map((key) => look(key, DEVICE_THEMES[key])).join("")}</div>` : ""}
+      <div class="muted small">Screen appearance</div>
+      ${choices.length ? `<div class="segs" role="group" aria-label="Screen appearance">${choices.map((key) => look(key, DEVICE_THEMES[key])).join("")}</div>` : ""}
       <p class="preview-theme-note" role="status" aria-live="polite">${note}</p>
     </div>`;
   }
@@ -4473,24 +4470,22 @@ class PlumagePanel extends HTMLElement {
   }
 
   _displayTab() {
-    return `<div class="display-intro">
-      <h2>One display, two views</h2>
-      <p>The <b>glance</b> is a read-only clock, weather or information screen. <b>Controls</b> open your cards or the thermostat. Choose when each appears, then design the glance and choose its weather sources.</p>
-      <nav class="actions" aria-label="Display sections">
-        <button class="btn ghost" data-act="displaysection" data-section="wake-behavior">Wake behavior</button>
-        <button class="btn ghost" data-act="displaysection" data-section="glance-design">Glance design</button>
-        <button class="btn ghost" data-act="displaysection" data-section="weather-sources">Weather sources</button>
-        <button class="btn ghost" data-act="displaysection" data-section="screen-power">Screen power</button>
-      </nav>
-    </div>
-    <div id="wake-behavior" class="display-heading"><h2>Wake behavior</h2><p class="muted small">Choose what appears when someone is detected or touches the Nest.</p></div>
-    ${this._wakeTab()}
-    <div id="glance-design" class="display-heading"><h2>Glance design</h2><p class="muted small">Read-only information at a distance. Day and night can use different layouts.</p></div>
-    ${this._glanceTab()}
-    <div id="weather-sources" class="display-heading"><h2>Weather sources</h2><p class="muted small">The same sources feed weather cards and the glance, independently of heating control.</p></div>
-    <div class="cols display-weather">${this._weatherSection()}</div>
-    <div id="screen-power" class="display-heading"><h2>Screen power</h2></div>
-    <div class="cols">${this._screenPowerSection()}</div>`;
+    const sections = [
+      ["wake", "Wake behavior", "Choose what appears when you use the Nest or approach it."],
+      ["glance", "Glance", "Design the read-only clock, weather and information screen."],
+      ["weather", "Weather", "Choose the forecast provider and optional live weather station readings."],
+      ["power", "Screen power", "Set the inactivity timeout and always-on display behavior."],
+    ];
+    const active = sections.find(([key]) => key === this._displaySection) || sections[0];
+    const body = active[0] === "glance" ? this._glanceTab()
+      : active[0] === "weather" ? this._weatherSection()
+        : active[0] === "power" ? `<div class="display-power">${this._screenPowerSection()}</div>`
+          : this._wakeTab();
+    return `<div class="display-workspace">
+      <nav class="display-sections" aria-label="Display settings sections">${sections.map(([key, label]) => `<button class="display-section ${active[0] === key ? "on" : ""}" data-act="displaysection" data-section="${key}" aria-pressed="${active[0] === key}">${label}</button>`).join("")}</nav>
+      <div class="display-pane-head"><h2>${active[1]}</h2><p class="muted small">${active[2]}</p></div>
+      <div class="display-pane" data-display-section="${active[0]}">${body}</div>
+    </div>`;
   }
 
   _wakeTab() {
@@ -4504,24 +4499,21 @@ class PlumagePanel extends HTMLElement {
     const chips = chosen === "card"
       ? `<span class="chips" role="radiogroup" aria-label="Which card">${entities.map((id) => `<button class="chipbtn ${id === device ? "on" : ""}" role="radio" aria-checked="${id === device}" data-act="wakecard" data-id="${esc(id)}">${esc(this._name(id))}</button>`).join("")}</span>`
       : "";
-    return `<div class="cols wake-behavior">
-      <section class="card pad">
-        <h2>1. When you use the Nest</h2>
-        <p class="muted small">The controls opened by a press or ring turn while the screen is dark. Presence choices can also open this view.</p>
-        ${WAKES.map(([k, label, sub]) => option(k, label, sub)).join("")}
-        ${option("card", "One of your cards", entities.length ? "Open the selected card" : "Add a card first", chips)}
-      </section>
-      <section class="card pad">
-        <h2>2. Someone across the room</h2>
-        <p class="muted small">A distant presence detection can show the glance, open the controls above, or leave the screen dark.</p>
-        ${FARS.map(([k, label, sub]) => this._presence("far", k, label, sub)).join("")}
-      </section>
-      <section class="card pad">
-        <h2>3. Someone close up</h2>
-        <p class="muted small">Choose what appears when someone approaches without touching the Nest.</p>
-        ${NEARS.map(([k, label, sub]) => this._presence("near", k, label, sub)).join("")}
-      </section>
-    </div>`;
+    return `<section class="card display-wake">
+      <div class="display-setting-row">
+        <div class="display-setting-context"><span class="display-step">1</span><h3>When you use the Nest</h3><p class="muted small">A press or ring turn opens these controls while the screen is dark.</p></div>
+        <div class="display-options">${WAKES.map(([k, label, sub]) => option(k, label, sub)).join("")}${option("card", "One of your cards", entities.length ? "Open the selected card" : "Add a card first", chips)}</div>
+      </div>
+      <div class="display-setting-row">
+        <div class="display-setting-context"><span class="display-step">2</span><h3>Someone across the room</h3><p class="muted small">Show the glance, open the controls selected above, or stay dark.</p></div>
+        <div class="display-options">${FARS.map(([k, label, sub]) => this._presence("far", k, label, sub)).join("")}</div>
+      </div>
+      <div class="display-setting-row">
+        <div class="display-setting-context"><span class="display-step">3</span><h3>Someone close up</h3><p class="muted small">Choose what appears when someone approaches without touching it.</p></div>
+        <div class="display-options">${NEARS.map(([k, label, sub]) => this._presence("near", k, label, sub)).join("")}</div>
+      </div>
+      <p class="display-setting-note muted small">The glance is a read-only information screen. <button class="btn text" data-act="displaysection" data-section="glance">Design the glance</button></p>
+    </section>`;
   }
 
   _screenPowerSection() {
@@ -4934,10 +4926,10 @@ class PlumagePanel extends HTMLElement {
         <button class="btn ghost" data-act="gtry" ${t.loaded ? "" : "disabled"}><ha-icon icon="mdi:eye-outline"></ha-icon>Try on the Nest</button>
         <span class="muted small center">Shows this ${face ? "face" : "glance"} on the Nest for 20 seconds, without saving it.</span>
       </section>
-      <section class="card pad">
+      <section class="card pad glance-editor">
         ${designing}
         ${cardNote}
-        ${unshown ? `<div class="banner warn inline">The glance is designed here but is not selected to appear yet. Choose it in Wake behavior above. <button class="btn text" data-act="displaysection" data-section="wake-behavior">Wake behavior</button></div>` : ""}
+        ${unshown ? `<div class="banner warn inline">The glance is designed here but is not selected to appear yet. Choose it in Wake behavior. <button class="btn text" data-act="displaysection" data-section="wake">Wake behavior</button></div>` : ""}
         ${old ? `<div class="banner warn inline">${face ? "The thermostat firmware is older than face cards: it leaves them out until it updates." : "The thermostat firmware is older than these layouts: it shows the clock as before until it updates."} <button class="btn text" data-act="tab" data-tab="device">Device</button></div>` : ""}
         ${face ? "" : `<div class="segs wide" role="group" aria-label="Which glance">${seg("gday", !night, "Day glance")}${seg("gnight", night, "Night glance")}</div>`}
         ${when}
@@ -4952,7 +4944,7 @@ class PlumagePanel extends HTMLElement {
           <option value="auto" ${g.hours === "auto" ? "selected" : ""}>Automatic${this._gpreview ? ` (${this._gpreview.twelve ? "12" : "24"}-hour here)` : ""}</option>
           <option value="12" ${g.hours === "12" ? "selected" : ""}>12-hour</option><option value="24" ${g.hours === "24" ? "selected" : ""}>24-hour</option></select></div>
         ${(this._gpreview?.twelve ?? g.hours === "12") ? `<div class="kv flat"><span>Show AM / PM<span class="sub">Small, beside the time</span></span>${sw("gampm", g.ampm, "Show AM / PM")}</div>` : ""}
-        ${usesWeather || d.weather ? `<p class="muted small">Forecasts and live readings use the Weather sources below.</p>` : ""}
+        ${usesWeather || d.weather ? `<p class="muted small">Forecasts and live readings use the sources in Weather.</p>` : ""}
         ${calendarFields}
         ${dateFields}
         ${t.protocol === 11 ? `<p class="now muted">The thermostat firmware is a little older than this panel: the date's words and order and how dim the night is wait for its update.</p>` : ""}
@@ -5054,88 +5046,109 @@ class PlumagePanel extends HTMLElement {
       return null;
     };
     const phases = ["idle", "downloading", "verifying", "installing", "restarting", "complete", "error", "interrupted"];
-    const phase = phases.includes(source.phase) ? source.phase : null;
-    const active = ["downloading", "verifying", "installing", "restarting"].includes(phase);
-    const terminal = ["complete", "error", "interrupted"].includes(phase);
-    const busy = !terminal && (source.in_progress === true || attributes.in_progress === true || Number.isFinite(attributes.in_progress) || active);
-    const number = (value) => Number.isFinite(value) && value >= 0 ? value : null;
-    const bytes = number(source.bytes_received);
-    const total = number(source.total_bytes);
-    const reportedPercent = number(source.download_percent);
-    const percent = total > 0 && bytes != null ? bytes <= total ? bytes / total * 100 : null : reportedPercent != null && reportedPercent < 100 ? reportedPercent : null;
+    const reportedPhase = phases.includes(source.phase) ? source.phase : null;
+    const reportedActive = ["downloading", "verifying", "installing", "restarting"].includes(reportedPhase);
+    const terminal = ["complete", "error", "interrupted"].includes(reportedPhase);
+    const declaredBusy = source.in_progress === true || attributes.in_progress === true || Number.isFinite(attributes.in_progress);
     const progressAge = age("progress_age", "updated_at");
     const reportAge = age("report_age", "received_at");
     const publicationAge = age("publication_age", "reported_at");
     const contactAge = age("contact_age", "last_contact_at");
+    const standardAge = age("standard_age", "standard_received_at");
+    const standardBusy = declaredBusy && (!terminal || !report || report.standard_retained === false && standardAge != null && (reportAge == null || standardAge <= reportAge));
     const haConnected = this._hass?.connection?.connected !== false;
     const brokerConnected = report?.broker_connected !== false;
-    // Native-client availability can fall while the separate updater daemon
-    // continues publishing. Its own recent heartbeat is the stronger evidence.
+    // A retained progress record describes an earlier transfer. A newer live
+    // updater state can end it, or report a new update before its first phase.
     const recentUpdater = report?.progress_supported === true && report.progress_retained === false && brokerConnected && publicationAge != null && publicationAge <= 45 && reportAge != null && reportAge <= 35;
     const historical = report?.historical === true && !recentUpdater;
+    const newerIdleState = historical && report?.standard_retained === false && source.in_progress === false && standardAge != null && reportAge != null && standardAge <= reportAge;
+    const history = terminal || reportedActive && newerIdleState;
+    const phase = terminal && standardBusy || reportedActive && newerIdleState ? null : reportedPhase;
+    const active = ["downloading", "verifying", "installing", "restarting"].includes(phase);
+    const busy = standardBusy || active;
+    const number = (value) => Number.isFinite(value) && value >= 0 ? value : null;
+    const historyBytes = number(source.bytes_received);
+    const historyTotal = number(source.total_bytes);
+    const bytes = history && !active ? null : historyBytes;
+    const total = history && !active ? null : historyTotal;
+    const reportedPercent = number(source.download_percent);
+    const percent = total > 0 && bytes != null ? bytes <= total ? bytes / total * 100 : null : !history && reportedPercent != null && reportedPercent < 100 ? reportedPercent : null;
     const richOnline = typeof report?.online === "boolean" ? report.online : null;
     const offline = recentUpdater ? false : richOnline != null ? !richOnline : entity?.state === "unavailable";
     const request = this._firmwareRequests.get(t?.entry_id);
     if (request) {
-      if (!historical && (active || busy && !phase || terminal && source.updated_at !== request.baseline)) {
+      const changedAfterRequest = Number.isFinite(source.updated_at) && source.updated_at >= request.at / 1000 - 1 && source.updated_at !== request.baseline;
+      const liveStandardBusy = standardBusy && report?.standard_retained === false && standardAge != null && standardAge <= 35;
+      if (liveStandardBusy || !historical && (active || busy && !phase || terminal && changedAfterRequest)) {
         this._firmwareRequests.delete(t.entry_id);
       } else if (request.state === "waiting" && Date.now() - request.at >= 30000) request.state = "unconfirmed";
     }
     const pending = this._firmwareRequests.get(t?.entry_id);
-    const labels = { downloading: "Downloading firmware", verifying: "Checking the package", installing: "Installing firmware", restarting: "Waiting for restart", complete: "Update complete", error: "Update failed", interrupted: "Update interrupted" };
+    const labels = { downloading: "Downloading firmware", verifying: "Checking the package", installing: "Installing firmware", restarting: "Waiting for restart", error: "Last update failed", interrupted: "Last update interrupted" };
     const installed = source.installed_version || attributes.installed_version;
     const latest = source.latest_version || attributes.latest_version;
-    const versionsMatch = typeof installed === "string" && typeof latest === "string" && installed.length > 0 && latest.length > 0 && installed.replace(/^v/, "") === latest.replace(/^v/, "");
+    const sameVersion = (a, b) => typeof a === "string" && typeof b === "string" && a.length > 0 && b.length > 0 && a.replace(/^v/, "") === b.replace(/^v/, "");
+    const versionsMatch = sameVersion(installed, latest);
     const canInstall = entity?.state === "on" && !versionsMatch;
-    const idleSummary = busy ? "Update running · phase unreported" : entity?.state === "on" ? `${latest || "New firmware"} available` : entity?.state === "off" || versionsMatch ? "Up to date" : "Update state unreported";
-    let summary = labels[phase] || idleSummary;
-    if (historical || offline || !haConnected || !brokerConnected) summary = `Last reported: ${summary}`;
+    const installedSummary = installed ? `${installed} installed${versionsMatch ? " · up to date" : ""}` : "Installed version not reported";
+    const idleSummary = canInstall ? `${latest || "New firmware"} available` : installedSummary;
+    let summary = busy ? labels[phase] || "Update in progress · waiting for its first phase" : labels[phase] || idleSummary;
+    if (!busy && reportedPhase === "complete" && !installed) summary = "Previous update reported complete";
+    if (offline || !haConnected || !brokerConnected || historical && (!history || contactAge == null || contactAge > 60)) summary = `Last reported: ${summary}`;
     if (pending?.state === "waiting") summary = "Update requested · awaiting device confirmation";
     if (pending?.state === "unconfirmed") summary = "Update request not yet confirmed";
     if (pending?.state === "failed") summary = "Update request could not be sent";
     let contact = "";
-    if (!haConnected) contact = "Home Assistant connection lost. Showing the last received report.";
-    else if (!brokerConnected) contact = "MQTT connection lost. Showing the last received report.";
-    else if (offline) contact = phase === "restarting" ? "Waiting for the Nest to reconnect after the reported restart." : "Contact with the Nest is lost. Showing its last report.";
-    else if (this._firmwarePollErrors.has(t?.entry_id)) contact = "Live status refresh is unavailable. Waiting for another report.";
-    else if (historical) contact = "Waiting for a live device report to confirm the last reported status.";
+    if (!haConnected) contact = "Home Assistant connection lost. Showing the last received status.";
+    else if (!brokerConnected) contact = "MQTT connection lost. Showing the last received status.";
+    else if (offline) contact = phase === "restarting" ? "Waiting for the Nest to reconnect after the reported restart." : "The Nest is offline. Its installed version is the last reported value.";
+    else if (this._firmwarePollErrors.has(t?.entry_id)) contact = "Live status refresh is temporarily unavailable.";
+    else if (historical && active) contact = "This update phase is from a saved report; current progress has not been confirmed.";
     else if (phase === "downloading" && progressAge != null && progressAge >= 30) contact = contactAge != null && contactAge <= 15 ? `No new download progress for ${firmwareAge(progressAge)}. The Nest is still reporting.` : `No new download progress for ${firmwareAge(progressAge)}. Waiting for another device report.`;
-    return { t, entity, attributes, report, source, phase, busy, bytes, total, percent, historical, progressAge, reportAge, publicationAge, contactAge, summary, contact, pending, canInstall, disconnected: !haConnected || !brokerConnected || offline };
+    return { t, entity, attributes, report, source, phase, reportedPhase, busy, history, historyBytes, historyTotal, installed, latest, bytes, total, percent, historical, progressAge, reportAge, publicationAge, contactAge, summary, contact, pending, canInstall, disconnected: !haConnected || !brokerConnected || offline };
   }
 
   _firmwareProgress(model = this._firmwareModel()) {
     const { phase, bytes, total, percent, pending } = model;
-    if ((!phase || phase === "idle") && !model.busy && !pending && !model.contact) return "";
     const descriptions = {
       downloading: "Download progress comes from the bytes received by this Nest.",
       verifying: "The downloaded package is being checked.",
       installing: "Waiting for the installer to report completion.",
       restarting: "Restart requested. Waiting for the Nest to report again.",
-      complete: model.source.installed_version ? `The Nest reports ${model.source.installed_version} installed.` : "The Nest reports that the update completed.",
-      interrupted: "The previous update was interrupted; its last reported stage is retained.",
-      error: "The Nest reported an update error.",
+      complete: "The earlier update reported completion.",
+      interrupted: "The previous update was interrupted.",
+      error: "The previous update reported an error.",
     };
-    const showDownload = bytes != null || percent != null || phase === "downloading";
+    const ages = [];
+    if (model.progressAge != null && model.reportedPhase !== "idle") ages.push(`${model.history ? "Update recorded" : "Last progress"} ${firmwareAge(model.progressAge)} ago`);
+    if (model.publicationAge != null) ages.push(`Update report ${firmwareAge(model.publicationAge)} ago`);
+    if (model.reportAge != null) ages.push(`Received by Home Assistant ${firmwareAge(model.reportAge)} ago`);
+    const historyCounts = model.historyBytes != null ? `${firmwareBytes(model.historyBytes)}${model.historyTotal > 0 ? ` of ${firmwareBytes(model.historyTotal)}` : " received"}` : "";
+    const completionMismatch = model.reportedPhase === "complete" && model.source.target_version && model.installed && model.source.target_version.replace(/^v/, "") !== model.installed.replace(/^v/, "");
+    const historyDetail = completionMismatch ? `The saved completion report names ${model.source.target_version}. The reported installed version is ${model.installed}; installation of that target is not confirmed.` : model.source.detail || descriptions[model.reportedPhase] || "The last update phase is no longer active.";
+    // Read the existing disclosure before either a partial or full redraw.
+    const shownHistory = this.shadowRoot?.querySelector("[data-firmware-history]");
+    const historyOpen = shownHistory?.dataset.entry === model.t.entry_id ? shownHistory.open : ["error", "interrupted"].includes(model.reportedPhase) && !model.busy && !pending;
+    const history = model.history ? `<details class="firmware-history" data-firmware-history data-entry="${esc(model.t.entry_id)}" ${historyOpen ? "open" : ""}><summary>Previous update details${model.source.target_version ? ` · ${esc(model.source.target_version)}` : ""}</summary><div class="firmware-progress ${model.reportedPhase === "error" ? "is-error" : ""}"><p class="firmware-detail">${esc(String(historyDetail).slice(0, 1024))}</p>${historyCounts ? `<p class="firmware-age muted">Download: ${esc(historyCounts)}</p>` : ""}${ages.length ? `<p class="firmware-age muted">${ages.map(esc).join(" · ")}</p>` : ""}</div></details>` : "";
+    if (!model.busy && !pending) return `${model.contact ? `<p class="firmware-age muted">${esc(model.contact)}</p>` : ""}${history}`;
+    const showDownload = phase === "downloading";
     const displayPercent = percent != null ? percent < 100 ? Math.floor(percent * 10) / 10 : percent : null;
     const downloadLabel = displayPercent != null ? `${displayPercent.toFixed(1).replace(/\.0$/, "")}% downloaded` : bytes != null ? "Total size unreported" : "Waiting for download size";
-    const phaseMeter = ["verifying", "installing", "restarting"].includes(phase);
-    const meterLabel = phaseMeter ? { verifying: "Package verification", installing: "Firmware installation", restarting: "Restart and reconnect" }[phase] : "Firmware download";
-    const counts = bytes != null ? `${firmwareBytes(bytes)}${total > 0 ? ` of ${firmwareBytes(total)}` : " received"}` : "The Nest has not reported a byte count.";
-    const detail = pending?.state === "waiting" ? "Waiting for the Nest to acknowledge the update request." : pending?.state === "unconfirmed" ? "The Nest has not confirmed the request. Its last reported state remains visible." : pending?.state === "failed" ? pending.detail : model.source.detail || descriptions[phase] || (model.busy ? "This firmware reports that its updater is running; detailed progress is unavailable." : "");
-    const ages = [];
-    if (model.progressAge != null && phase !== "idle") ages.push(`Last progress ${firmwareAge(model.progressAge)} ago`);
-    else if (model.report?.progress_supported && phase !== "idle") ages.push("Last progress age unavailable");
-    if (model.publicationAge != null) ages.push(`Device update report ${firmwareAge(model.publicationAge)} ago`);
-    if (model.reportAge != null) ages.push(`HA receipt ${firmwareAge(model.reportAge)} ago`);
-    if (model.contactAge != null) ages.push(`Device contact ${firmwareAge(model.contactAge)} ago`);
-    const tone = phase === "error" || pending?.state === "failed" ? "is-error" : model.contact || phase === "interrupted" ? "is-waiting" : "";
+    const phaseMeter = ["verifying", "installing", "restarting"].includes(phase) || model.busy && !phase;
+    const meterLabel = phaseMeter ? { verifying: "Package verification", installing: "Firmware installation", restarting: "Restart and reconnect" }[phase] || "Firmware update" : "Firmware download";
+    const counts = bytes != null ? `${firmwareBytes(bytes)}${total > 0 ? ` of ${firmwareBytes(total)}` : " received"}` : "";
+    const detail = pending?.state === "waiting" ? "Waiting for the Nest to acknowledge the update request." : pending?.state === "unconfirmed" ? "The Nest has not confirmed the request. No installation is assumed." : pending?.state === "failed" ? pending.detail : !model.history && model.source.detail || descriptions[phase] || (model.busy ? "The updater is running; its current phase has not been reported yet." : "");
+    const currentAges = model.history ? [] : [...ages];
+    if (model.contactAge != null) currentAges.push(`Device contact ${firmwareAge(model.contactAge)} ago`);
+    const tone = pending?.state === "failed" ? "is-error" : model.contact ? "is-waiting" : "";
     return `<div class="firmware-progress ${tone}">
-      ${showDownload || phaseMeter ? `<div class="firmware-download-head"><span>${meterLabel}${model.historical ? " · last reported" : ""}</span><strong class="mono">${phaseMeter ? "Waiting for device completion" : esc(downloadLabel)}</strong></div><progress class="firmware-download" max="100" ${!phaseMeter && percent != null ? `value="${percent}"` : ""} aria-label="${meterLabel}" aria-valuetext="${phaseMeter ? "Completion percentage is not reported" : esc(downloadLabel)}"></progress>${showDownload ? `<p class="firmware-bytes mono" ${bytes != null ? `title="${Math.trunc(bytes).toLocaleString()} bytes${total > 0 ? ` of ${Math.trunc(total).toLocaleString()} bytes` : ""}"` : ""}>${phaseMeter ? `${esc(downloadLabel)} · ` : ""}${esc(counts)}</p>` : ""}` : ""}
+      ${showDownload || phaseMeter ? `<div class="firmware-download-head"><span>${meterLabel}${model.historical && !model.history ? " · last reported" : ""}</span><strong class="mono">${phaseMeter ? "In progress" : esc(downloadLabel)}</strong></div><progress class="firmware-download" max="100" ${!phaseMeter && percent != null ? `value="${percent}"` : ""} aria-label="${meterLabel}" aria-valuetext="${phaseMeter ? "Completion percentage is not reported" : esc(downloadLabel)}"></progress>${counts ? `<p class="firmware-bytes mono">${esc(counts)}${phaseMeter ? " downloaded" : ""}</p>` : ""}` : ""}
       ${detail ? `<p class="firmware-detail">${esc(String(detail).slice(0, 1024))}</p>` : ""}
-      ${["verifying", "installing", "restarting"].includes(phase) ? '<span class="firmware-phase-note"><span class="firmware-phase-pulse" aria-hidden="true"></span>Waiting for the next device phase report</span>' : ""}
+      ${phaseMeter ? '<span class="firmware-phase-note"><span class="firmware-phase-pulse" aria-hidden="true"></span>Waiting for the next update report</span>' : ""}
       ${model.contact ? `<p class="firmware-contact">${esc(model.contact)}</p>` : ""}
-      ${ages.length ? `<p class="firmware-age muted">${ages.map(esc).join(" · ")}</p>` : ""}
-    </div>`;
+      ${currentAges.length ? `<p class="firmware-age muted">${currentAges.map(esc).join(" · ")}</p>` : ""}
+    </div>${history}`;
   }
 
   _refreshFirmwareProgress() {
@@ -5145,7 +5158,12 @@ class PlumagePanel extends HTMLElement {
     const model = this._firmwareModel();
     const markup = this._firmwareProgress(model);
     if (container._firmwareMarkup !== markup) {
+      const historyOpen = container.querySelector("[data-firmware-history]")?.open;
       container.innerHTML = markup;
+      if (typeof historyOpen === "boolean") {
+        const history = container.querySelector("[data-firmware-history]");
+        if (history) history.open = historyOpen;
+      }
       container._firmwareMarkup = markup;
     }
     const summary = this.shadowRoot.querySelector("[data-firmware-summary]");
@@ -5213,9 +5231,27 @@ class PlumagePanel extends HTMLElement {
         </div>
       </section>
       ${this._role()}
+      ${this._privacySection()}
       ${this._settingsSection()}
       ${this._roomTemperatureSection()}
     </div>`;
+  }
+
+  _privacySection() {
+    const rows = [
+      ["Control connection", "Home Assistant over local MQTT"],
+      ["Google/Nest device credentials", "Not reported by firmware"],
+      ["Google account connection", "Not checked"],
+      ["Outbound traffic", "Not measured"],
+      ["Internet blocking", "Not reported by firmware"],
+    ];
+    return `<section class="card pad privacy-connections">
+      <h2>Privacy and connections</h2>
+      <p class="muted small"><strong>Privacy status not verified</strong></p>
+      ${rows.map(([label, value]) => `<div class="kv"><span>${label}</span><span class="privacy-value">${value}</span></div>`).join("")}
+      <p class="muted small">Local control alone does not establish that other connections are blocked. Ongoing privacy reporting requires Thaw support.</p>
+      <a class="btn ghost" href="https://github.com/booyasatoshi/plumage/blob/main/docs/DEVICE_PRIVACY.md" target="_blank" rel="noopener">Privacy details and planned controls</a>
+    </section>`;
   }
 
   _pairedSensors() {
@@ -5324,13 +5360,19 @@ class PlumagePanel extends HTMLElement {
   // Weather sources are display inputs; the optional room sensor is a heating input.
   _weatherSection() {
     const d = this._draft;
+    const fields = (keys) => `<div class="weather-fields">${keys.map((key) => {
+      const label = WEATHER_SENSOR_FIELDS.find(([field]) => field === key)[1];
+      return this._entityField(`weather_sensor_${key}`, "sensor", label, d.weather_sensors[key] || (key === "temperature" ? d.outdoor_temperature : null));
+    }).join("")}</div>`;
     return `<section class="card pad weather-sources">
-      <h2>Forecast and current conditions</h2>
-      <p class="muted small">Choose a weather provider for conditions and forecasts. Optional station sensors replace the corresponding current readings; forecasts continue to use the provider.</p>
-      ${this._entityField("weather", "weather", "Weather provider (optional)", d.weather)}
-      <h3>Live weather station readings</h3>
-      <p class="muted small">These readings work with or without thermostat control. Selecting a source updates weather data; it does not add a card or glance line. To show each additional measurement, add its sensor in Cards or choose it as a glance line above.</p>
-      <div class="weather-fields">${WEATHER_SENSOR_FIELDS.map(([key, label]) => `<div class="field"><label>${esc(label)}</label>${this._entityField(`weather_sensor_${key}`, "sensor", label, d.weather_sensors[key] || (key === "temperature" ? d.outdoor_temperature : null))}</div>`).join("")}</div>
+      <div class="weather-provider"><h3>Forecast provider</h3>
+        <p class="muted small">Provides current conditions and forecasts. Live sensors below override individual current readings.</p>
+        ${this._entityField("weather", "weather", "Weather provider (optional)", d.weather)}
+      </div>
+      <fieldset class="weather-group"><legend>Temperature and humidity</legend>${fields(["temperature", "humidity", "apparent_temperature", "dew_point"])}</fieldset>
+      <fieldset class="weather-group"><legend>Wind and pressure</legend>${fields(["wind_speed", "wind_gust_speed", "wind_bearing", "pressure"])}</fieldset>
+      <fieldset class="weather-group"><legend>Rain and sky</legend>${fields(["rain_rate", "rain_total", "uv_index", "solar_irradiance", "cloud_coverage"])}</fieldset>
+      <p class="muted small weather-help">Selecting sources updates weather data without adding cards. To show an additional measurement, add its sensor in Cards or choose it as a glance line. Weather sources work independently of thermostat control.</p>
     </section>`;
   }
 
@@ -5484,9 +5526,13 @@ class PlumagePanel extends HTMLElement {
     }
     switch (act) {
       case "displaysection":
-        this.shadowRoot.getElementById(el.dataset.section)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        this._displaySection = ({ "wake-behavior": "wake", "glance-design": "glance", "weather-sources": "weather", "screen-power": "power" })[el.dataset.section] || el.dataset.section;
+        this._render();
+        this.shadowRoot.querySelector(".content")?.scrollTo({ top: 0 });
+        if (this._displaySection === "glance") this._glanceRefresh();
         return;
       case "tab":
+        if (["wake", "glance"].includes(el.dataset.tab)) this._displaySection = el.dataset.tab;
         this._tab = ({ wake: "display", glance: "display", thermostat: "device" })[el.dataset.tab] || el.dataset.tab;
         if (this._tab === "display") this._glanceRefresh();
         // A face designed meanwhile: its card drawn again.
@@ -5531,6 +5577,7 @@ class PlumagePanel extends HTMLElement {
       case "faceedit":
         this._gface = d.order[this._sel];
         this._tab = "display";
+        this._displaySection = "glance";
         this._gpreview = null;
         this._glanceRefresh();
         break;
@@ -6311,6 +6358,7 @@ class PlumagePanel extends HTMLElement {
 }
 
 const STYLE = `
+.firmware-history{margin-top:10px}.firmware-history>summary{cursor:pointer;font-size:12px;color:var(--fl-muted)}.firmware-history .firmware-detail{font-size:12px}
 .firmware-update{margin-bottom:14px}.firmware-update>.kv{align-items:flex-start}.firmware-update .actions{flex-wrap:wrap;justify-content:flex-end}.firmware-progress{padding:12px 14px;border:1px solid var(--fl-line,#d7e0e0);border-radius:14px;background:var(--fl-bg,#f5f6f0);font-size:13px;line-height:1.5}.firmware-download-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.firmware-download{display:block;width:100%;height:10px;margin:9px 0;border:0;border-radius:8px;overflow:hidden;accent-color:#14898e;background:#dce7e5}.firmware-download::-webkit-progress-bar{background:#dce7e5;border-radius:8px}.firmware-download::-webkit-progress-value{background:#14898e;border-radius:8px;transition:width .2s linear}.firmware-download::-moz-progress-bar{background:#14898e;border-radius:8px}.firmware-bytes,.firmware-detail,.firmware-contact,.firmware-age{margin:6px 0 0}.firmware-age{font-size:12px}.firmware-contact{font-weight:500;color:#87556c}.firmware-progress.is-error{border-color:#e0b1bd}.firmware-progress.is-error .firmware-detail{color:#a44659}.firmware-phase-note{display:flex;align-items:center;gap:7px;margin-top:8px;color:var(--fl-muted,#697787);font-size:12px}.firmware-phase-pulse{width:6px;height:6px;background:#14898e;border-radius:50%;animation:firmware-pulse 1.6s ease-in-out infinite}@keyframes firmware-pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.firmware-phase-pulse{animation:none}.firmware-download::-webkit-progress-value{transition:none}}
 
 :host{display:flex;flex-direction:column;height:100%;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif);
@@ -6437,13 +6485,8 @@ input:focus,.pick:focus{outline:none;border-bottom:2px solid var(--fl-primary)}
 .banner.warn{background:rgba(255,152,0,.14);color:var(--warning-color,#ffa600)}
 .banner.bad{background:rgba(219,68,55,.14);color:var(--error-color,#db4437)}
 .cols{display:flex;flex-wrap:wrap;gap:20px;padding:24px;align-items:flex-start}
-.display-intro{margin:14px 24px 4px;max-width:1100px;padding:20px 24px;border:1px solid var(--fl-line);border-radius:20px;background:var(--fl-card)}
-.display-intro p{font-size:14px;line-height:1.6;color:var(--fl-muted);max-width:850px}
-.display-heading{padding:20px 24px 0;scroll-margin-top:12px}
-.display-heading h2{font-size:20px;margin-bottom:4px}.display-heading p{margin:4px 0 0}
-.display-weather>.weather-sources{max-width:1240px;flex-basis:100%}.weather-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.privacy-connections .kv{align-items:flex-start}.privacy-value{max-width:52%;text-align:right;color:var(--fl-muted);line-height:1.45}.privacy-connections p{line-height:1.55}
 .heating-status{background:var(--fl-field);padding:14px;border-radius:14px}.heating-status p{margin-bottom:0}
-@media(max-width:600px){.display-intro{margin:10px 12px;padding:16px}.display-heading{padding:20px 12px 0}.weather-fields{grid-template-columns:minmax(0,1fr)}}
 .glance>.stage{flex:0 1 380px;position:sticky;top:12px}
 .bezel{transition:transform .45s cubic-bezier(.2,.8,.2,1),filter .45s}
 .bezel.far{transform:scale(.36);filter:blur(.5px)}
@@ -6562,6 +6605,7 @@ h2{font-size:16px;letter-spacing:-.2px}
 .seg[data-look="aurora"]{display:inline-flex;align-items:center;gap:6px}
 .capabilities{display:flex;flex-wrap:wrap;gap:6px}.capabilities .chip{text-transform:none;font-size:12px;letter-spacing:0}
 .visual-pack-face,.visual-pack-native{position:absolute;inset:0}.visual-pack-layer{position:absolute;inset:0;width:100%;height:100%}.visual-pack-native>.nface{position:absolute;inset:0}.visual-pack-icon{position:absolute}.visual-pack-controls select{max-width:300px}.visual-pack-controls .pack-inventory{font-size:12px;max-width:310px;text-align:center;line-height:1.5}.theme-controls{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:330px}.theme-controls .preview-theme-note{margin-top:0}.theme-controls .seg:disabled{cursor:default;opacity:.55}.theme-controls .seg.on:disabled{opacity:1}.theme-controls .theme-pending{outline:1px solid #14898e;opacity:.85}.theme-spinner{--mdc-icon-size:14px;animation:theme-await 1s linear infinite;margin-left:5px}@keyframes theme-await{to{transform:rotate(360deg)}}
+.appearance-diagnostics{width:100%;font-size:12px;color:var(--fl-muted);text-align:center}.appearance-diagnostics summary{cursor:pointer}.appearance-diagnostics .pack-inventory{margin-top:10px;line-height:1.6}
 .preview-theme-note{max-width:300px;text-align:center;font-size:13px;line-height:1.6;color:var(--fl-muted);margin-top:-8px}.preview-theme-note strong{font-weight:500;color:#516b73}
 .aurora-swatch{display:inline-block;width:12px;height:12px;border-radius:4px;background:linear-gradient(135deg,#2ce7cd,#ad8bff 52%,#ffa878);box-shadow:inset 0 0 0 1px rgba(30,44,65,.1)}
 .detail{padding:22px;flex-basis:310px}
@@ -6583,6 +6627,33 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .savebar{background:#fffffc;border-radius:22px;border-color:#d7e0e0;box-shadow:0 12px 40px rgba(30,44,65,.13)}
 .scrim{background:rgba(30,44,65,.3);backdrop-filter:blur(5px)}
 .dialog{border-radius:24px;border:1px solid #d7e0e0;box-shadow:0 20px 70px rgba(30,44,65,.18);padding:22px}
+/* Display uses one aligned form workspace, with only the selected section mounted. */
+.display-workspace{width:100%;max-width:1240px;margin:0 auto;padding:8px 28px 80px;box-sizing:border-box;min-width:0}
+.display-sections{display:flex;gap:6px;flex-wrap:wrap;padding:8px;margin-bottom:24px;background:#edf0ea;border:1px solid var(--fl-line);border-radius:18px;position:sticky;top:0;z-index:2}
+.display-section{flex:1 1 140px;padding:12px 18px;border:0;border-radius:12px;background:transparent;color:var(--fl-muted);font:inherit;font-size:14px;cursor:pointer;min-height:44px}
+.display-section.on{background:var(--fl-card);color:var(--fl-primary);box-shadow:0 2px 8px rgba(30,44,65,.06);font-weight:500}
+.display-section:hover:not(.on){background:rgba(255,255,252,.55)}
+.display-section:focus-visible{outline:2px solid var(--fl-primary);outline-offset:2px}
+.display-pane-head{margin-bottom:20px}.display-pane-head h2{font-size:24px;margin:0 0 8px}.display-pane-head p{margin:0;line-height:1.5}
+.display-pane{min-width:0}.display-pane>.card,.display-power>.card{width:100%;max-width:none;box-sizing:border-box}
+.display-wake{overflow:hidden}.display-setting-row{display:grid;grid-template-columns:minmax(180px,250px) minmax(0,1fr);gap:30px;padding:28px;border-bottom:1px solid var(--fl-line)}
+.display-setting-context{min-width:0}.display-setting-context h3{font-size:16px;margin:10px 0 8px}.display-setting-context p{margin:0;line-height:1.55}
+.display-step{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:#e3efeb;color:var(--fl-primary);font-size:13px;font-weight:500}
+.display-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}.display-options>.opt{min-width:0;margin:0}
+.display-setting-note{margin:0;padding:14px 28px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.display-setting-note .btn{height:auto}
+.display-workspace .glance{display:grid;grid-template-columns:340px minmax(0,1fr);padding:0;gap:28px;align-items:start}
+.display-workspace .glance>.stage{position:sticky;top:88px;min-width:0;width:auto;max-width:none;box-sizing:border-box;padding:22px 12px;gap:18px;order:0}
+.display-workspace .glance>.glance-editor{width:auto;min-width:0;max-width:none;box-sizing:border-box;padding:26px}
+.display-workspace .glance .bezel{width:100%;max-width:300px;height:auto;max-height:none;aspect-ratio:1;box-sizing:border-box}
+.display-workspace .glance .bezel>.screen{height:auto;aspect-ratio:1}
+.display-workspace .glance .lays{grid-template-columns:repeat(3,minmax(0,1fr))}
+.display-workspace .weather-sources{padding:28px;gap:26px}.weather-provider{max-width:620px}.weather-provider h3{margin:0}.weather-provider p{line-height:1.5;margin:8px 0 16px}
+.weather-group{min-width:0;border:0;border-top:1px solid var(--fl-line);padding:18px 0 0;margin:0}.weather-group legend{padding:0 14px 0 0;font-size:15px;font-weight:500}
+.weather-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px;min-width:0}.weather-fields>*,.weather-fields .pick{min-width:0;width:100%;box-sizing:border-box}
+.weather-help{margin:0;max-width:900px;line-height:1.6}.display-power{max-width:780px}.display-power .narrowfield{max-width:260px}
+@media(max-width:1050px){.display-workspace{padding-left:20px;padding-right:20px}.display-setting-row{grid-template-columns:200px minmax(0,1fr);gap:22px;padding:24px}.display-options{grid-template-columns:minmax(0,1fr)}.display-workspace .glance{grid-template-columns:280px minmax(0,1fr);gap:20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.display-workspace{padding:6px 16px 80px}.display-sections{margin-bottom:20px;gap:4px;padding:5px}.display-section{flex-basis:calc(50% - 4px);padding:10px 8px;font-size:13px;min-height:40px}.display-pane-head h2{font-size:21px}.display-setting-row{grid-template-columns:minmax(0,1fr);gap:16px;padding:22px}.display-setting-context h3{display:inline;margin-left:8px}.display-setting-context p{margin-top:10px}.display-options{grid-template-columns:repeat(2,minmax(0,1fr))}.display-setting-note{padding:16px 22px}.display-workspace .glance{grid-template-columns:minmax(0,1fr);gap:18px}.display-workspace .glance>.stage{position:static;padding:12px 12px 20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .weather-sources{padding:22px}.weather-fields{gap:18px}}
+@media(max-width:500px){.display-workspace{padding-left:12px;padding-right:12px}.display-options,.weather-fields{grid-template-columns:minmax(0,1fr)}.display-workspace .glance>.glance-editor,.display-workspace .weather-sources{padding:18px}.display-setting-row{padding:20px}.display-workspace .glance .bezel{max-width:280px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.screen.enter .nface,.screen.enter .nicon,.screen.enter .nart{opacity:1;transform:none}}
 @media (max-width:600px){.toolbar{padding:12px 16px;gap:10px;min-height:68px}.toolbar>.muted{display:none}.toolbar .pill{font-size:10px}.tabs{padding:8px 12px}.deck,.cols{padding:10px 12px 24px;gap:18px}.list,.detail{max-width:none;border-radius:20px;padding:16px}.stage{order:-1;width:100%;padding-top:8px}.ring .small{width:140px}.bezel{max-width:78vw;max-height:78vw}.savebar{bottom:12px}}
 `;

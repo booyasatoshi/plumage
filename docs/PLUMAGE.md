@@ -119,7 +119,10 @@ references remain unchanged.
 
 ## Wake, presence and glance
 
-These settings now share the **Display** tab with weather sources. The wake
+These settings share the **Display** tab with weather sources. Its section
+selector opens one aligned pane at a time: Wake behavior, Glance, Weather or
+Screen power. The Glance pane keeps the preview beside its editor; the Weather
+pane groups station readings by measurement. The wake
 view is the interactive starting screen. Presence settings decide what appears
 at a distance and close up. The Glance is a readable information layout whose
 content is chosen below those wake settings; it is shown only when selected
@@ -224,6 +227,8 @@ nearby Bluetooth devices.
 ## Firmware update progress
 
 The Device tab retains the existing **Check** and **Install** actions.
+Completed updates appear as history, separate from current installation
+progress. A completed download bar is not kept on screen as an active update.
 Plumage 1.3.2 can display the progress emitted by Thaw 1.4.1's local updater:
 
 - **Downloading:** actual package bytes received. When the server supplies a

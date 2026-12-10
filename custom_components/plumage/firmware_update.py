@@ -64,6 +64,9 @@ class FirmwareUpdate:
         self._received_mono: float | None = None
         self._last_contact_at: float | None = None
         self._last_contact_mono: float | None = None
+        self._standard_retained = True
+        self._standard_received_at: float | None = None
+        self._standard_received_mono: float | None = None
 
     async def async_start(self) -> None:
         for suffix, handler in (
@@ -84,6 +87,7 @@ class FirmwareUpdate:
         self._broker_connected = connected
         if not connected:
             self._retained = True
+            self._standard_retained = True
 
     @callback
     def contact(self, message: mqtt.ReceiveMessage) -> None:
@@ -103,6 +107,8 @@ class FirmwareUpdate:
             for key, maximum in (("installed_version", 128), ("latest_version", 128), ("release_url", 2048))
         }
         self.standard["in_progress"] = report.get("in_progress") if type(report.get("in_progress")) is bool else None
+        self._standard_retained = message.retain
+        self._standard_received_at, self._standard_received_mono = time.time(), time.monotonic()
         if not self.progress:
             self._received_at, self._received_mono = time.time(), time.monotonic()
             self._retained = message.retain
@@ -151,6 +157,9 @@ class FirmwareUpdate:
             "reported": bool(self.standard or self.progress),
             "progress_supported": bool(self.progress),
             "received_at": self._received_at, "last_contact_at": self._last_contact_at,
+            "standard_received_at": self._standard_received_at,
+            "standard_retained": self._standard_retained,
+            "standard_age": max(0.0, monotonic - self._standard_received_mono) if self._standard_received_mono is not None else None,
             "report_age": max(0.0, monotonic - self._received_mono) if self._received_mono is not None else None,
             "progress_age": progress_age,
             "publication_age": max(0.0, now - published) if published is not None and published <= now + 5 else None,
