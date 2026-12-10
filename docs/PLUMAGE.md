@@ -129,6 +129,11 @@ Background updates preserve open selectors and Add a card list position.
 Weather and Glance changes remain drafts until Save succeeds; failed saves
 keep the draft available to retry.
 
+With Thaw 1.7.1, ordinary light, shade, fan, volume and temperature controls
+use one press to select, ring turns to adjust, and another press to finish.
+Long press opens optional actions. Approaching the screen does not itself
+change a control; security confirmations and PIN protection remain in place.
+
 ## Wake, presence and glance
 
 These settings share the **Display** tab with weather sources. Its section
