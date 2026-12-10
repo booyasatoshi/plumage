@@ -1395,8 +1395,14 @@ function climatePhoto(f, card, ctx = {}) {
   f.face(f.plumage ? f.aurora ? accent : N.BLACK : climateColours(card)[0]);
   f.svg.push(`<image class="climate-room-photo" href="${esc(photo.image)}" x="0" y="0" width="480" height="480" preserveAspectRatio="xMidYMid slice"/>`);
   const scrim = f.id();
-  f.defs.push(`<linearGradient id="${scrim}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".46"/><stop offset=".29" stop-color="#000" stop-opacity="0"/></linearGradient>`);
-  f.svg.push(`<rect width="480" height="480" fill="url(#${scrim})"/>`);
+  // One shared photographic scrim: white room names stay readable on any photo.
+  const scrimStops = [0, 96, ...Array.from({ length: 37 }, (_, i) => 98 + i * 2), 170]
+    .map((y) => {
+      const t = Math.max(0, Math.min(1, (y - 96) / 74));
+      return `<stop offset="${y / 170}" stop-color="#000" stop-opacity="${.64 * (1 - t * t * (3 - 2 * t))}"/>`;
+    }).join("");
+  f.defs.push(`<linearGradient id="${scrim}" x1="0" y1="0" x2="0" y2="170" gradientUnits="userSpaceOnUse">${scrimStops}</linearGradient>`);
+  f.svg.push(`<rect width="480" height="170" fill="url(#${scrim})"/>`);
   const name = previewFit(card.name || photo.name || "Thermostat", 30, 0, 310);
   f.svg.push(`<text x="240" y="72" text-anchor="middle" font-family="${f.font("regular")}" font-size="30" font-weight="500" fill="#fff">${esc(name)}</text>`);
   climateStatus(f, card);
@@ -2633,8 +2639,10 @@ class PlumagePanel extends HTMLElement {
     this._firmwarePollErrors = new Map();
     this._entryLink = () => this._followEntryLink();
     this._pointerReleased = () => {
-      this._pointerUntil = 0;
-      this._queueRender(0);
+      // Native input dispatch can put click in a later task than pointerup.
+      // Keep its original target mounted until click arrives, or cancel safely.
+      this._pointerUntil = Date.now() + 300;
+      this._queueRender(350);
     };
     this._windowBlurred = () => {
       this._pointerUntil = 0;
@@ -2679,6 +2687,7 @@ class PlumagePanel extends HTMLElement {
     this.shadowRoot.addEventListener("keydown", (e) => this._userEvent(e, () => this._key(e)));
     this.shadowRoot.addEventListener("pointerdown", (e) => {
       this._pointerUntil = Date.now() + 30000;
+      this._pointerOrigin = e.composedPath().find((element) => element.dataset?.pick || element.dataset?.input || element.dataset?.act) || e.target;
       this._rememberControl(e);
     }, { capture: true });
     this.shadowRoot.addEventListener("focusin", (e) => this._rememberControl(e));
@@ -3190,6 +3199,10 @@ class PlumagePanel extends HTMLElement {
       const packChanged = status.visual_packs && JSON.stringify(current.visual_packs) !== JSON.stringify(status.visual_packs);
       if (status.visual_packs) current.visual_packs = status.visual_packs;
       if (Object.hasOwn(status, "firmware_update")) current.firmware_update = status.firmware_update;
+      if (Object.hasOwn(status, "privacy")) {
+        current.privacy = status.privacy;
+        this._refreshPrivacy();
+      }
       this._firmwarePollErrors.delete(entryId);
       if (this._acceptStatus(entryId, status) || packChanged || lifecycleChanged) this._render();
       else this._refreshFirmwareProgress();
@@ -3557,10 +3570,11 @@ class PlumagePanel extends HTMLElement {
       const value = pack.palette?.[token];
       if (/^#[0-9a-f]{6}$/i.test(value || "")) f.palette[key] = [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16));
     }
-    if (f.plumage) f.face = (bg) => {
+    f.face = () => {
       f.svg.push(`<rect width="480" height="480" fill="${packColour("$background", pack)}"/>`);
-      f.glow(f.palette.MIST, 105, 95, 450, .85);
-      f.glow(sameRgb(bg, N.BLACK) ? f.palette.CARD : porcelainInk(bg, f.palette), 360, 350, 360, sameRgb(bg, N.BLACK) ? .52 : .075);
+      const background = pack.images?.["native-background"];
+      if (background)
+        f.svg.push(`<image href="data:image/png;base64,${esc(background)}" width="480" height="480" preserveAspectRatio="none"/>`);
     };
     const nativeIcon = f.icon.bind(f);
     f.icon = (name, x, y, size, colour = N.WHITE, hint = "") => {
@@ -3816,7 +3830,8 @@ class PlumagePanel extends HTMLElement {
 
   _userEvent(event, callback) {
     this._rememberControl(event);
-    if (["click", "change", "value-changed"].includes(event.type)) this._pointerUntil = 0;
+    if (event.type === "click" || (["change", "value-changed"].includes(event.type) && event.target === this._pointerOrigin))
+      this._pointerUntil = 0;
     if (["change", "value-changed"].includes(event.type)) { this._controlUntil = 0; this._nativeSelectActive = null; }
     if (event.type === "keydown" && ["Escape", "Enter", "Tab"].includes(event.key)) { this._controlUntil = 0; this._nativeSelectActive = null; }
     this._userEventDepth += 1;
@@ -3852,7 +3867,7 @@ class PlumagePanel extends HTMLElement {
     const dialog = this._adding || this._roleAsk;
     // Polls keep models fresh without replacing a menu, dialog or pressed row.
     // User actions may update the dialog itself after their choice completes.
-    if (popup || (gesture && !this._userEventDepth) || (dialog && !this._userEventDepth)) {
+    if (popup || gesture || (dialog && !this._userEventDepth)) {
       this._renderPending = true;
       this._saveBarOnly();
       this._refreshFirmwareProgress();
@@ -5426,21 +5441,131 @@ class PlumagePanel extends HTMLElement {
     </div>`;
   }
 
+  _privacyStamp(value) {
+    if (!Number.isFinite(value) || value < 1577836800 || value > Date.now() / 1000 + 5) return "Time not verified";
+    return new Date(value * 1000).toLocaleString();
+  }
+
+  _privacyDestination(destination) {
+    if (!destination || typeof destination.host !== "string") return "Not reported";
+    const host = destination.host.includes(":") ? `[${destination.host}]` : destination.host;
+    return `${destination.scheme || "network"}://${host}${Number.isInteger(destination.port) ? `:${destination.port}` : ""}`;
+  }
+
   _privacySection() {
+    const entry = this._current;
+    const report = entry?.privacy;
+    const freshness = report?.freshness || {};
+    const configuration = report?.configuration || {};
+    const credentials = configuration.credentials?.native_device_auth || {};
+    const routing = configuration.native_routing || {};
+    const blocking = configuration.blocking || {};
+    const hosts = blocking.hosts || {};
+    const destinations = configuration.destinations || {};
+    const observation = report?.observation || {};
+    const reported = report?.reported === true;
+    const disconnected = this._hass?.connection?.connected === false;
+    const headings = {
+      fresh: "Recent device report", retained: "Saved report · awaiting a live report",
+      stale: "Report is stale", offline: "Connection offline · last received report",
+      clock_unknown: "Report received · device clock unverified",
+      order_unknown: "Report received · sample order unverified", awaiting_sample: "Reconnected · waiting for a new privacy sample",
+      not_reported: "Privacy has not been reported", invalid_report: "Latest report unreadable · last readable data shown",
+    };
+    const heading = disconnected ? "Home Assistant disconnected · last received report"
+      : headings[freshness.status] || "Privacy has not been reported";
+    const id = credentials.assigned_cred_id;
+    const secret = credentials.assigned_cred_secret;
+    const credentialSummary = id === "present" && secret === "present" ? "Device ID and secret present"
+      : id === "present" || secret === "present" ? "Some device credentials present"
+        : credentials.status === "checked" && id === "absent" && secret === "absent" ? "Not found in checked settings" : "Not reported";
+    const routes = [routing.registration, routing.daemon_origin, routing.daemon_listen];
+    const localRoutes = routes.filter((route) => route?.status === "checked" && route.route === "loopback").length;
+    const routeSummary = routes.some((route) => route?.route === "non_loopback") ? "Nonlocal destination reported"
+      : localRoutes === 3 ? "Local on this Nest" : localRoutes ? "Partly reported · local route found" : "Not reported";
+    const hostSummary = hosts.status !== "checked" ? "Not reported"
+      : hosts.ipv4_complete === true && hosts.ipv6_complete === true ? "Seven vendor names · IPv4 and IPv6"
+        : hosts.ipv4_complete === true || hosts.ipv6_complete === true ? "Partly configured" : "Complete entries not found";
+    const hasSnapshot = ["sampled", "observed_snapshot", "partial"].includes(observation.status) && Array.isArray(observation.connections);
+    const connections = hasSnapshot ? observation.connections.slice(0, 32) : [];
+    const snapshotSummary = hasSnapshot ? `${connections.length} socket${connections.length === 1 ? "" : "s"} in ${observation.status === "partial" ? "partial " : ""}snapshot` : "Not measured";
+    const row = (label, value) => `<div class="kv"><span>${esc(label)}</span><span class="privacy-value">${esc(value)}</span></div>`;
     const rows = [
-      ["Control connection", "Home Assistant over local MQTT"],
-      ["Google/Nest device credentials", "Not reported by firmware"],
-      ["Google account connection", "Not checked"],
-      ["Outbound traffic", "Not measured"],
-      ["Internet blocking", "Not reported by firmware"],
+      ["Native service route", routeSummary], ["Stored device credentials", credentialSummary],
+      ["Google account association", "Not checked"], ["Vendor-name blocking", hostSummary],
+      ["Whole-device firewall", "Not measured"], ["Connection snapshot", snapshotSummary],
     ];
-    return `<section class="card pad privacy-connections">
+    const previous = this.shadowRoot?.querySelector("[data-privacy-details]");
+    const expanded = previous?.dataset.entry === entry?.entry_id && previous.open;
+    const names = { native: "Native thermostat", nlclient: "Native thermostat", thaw: "Thaw", nestlocal: "Thaw", connmand: "Network manager", ntpd: "Time client", other: "Other process", unknown: "Not attributed", unattributed: "Not attributed" };
+    const scopes = { loopback: "This Nest", private: "Private network", link_local: "Local link", public: "Public address", multicast: "Multicast", unspecified: "Unspecified", unknown: "Scope unknown" };
+    const words = (value) => String(value || "Unknown").slice(0, 80).replaceAll("_", " ");
+    const requested = blocking.requested?.block_cloud;
+    const table = connections.length ? `<div class="privacy-table-wrap"><table class="privacy-table"><thead><tr><th>Socket peer</th><th>State</th><th>Process</th></tr></thead><tbody>${connections.map((connection) => {
+      const address = String(connection.destination_ip || "Unknown");
+      const peer = `${address.includes(":") ? `[${address}]` : address}:${connection.destination_port ?? "?"}`;
+      const processes = (connection.process_labels || []).slice(0, 8).map((label) => names[label] || "Not attributed").join(", ") || "Not attributed";
+      return `<tr><td><span class="mono">${esc(peer)}</span><span class="sub">${esc(String(connection.protocol || "").toUpperCase())} · ${esc(scopes[connection.destination_scope] || "Scope unknown")}</span></td><td>${esc(words(connection.state))}</td><td>${esc(processes)}</td></tr>`;
+    }).join("")}</tbody></table></div>` : `<p class="muted small">${hasSnapshot ? "No sockets are listed in this snapshot. Completed or brief connections may be missed." : "No readable connection snapshot is available."}</p>`;
+    const coverage = typeof observation.coverage === "object" && observation.coverage ? observation.coverage : {};
+    const coverageRows = coverage.tables ? Object.entries(coverage.tables).slice(0, 4).map(([name, value]) => row(`${name.toUpperCase()} table`, words(value?.status))).join("") : "";
+    const omitted = Number.isInteger(coverage.consumer_omitted_connections) ? coverage.consumer_omitted_connections : 0;
+    const truncated = coverage.truncated === true || omitted > 0;
+    const reportTime = reported ? this._privacyStamp(report.reported_at) : "Not reported";
+    const sampledTime = hasSnapshot ? this._privacyStamp(observation.sampled_at) : "Not measured";
+    const received = reported ? this._privacyStamp(freshness.received_at) : "Not received";
+    const age = Number.isFinite(freshness.receipt_age) ? ` · received ${firmwareAge(freshness.receipt_age)} ago` : "";
+    const routesDetail = [["Registration", routing.registration], ["Service origin", routing.daemon_origin], ["Local listener", routing.daemon_listen]]
+      .map(([label, route]) => row(label, this._privacyDestination(route?.destination))).join("");
+    const checks = Object.entries(blocking.connectivity_checks || {}).slice(0, 2).map(([name, check]) => {
+      const found = check.status !== "checked" ? "Not reported"
+        : check.google_url_present && check.cloudflare_url_present ? "Google and Cloudflare URLs found"
+          : check.google_url_present ? "Google URL found" : check.cloudflare_url_present ? "Cloudflare URL found" : "No recognized URL found";
+      return row(`${name === "nlclient" ? "Native" : "Network manager"} check URL`, found)
+        + row("Binary scan recorded", this._privacyStamp(check.checked_at));
+    }).join("");
+    const services = [["MQTT broker", destinations.mqtt], ["Thaw time server", destinations.ntp], ["Release checks", destinations.releases]]
+      .map(([label, service]) => row(label, service?.status === "disabled" ? "Disabled" : this._privacyDestination(service?.destination))).join("");
+    const stockTime = Object.entries(destinations.stock_ntp || {}).slice(0, 2)
+      .map(([name, value]) => row(`${name === "ntpd" ? "System" : "Network manager"} time servers`, (value.destinations || []).map((destination) => this._privacyDestination(destination)).join(", ") || "Not reported")).join("");
+    return `<section class="card pad privacy-connections" data-privacy-section>
       <h2>Privacy and connections</h2>
-      <p class="muted small"><strong>Privacy status not verified</strong></p>
-      ${rows.map(([label, value]) => `<div class="kv"><span>${label}</span><span class="privacy-value">${value}</span></div>`).join("")}
-      <p class="muted small">Local control alone does not establish that other connections are blocked. Ongoing privacy reporting requires Thaw support.</p>
-      <a class="btn ghost" href="https://github.com/booyasatoshi/plumage/blob/main/docs/DEVICE_PRIVACY.md" target="_blank" rel="noopener">Privacy details and planned controls</a>
+      <p class="muted small" role="status"><strong>${esc(heading)}</strong>${esc(age)}</p>
+      ${rows.map(([label, value]) => row(label, value)).join("")}
+      <p class="muted small">Stored device credentials do not establish an authenticated Google account. Name blocking covers a limited list; whole-device firewall enforcement has not been measured.</p>
+      ${!reported ? `<p class="muted small">${report?.supported === false ? "This firmware does not publish privacy reports." : "Waiting for a supported privacy report from this Nest."}</p>` : ""}
+      <details data-privacy-details data-entry="${esc(entry?.entry_id || "")}" ${expanded ? "open" : ""}>
+        <summary>Configuration and connection details</summary>
+        <h3>Report timing</h3>${row("Device report", reportTime)}${row("Received by Home Assistant", received)}${row("Socket snapshot", sampledTime)}
+        <h3>Reported configuration</h3>${routesDetail}
+        ${row("Name blocking requested", requested === true ? "Enabled" : requested === false ? "Disabled" : "Not reported")}
+        ${row("IPv4 hosts entries", hosts.ipv4_complete === true ? "Complete" : hosts.ipv4_complete === false ? "Incomplete" : "Not reported")}
+        ${row("IPv6 hosts entries", hosts.ipv6_complete === true ? "Complete" : hosts.ipv6_complete === false ? "Incomplete" : "Not reported")}
+        ${services}${stockTime}${checks}
+        <p class="muted small">Connectivity-check URLs come from a recognized-string scan cached for this monitoring session; they do not establish a request or delivery.</p>
+        <h3>Momentary connection snapshot</h3>
+        <p class="muted small">These are socket peers seen at the sample time. A snapshot cannot establish which side opened a connection, completed traffic, byte totals, encrypted contents, Google ownership, or firewall enforcement.</p>
+        <p class="muted small">The current network namespace is sampled sequentially. Wildcard listeners and unconnected UDP sockets are excluded. Process labels are best-effort name matches, not verified identities.</p>
+        ${coverageRows}${truncated ? `<p class="muted small">This list is bounded to 32 entries and the report was truncated${omitted ? `; ${omitted} additional entries were omitted` : ""}.</p>` : ""}${table}
+      </details>
+      <a class="btn ghost" href="https://github.com/booyasatoshi/plumage/blob/main/docs/DEVICE_PRIVACY.md" target="_blank" rel="noopener">Privacy details</a>
     </section>`;
+  }
+
+  _refreshPrivacy() {
+    if (!this.isConnected || document.hidden || this._tab !== "device") return;
+    const section = this.shadowRoot?.querySelector("[data-privacy-section]");
+    if (!section) return;
+    const markup = this._privacySection();
+    if (section._privacyMarkup === markup) return;
+    const scrollTop = section.querySelector(".privacy-table-wrap")?.scrollTop || 0;
+    const next = document.createElement("template");
+    next.innerHTML = markup;
+    const replacement = next.content.firstElementChild;
+    replacement._privacyMarkup = markup;
+    section.replaceWith(replacement);
+    const table = replacement.querySelector(".privacy-table-wrap");
+    if (table) table.scrollTop = scrollTop;
   }
 
   _pairedSensors() {
@@ -6691,6 +6816,7 @@ input:focus,.pick:focus{outline:none;border-bottom:2px solid var(--fl-primary)}
 .banner.warn{background:rgba(255,152,0,.14);color:var(--warning-color,#ffa600)}
 .banner.bad{background:rgba(219,68,55,.14);color:var(--error-color,#db4437)}
 .cols{display:flex;flex-wrap:wrap;gap:20px;padding:24px;align-items:flex-start}
+.privacy-connections details{margin:14px 0}.privacy-connections summary{cursor:pointer;font-weight:500;line-height:1.5}.privacy-connections h3{margin:18px 0 5px}.privacy-table-wrap{overflow:auto;max-height:320px;margin:10px 0}.privacy-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}.privacy-table th,.privacy-table td{text-align:left;vertical-align:top;padding:7px;border-bottom:1px solid var(--fl-line,#d7e0e0)}.privacy-table th{position:sticky;top:0;background:var(--fl-card,#fff)}.privacy-table .mono{overflow-wrap:anywhere}.privacy-value{overflow-wrap:anywhere}.privacy-connections>.btn{margin-top:10px}
 .privacy-connections .kv{align-items:flex-start}.privacy-value{max-width:52%;text-align:right;color:var(--fl-muted);line-height:1.45}.privacy-connections p{line-height:1.55}
 .heating-status{background:var(--fl-field);padding:14px;border-radius:14px}.heating-status p{margin-bottom:0}
 .glance>.stage{flex:0 1 380px;position:sticky;top:12px}

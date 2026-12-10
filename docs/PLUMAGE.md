@@ -59,11 +59,17 @@ independent firmware or schedule engine.
 
 ## Themes, icons and room photographs
 
-The editor offers Classic Nest, Porcelain, Aurora, Cobalt, Juniper and Ember.
-Their native painters and fonts are installed with Thaw. Plumage serves the
-browser previews and sends a supported theme selection, then waits for device
-confirmation. Without a supported selector, the UI explains that only the
-preview changes.
+Screen appearance offers Classic Nest, Porcelain, Aurora, Cobalt, Juniper,
+Ember and Studio Orbit as external controller packs. Each includes its own
+palette, scene data, fonts, vector fallbacks and material-background PNG.
+Selection waits for the Nest to acknowledge the active content hash. Older
+firmware can expose separate native choices; only reported choices are offered.
+
+Thaw 1.7.0 advertises `native_background_image` so its generic composition can
+use the pack's reserved `images["native-background"]` resource. This restores
+the same material behind thermostat and Glance screens without adding named
+appearances or compiled PNGs to firmware. A compatible pack update preserves
+the selected ID and reconciles its new content hash.
 
 All themes share the same dimensional artwork files. The semantic resolver uses
 entity/device metadata and live state to choose an image. The integration sends
@@ -80,7 +86,9 @@ photo keeps normal artwork; it does not select a different room's photo.
 The photograph fills the upper screen, with a smooth transparent fade into
 the active theme below it. Room photos are prepared at 480 by 480 pixels;
 the source scene is fitted into the upper 330 rows, with its alpha fading
-between rows 250 and 330. Both the browser preview and Thaw composite this
+between rows 230 and 280. This leaves the status and temperature controls on
+the appearance below. Compatible generic drawing adds a smooth top contrast
+overlay to keep the room heading readable. Both the browser preview and Thaw composite this
 image over their selected theme and clip it to the circular screen. The RGBA
 PNG is bounded to 240 KiB for older MQTT clients; if necessary, only RGB
 precision is reduced, preserving the full alpha channel and pixel dimensions.
@@ -95,8 +103,9 @@ running report: its icon rotates when running, stays still when off, and shows
 an unknown status when no report is available. An automatic fan setting does
 not establish that the fan is running. Cards without a usable photo retain
 their theme's usual artwork and layout with the same status row. Plumage 1.2.0
-includes the preview and supplies the photograph/status fields; the physical
-photo layout requires Thaw 1.3.0.
+introduced the preview and photograph/status fields with Thaw 1.3.0. The
+updated shared background and header treatment require the capabilities
+supplied by Thaw 1.7.0; the prepared photo remains a bounded external image.
 
 ## One editor for each Nest
 
@@ -140,6 +149,7 @@ thermostat's sensors, native settings and firmware.
 
 The glance supports the inherited clock, temperature, weather, analog, number,
 up-next and battery layouts, configurable lines, night behavior and face cards.
+All seven appearances, including Studio Orbit, honor that selected layout.
 Its entity lines can show live station values or other selected measurements.
 A preview or temporary on-device trial does not change the firmware's sensor
 initialization or make unavailable measurements usable.
@@ -190,6 +200,23 @@ observations in the weather payload, but an installed native screen may only
 render some of them. To show a particular station value directly, select that
 sensor as an information card or glance line.
 
+### Weather artwork
+
+Large Weather Glance views, Weather faces among the cards and temporary Glance
+trials use the current provider condition to reference the same catalogue PNG
+as the browser. The integration sends referenced pixels before publishing the
+screen and resends them after broker reconnection. Every catalogue image fits
+within 240 KiB; no full weather library or synthetic condition is sent.
+Thaw 1.6.1 already accepts these external references and preserves its eligible
+native cloud-drift and rain/snow effects over supplied artwork.
+
+Thaw 1.7.0 advertises `glance_line_artwork` and accepts an optional `artwork`
+slug on each Glance line. Weather-now lines then use the same external PNG in
+a 44-pixel image within the existing 56-pixel icon slot. Older firmware keeps
+its vector icon fallback. The separate Nest-native weather screen still uses
+its own resource selection; this feature does not replace that path or add
+unsupported station measurements to it.
+
 ### Outside versus room thermometer
 
 The outside thermometer affects displayed weather. The room thermometer is an
@@ -227,6 +254,32 @@ physical Bluetooth list. An explicitly empty supported roster shows no paired
 sensors. With no usable pairing report, the UI says the thermostat has not
 reported its pairings. It does not guess sensor membership from room names or
 nearby Bluetooth devices.
+
+## Device privacy and connections
+
+Thaw 1.7.0 supplies an optional schema-1 privacy report. Device shows saved
+vendor-device credential presence, configured local service destinations,
+requested hostname blocking and passive socket observations as separate facts.
+It labels retained reports, age, offline state and unknown device clocks;
+missing or unsupported reports remain unknown. Expand the connection details
+for endpoint and coverage information.
+
+The feed carries presence enums rather than credential values, user account
+identifiers or secret-bearing URLs. It performs no Google authentication or
+account lookup. Socket peers identify a bounded instant, not who initiated a
+flow, traffic volume, Google ownership or an allow/deny firewall decision.
+Google account association remains Not checked and firewall enforcement stays
+Not measured. See [Device privacy](DEVICE_PRIVACY.md) for evidence and scope.
+
+## Configuration confirmation
+
+When firmware advertises `configuration_chime`, an intentional successful save
+can produce one short confirmation after Plumage completes its screen/artwork
+publication. A selected appearance is confirmed after the device acknowledges
+its matching active hash. The command is transient and uses a unique action
+ID, so routine sensor refreshes, status polls and reconnect delivery remain
+quiet. An unchanged save creates no sound. This is completion feedback, not a
+firmware installation or a measurement of every rendered pixel.
 
 ## Firmware update progress
 
@@ -299,6 +352,8 @@ All topics below are relative to `nestlocal/<serial>`.
 | `update` | Nest → HA | Existing firmware update state; download percentage when measured |
 | `update/progress` | Nest → HA | Actual byte counts, phase, milestone/detail and timestamps |
 | `set/update` | HA → Nest | Explicit request to the thermostat's local updater |
+| `privacy` | Nest → HA | Retained schema-1 configuration evidence and passive socket snapshot |
+| `set/configuration_applied` | HA → Nest | Capability-gated, nonretained confirmation action with a unique ID |
 
 Thaw 1.4.0 supplies card protocol 23 and controller renderer API 1. Earlier
 compatible builds continue using their existing protocol 22 features. Extra
@@ -319,6 +374,11 @@ separate installed components. Plumage 1.3.0 uses Thaw 1.4.0 for controller
 visual packs, while older compatible firmware retains its established card and
 native-theme features. Updating the integration does not flash a thermostat or
 request an automatic firmware update check.
+Plumage 1.5.0 uses the optional Thaw 1.7.0 capabilities for generic image
+backgrounds, weather-line images, privacy reports and confirmation sounds. Large
+Weather artwork delivery also works with Thaw 1.6.1. All capability checks are independent of
+the displayed version number.
+
 Plumage 1.3.2 displays actual firmware update progress when Thaw 1.4.1 or a
 compatible newer build reports it. Without those reports, older update controls
 remain available and no percentage is invented.
@@ -359,9 +419,10 @@ The controller pack selector discovers installable definitions from the bundled
 `frontend/visual-packs` directory. It is available only when the Nest advertises
 the visual-pack capability and API 1. Selection saves a desired pack; the editor
 shows pending/error until the device confirms a matching active SHA-256. Its
-installed inventory and renderer API are shown independently. Built-in theme
-selection remains available for older firmware and recovery. Selecting a built-in
-fallback removes the managed pack choice without changing cards or identities.
+installed inventory and renderer API are shown independently. Older firmware
+may report separate built-in choices; current Thaw uses a generic Standard
+appearance when no external pack is selected. Returning to Standard appearance
+removes the managed choice without changing cards or identities.
 
 Authoring a new layout, palette, graphic, glyph or typography configuration using
 existing primitives requires only a Plumage/content update. Native interaction,

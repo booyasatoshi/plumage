@@ -98,6 +98,8 @@ from .const import (
 )
 from .feeds import Feeds
 from .firmware_update import FirmwareUpdate
+from .privacy import Privacy
+from . import configuration_chime
 from .visual_packs import VisualPacks
 
 _LOGGER = logging.getLogger(__name__)
@@ -353,6 +355,7 @@ class Thermostat:
         self.capabilities: dict[str, bool] | None = None
         self.visual_packs = VisualPacks(hass, entry)
         self.firmware_update = FirmwareUpdate(hass, serial)
+        self.privacy = Privacy(hass, serial)
         self.capability_listeners: list[Any] = []
         self.version = ""
         self.device_state: dict[str, Any] = {}
@@ -422,6 +425,7 @@ class Thermostat:
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.protocol_topic, self._protocol))
         await self.visual_packs.async_start()
         await self.firmware_update.async_start()
+        await self.privacy.async_start()
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
         self._unsubscribe.append(
             await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
@@ -491,17 +495,21 @@ class Thermostat:
     def _connection_changed(self, connected: bool) -> None:
         self.visual_packs.connected(connected)
         self.firmware_update.connected(connected)
+        self.privacy.connected(connected)
         if connected:
             self.hass.async_create_task(self._republish())
 
     async def _republish(self) -> None:
         """A broker may have lost retained UI and image data on reconnect."""
         async with self._publish_lock:
+            options = dict(self.entry.options)
             self.last = None
             self._catalog_sent.clear()
             self._photo_signatures.clear()
             self.art.clear()
             await self._publish_locked()
+            if self._configuration_matches(options):
+                await configuration_chime.published(self.hass, self.entry, self.serial, self.visual_packs.capabilities, options)
 
     @callback
     def _entity_changed(self, event: Event) -> None:
@@ -610,7 +618,6 @@ class Thermostat:
             if key in self._photo_signatures and signature == self._photo_signatures[key]:
                 continue
             png = await self.hass.async_add_executor_job(art.area_photo, data) if data else None
-            self._photo_signatures[key] = signature
             if png and source:
                 self._area_photos[key] = {
                     **source,
@@ -624,6 +631,7 @@ class Thermostat:
                 png or b"",
                 retain=True,
             )
+            self._photo_signatures[key] = signature
 
     async def _sync_catalog(self, shown: dict[str, Any]) -> None:
         """Retain referenced icons once; album art and photos have separate keys."""
@@ -634,7 +642,7 @@ class Thermostat:
             def read(slug=slug):
                 try:
                     path = directory / f"{slug}.png"
-                    return path.read_bytes() if path.stat().st_size <= 1_048_576 else None
+                    return path.read_bytes() if path.stat().st_size <= art.AREA_PNG_BYTES else None
                 except OSError:
                     return None
 
@@ -706,6 +714,7 @@ class Thermostat:
         if not isinstance(state, dict):
             return
         self.firmware_update.contact(message)
+        self.privacy.contact(message)
         self.device_state = {
             key: state[key] for key in (
                 "local_ip", "ip_address", "mac_address", "mac", "paired_sensors",
@@ -727,11 +736,14 @@ class Thermostat:
             if not isinstance(capabilities, dict):
                 return
             self.visual_packs.configure(capabilities)
+            self.privacy.configure(capabilities)
+            self.hass.async_create_task(configuration_chime.capabilities_received(self.hass, self.entry, self.serial, capabilities))
             # Feature flags share the roster with theme descriptions and other
             # metadata. A richer roster must not discard its supported flags.
             capabilities = {name: enabled for name, enabled in capabilities.items() if isinstance(enabled, bool)}
         if capabilities is None:
             self.visual_packs.configure(None)
+            self.privacy.configure(None)
         if capabilities != self.capabilities:
             self.capabilities = capabilities
             for listener in list(self.capability_listeners):
@@ -908,11 +920,13 @@ class Thermostat:
         offset = dt_util.now().utcoffset()
         entity = self.entry.options.get(CONF_WEATHER) if weather is False else weather
         base = cards.glance(self.feeds.current_weather(entity, weather_sensors), offset.total_seconds() if offset else 0)
-        return glance.build(self.glance_sources(chosen, entity, entities, weather_sensors), chosen, night, base), night
+        shown = glance.build(self.glance_sources(chosen, entity, entities, weather_sensors), chosen, night, base)
+        return artwork.decorate_glance(shown), night
 
     async def async_try_glance(self, raw: dict[str, Any] | None, night: bool) -> None:
         """Shows the panel's glance (unsaved) on the Nest for a while."""
         shown, _ = self.glance_for(raw, night)
+        await self._sync_catalog({"glance": shown})
         await mqtt.async_publish(
             self.hass,
             GLANCE_TRY_TOPIC.format(prefix=TOPIC_PREFIX, serial=self.serial),
@@ -944,6 +958,7 @@ class Thermostat:
     def async_stop(self) -> None:
         self.visual_packs.stop()
         self.firmware_update.stop()
+        self.privacy.stop()
         self.focus_feed.async_stop()
         if self.busy_watch is not None:
             self.busy_watch.async_stop()
@@ -975,11 +990,24 @@ class Thermostat:
         for listener in list(self.wake_listeners):
             listener()
 
+    def _configuration_matches(self, options) -> bool:
+        """A replaced runtime must not acknowledge a newer source selection."""
+        return (
+            list(options.get(CONF_ENTITIES, [])) == self.entities
+            and options.get(CONF_WEATHER) == self.weather
+            and options.get(CONF_WEATHER_SENSORS, {}) == self.feeds.weather_sensors
+            and options.get(CONF_OUTDOOR) == self.feeds.thermometer
+            and options.get(CONF_ROOM_SENSOR) == self.feeds.room
+        )
+
     async def _publish(self) -> None:
         # Card and glance debouncers can fire together; an older photo must
         # finish before a newer registry revision can replace or clear it.
         async with self._publish_lock:
+            options = dict(self.entry.options)
             await self._publish_locked()
+            if self._configuration_matches(options):
+                await configuration_chime.published(self.hass, self.entry, self.serial, self.visual_packs.capabilities, options)
 
     def card_state(
         self, entity_id: str, weather: Any = False, weather_sensors: dict[str, str] | None = None
@@ -1028,7 +1056,6 @@ class Thermostat:
                 shown_card.update(self.decorate_card(shown_card, entity))
         if THERMOSTAT_PICTURE in self._area_photos:
             shown["thermostat_picture"] = THERMOSTAT_PICTURE
-        await self._sync_catalog(shown)
         far, near, idle = presence(options)
         shown["presence"] = {"far": far, "near": near}
         shown["card_idle"] = idle
@@ -1053,10 +1080,13 @@ class Thermostat:
             self.night = night
             for listener in list(self.night_listeners):
                 listener()
+        # Include standalone Glance and custom faces before discovering image references.
+        # Supply their pixels first, so the retained UI never relies on compiled artwork.
+        await self._sync_catalog(shown)
         payload = json.dumps(shown, separators=(",", ":"))
         if payload != self.last:
-            self.last = payload
             await mqtt.async_publish(self.hass, self.cards_topic, payload, retain=True)
+            self.last = payload
         # The battery faces' pictures, each on its own key: sent as it's
         # chosen or changed, cleared once it's no longer wanted.
         wanted = {

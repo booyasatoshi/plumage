@@ -7,8 +7,8 @@ physical input, local timers and thermostat control. A package changes pixels;
 it cannot issue commands, change a setpoint, redefine button actions, open a
 network connection or execute code.
 
-The panel lists packages from the directory, independently of the six native
-fallback themes. Selecting a package saves its ID in the existing Plumage entry
+The panel lists packages from the directory, independently of any legacy native
+appearance choices reported by older firmware. Selecting a package saves its ID in the existing Plumage entry
 and transfers it through the local MQTT broker when the Nest advertises renderer
 API 1. The displayed **active** package comes from a fresh device acknowledgement,
 not from the selected option or a successful publish. Available, installed,
@@ -18,11 +18,52 @@ historical until a fresh status exchange confirms it.
 The six familiar packages retain their palettes and provide declarative device
 cards and adjustment screens. Their thermostat/photo/HVAC views, configurable
 glance layouts, lists and security input use the stable native rendering
-primitive to preserve existing behavior. **Studio Orbit** also replaces the
-climate and glance scenes with declarative layouts, demonstrating a different
-composition, conditional room photos, a bundled PNG illustration, a package-defined vector glyph and shared
-font data. Missing scenes use native rendering. Existing native themes remain
-selectable after choosing **Built-in renderer**.
+primitive to preserve existing behavior. **Studio Orbit** replaces the climate
+scene with a declarative layout, demonstrating a different composition,
+conditional room photos, a bundled PNG illustration, a package-defined vector
+glyph and shared font data. All seven Glance scenes preserve generic native
+composition so the selected Clock, Weather, Up next and other layouts remain
+authoritative. Missing scenes use generic native rendering.
+**Standard appearance** returns to that generic composition; older firmware may expose additional
+legacy native choices.
+
+## Pack-owned backgrounds
+
+All seven supplied packages include a 480-by-480 RGB PNG in
+`images["native-background"]`. It is a reserved resource name inside the
+existing API 1 image map. Thaw 1.7.0 advertises
+`native_background_image: true` and uses the supplied pixels behind a scene's
+`native` composition. The browser reads the identical resource. Older API 1
+renderers can parse the image but retain their own native background behavior.
+The capability, rather than a selected appearance name, establishes support.
+
+The seven source PNGs live in
+[`visual-packs/backgrounds`](../custom_components/plumage/frontend/visual-packs/backgrounds/).
+[`generate_visual_backgrounds.py`](../tools/generate_visual_backgrounds.py)
+reproduces them from the pack-owned material definitions. Backgrounds remain
+Plumage content and consume the normal image-byte and decoded-pixel budgets;
+no firmware image catalogue or named-theme enum is required.
+
+Native room-photo composition uses the supplied material once, then the
+prepared photograph with its 230–280-row alpha fade and shared header contrast
+overlay. A fully declarative replacement owns its own node order and photo
+placement; match that order when authoring a replacement. Native fixed-position
+animation continues to require a scene that preserves native composition.
+
+## Weather imagery in native composition
+
+The screen payload's large Weather layout uses `glance.artwork` to reference
+an external catalogue PNG. Thaw 1.6.1 supports that path and its eligible
+weather motion over supplied pixels. Thaw 1.7.0 also advertises
+`glance_line_artwork: true`: an optional `glance.lines[].artwork` slug selects a
+44-pixel PNG within a text line's existing 56-pixel icon slot. Plumage supplies
+Weather-now condition references and sends only the needed catalogue images
+before the UI. Missing images retain vector icon fallback.
+
+These are generic runtime image references, separate from the pack's named
+vector glyphs. A fully declarative Glance still owns its scene nodes and text
+bindings; native image-slot placement does not rearrange that composition.
+The vendor-native Nest weather screen remains a separate resource path.
 
 ## Add or update a package
 
@@ -182,8 +223,9 @@ warming/dimming is applied after external drawing.
 
 The browser consumes the exact acknowledged JSON, including its font bytes,
 palette, paths, node order and conditional bindings. It shows card and glance
-compositions with Home Assistant's preview data. Native nodes retain the
-established browser approximation of native drawing; proprietary device fonts,
+compositions with Home Assistant's preview data. On supporting firmware the
+reserved background image and photo layering are shared; native nodes retain
+the browser approximation of their drawing geometry; proprietary device fonts,
 rasterization, physical transitions and runtime-only screen states can still
 differ. The panel does not simulate changing physical input behavior.
 

@@ -6,6 +6,38 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## External appearance parity and device evidence 1.5.0
+
+All seven controller packs now carry their own 480-pixel material-background
+PNG. Compatible generic drawing primitives use those exact pixels for native
+composition, including the thermostat and Glance. Palettes, artwork and named
+appearances remain Plumage content; no compiled device image library is added.
+Room photographs retain their full-width scene with alpha fading from rows
+230 to 280, leaving the status and temperature controls on the appearance.
+A shared top contrast overlay keeps the room heading readable.
+
+Weather Glance and custom Weather faces now carry explicit external condition
+references. Their required PNGs are delivered before the screen payload,
+including temporary Glance trials. This repairs missing large weather artwork
+on Thaw 1.6.1 after compiled controller illustrations were removed. Thaw 1.7.0
+also supplies a generic line-artwork capability: Weather-now lines receive
+matching 44-pixel PNGs in their established icon slots. Studio Orbit now uses
+the same generic Glance composition as the other packs, honoring the selected
+Clock, Weather, Up next and other layouts. Its custom climate composition
+remains. The vendor-native weather screen retains its separate resource path.
+
+A read-only privacy feed accepts sanitized configuration evidence and bounded
+passive socket snapshots. Device separates saved device-credential presence,
+local routing, requested hostname blocking and actual snapshot coverage. It
+keeps Google account association unchecked and firewall enforcement unmeasured.
+Retained, stale, clock-unknown and offline reports remain qualified.
+
+Supported Nests can play one confirmation sound after an intentional completed
+configuration publication or acknowledged appearance activation. Routine
+sensor updates, status polling and reconnect reconciliation create no action.
+Thaw 1.7.0 supplies the generic background, line-artwork, privacy and sound capabilities;
+Plumage retains compatible older-device behavior without installing firmware.
+
 ## Stable editor interactions 1.4.2
 
 Background status and preview updates preserve open menus, Add a card scroll

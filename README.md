@@ -78,9 +78,11 @@ advanced heating or diagnostic entities.
 Display opens one section at a time: Wake behavior, Glance, Weather or Screen
 power. Background status updates preserve open menus, list scroll and unsaved
 Weather or Glance changes. Device also includes a [privacy disclosure](docs/DEVICE_PRIVACY.md).
-It explicitly marks credential, account, blocking and traffic details as
-unreported or unmeasured until device evidence is available; local MQTT control
-alone does not establish internet isolation.
+On supported firmware it shows credential-presence and local-configuration
+reports separately from passive connection snapshots, with report age and
+coverage. Older devices retain explicit unknown states. Google account
+association stays unchecked, and a socket snapshot does not establish traffic
+volume, destination ownership or firewall enforcement.
 
 | Entity or card | What the Nest can show or do |
 | --- | --- |
@@ -150,9 +152,9 @@ visual packs use bounded declarative scenes while actions, security prompts
 and thermostat safety stay in the native runtime.
 
 Plumage's artwork is shared across these themes. It currently includes
-**96 transparent PNGs**, **21 SVG illustrations**, **4,298 thermostat symbol
-glyphs**, the bundled UI fonts, six reference palettes, seven installable
-controller packs and the original
+**96 dimensional transparent PNGs**, **seven material-background PNGs**,
+**21 SVG illustrations**, **4,298 thermostat symbol glyphs**, the bundled UI
+fonts, six reference palettes, seven installable controller packs and the original
 feather logo. The [asset browser](assets/README.md) shows the full
 collection and links to its files, metadata and notices. Device and weather
 images cover lighting, media, appliances, climate, networking, security,
@@ -164,9 +166,12 @@ images as their state changes. Unknown devices keep a generic image or their
 Home Assistant icon. Branded object images describe the represented device;
 they do not imply affiliation with its manufacturer.
 
-Only artwork referenced by the configured card payload is sent over MQTT.
-Theme selection does not copy the entire catalogue. Firmware may also provide
-fallback graphics. Album artwork, camera snapshots and room photographs use
+Only catalogue artwork referenced by the complete screen payload is sent over
+MQTT. Weather Glance and custom Weather faces receive their current-condition
+PNG before their screen reference, including temporary previews. A selected
+appearance carries its own bounded background image; selection does not copy
+the entire illustration catalogue. Current Thaw keeps generic drawing
+fallbacks while Plumage supplies the appearance pixels. Album artwork, camera snapshots and room photographs use
 their own image paths. Material icons remain named in card data. An active controller pack can supply
 additional or replacement vector paths for those names without firmware changes. The complete
 [thermostat symbol index](assets/symbols/README.md) contains the exact Thaw
@@ -174,12 +179,36 @@ v1.2.1 subset: 1,382 Material Design Icons plus 486 Material Symbols in each
 of six styles. Its catalogue includes SVG paths and view boxes for inspection;
 it does not claim every icon offered by Home Assistant exists on the thermostat.
 
+### Matching the physical screen
+
+Each of the seven appearances includes its exact 480-pixel material background.
+Thaw 1.7.0 can use that supplied image behind its generic thermostat and Glance
+composition, keeping the physical screen aligned with the preview. Existing
+pack selections reconcile the new content by version and hash; they retain
+their IDs. These backgrounds are Plumage assets, not embedded firmware art.
+
+| Feature | Required device support |
+| --- | --- |
+| External current-condition artwork on large Weather views | Thaw 1.6.1 or another compatible image-capable build |
+| Weather artwork beside Glance text lines | `glance_line_artwork` capability, supplied by Thaw 1.7.0 |
+| Supplied backgrounds behind generic screen composition | `native_background_image` capability, supplied by Thaw 1.7.0 |
+| Device privacy reports | Schema-1 `privacy_report` capability, supplied by Thaw 1.7.0 |
+| Configuration confirmation sound | Schema-1 `configuration_chime` capability, supplied by Thaw 1.7.0 |
+
+A supported Nest can sound one brief confirmation after an intentional save's
+screen and artwork publication completes, or after it acknowledges a selected
+appearance. Background state refreshes remain quiet. Installing Plumage alone
+never installs Thaw. Supporting firmware also uses the supplied weather PNG
+beside Glance text lines. The separate Nest-native weather screen retains its
+existing resource path.
+
 ### Room photographs
 
 A thermostat or climate card can use the photograph of its explicitly assigned
 Home Assistant area. The photograph fills the upper part of the circular
-screen and fades smoothly into the selected theme behind the temperature
-controls. The room name sits above the scene; the HVAC mode, current action
+screen, fading between rows 230 and 280 into the selected appearance before
+the status and temperature controls. A shared top contrast overlay keeps the
+room heading readable on compatible firmware. The room name sits above the scene; the HVAC mode, current action
 and fan status sit above the target and current room temperatures. The fan
 indicator rotates only when the fan reports running. An unreported fan status
 is shown as unknown, independently of its automatic scheduling setting.

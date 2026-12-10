@@ -18,7 +18,7 @@ def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
     """A full-width room photograph fading into the screen's lower theme.
 
     Fit the scene into the upper 330/480 of the display, then fade between
-    rows 250 and 330. The renderer clips the screen's circle and composites
+    rows 230 and 280 so the status line and controls remain on the theme. The renderer clips the screen's circle and composites
     this alpha once over its selected theme. Apply EXIF orientation and retain
     existing transparency; never bake a theme or circular mask into the photo.
     Keep the RGBA PNG within the room-art transport budget, reducing only RGB
@@ -37,8 +37,8 @@ def area_photo(data: bytes, size: int = AREA_SIZE) -> bytes | None:
             )
         fitted = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         fitted.paste(scene, (0, 0))
-        fade_start = size * 250 / SCREEN
-        fade_end = size * 330 / SCREEN
+        fade_start = size * 230 / SCREEN
+        fade_end = size * 280 / SCREEN
         values = []
         for y in range(size):
             t = max(0.0, min(1.0, (y - fade_start) / (fade_end - fade_start)))
