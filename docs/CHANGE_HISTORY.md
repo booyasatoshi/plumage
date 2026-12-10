@@ -6,6 +6,20 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Display workspace and privacy disclosure 1.4.1
+
+Display now opens one aligned section at a time: Wake behavior, Glance,
+Weather or Screen power. The Glance preview stays beside its editor; station
+sources are grouped by measurement. Cards uses Screens order and Screen
+appearance, with technical appearance details behind a disclosure.
+
+Device separates previous update records from a current download or install.
+Its privacy card marks credentials, account association, network policy and
+traffic as unreported or unmeasured until firmware supplies evidence. The
+privacy research distinguishes local cloud replacement, retained device
+credentials, finite hostname blocking and effective internet isolation.
+This integration update makes no credential or network-policy changes.
+
 ## Unified editor 1.4.0
 
 The sidebar now groups configuration by purpose: Cards, Display, Notifications

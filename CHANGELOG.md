@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.1
+
+- Rebuild Display as one aligned workspace with Wake behavior, Glance, Weather
+  and Screen power panes. Group station readings and retain a stable Glance
+  preview beside its editor, with a stacked layout on narrow screens.
+- Rename Ring order to Screens order and simplify appearance controls to
+  Screen appearance and Standard appearance.
+- Separate completed firmware-update history from an update in progress;
+  completed downloads no longer remain as a current 100% progress bar.
+- Add a Device privacy disclosure with explicit Not reported and Not measured
+  states, plus research and a plan for verified privacy reporting.
+
 ## 1.4.0
 
 - Make the Plumage sidebar the main editor, with Cards, Display, Notifications
