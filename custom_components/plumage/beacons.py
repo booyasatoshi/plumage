@@ -12,7 +12,7 @@ import logging
 import math
 import re
 import time
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from homeassistant.components import bluetooth, mqtt
 from homeassistant.config_entries import SOURCE_USER
@@ -250,10 +250,12 @@ class BeaconManager:
         await self._store.async_save({"approved": self.approved})
         now = time.monotonic()
         for source in candidate["sources"].values():
-            if now - source["last_seen_mono"] <= MAX_SAMPLE_AGE_MS / 1000:
-                receiver = self.receivers.get(source["serial"])
-                if receiver:
-                    receiver.forward(source["observation"], source["last_seen_mono"])
+            receiver = self.receivers.get(source["serial"])
+            if (receiver and receiver.operating
+                    and source.get("observed_boot_id") == receiver.state.get("boot_id")
+                    and source.get("generation") == receiver._generation
+                    and now - source["last_seen_mono"] <= MAX_SAMPLE_AGE_MS / 1000):
+                receiver.forward(source["observation"], source["last_seen_mono"])
 
     async def _ensure_ibeacon(self, uuid):
         """Use the existing iBeacon Tracker flow and its supported UUID option."""
@@ -365,7 +367,7 @@ class Beacons:
         self._scanner_cleanup = []
         self._unsubscribe = []
         self._state_timeout = None
-        self._generation = 0
+        self._generation = uuid4().hex
 
     async def async_start(self):
         await self.manager.async_load()
@@ -471,7 +473,7 @@ class Beacons:
 
     @callback
     def _stop_scanner(self):
-        self._generation += 1
+        self._generation = uuid4().hex
         if self._scanner:
             self._scanner.scanning = False
         for cleanup in self._scanner_cleanup:

@@ -530,6 +530,42 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         receiver._receive_state(self.message(self.health(command_token="fedcba9876543210fedcba9876543210")))
         self.assertFalse(receiver.view()["candidates"][0]["sources"][0]["observation_current"])
 
+    async def test_enrollment_after_boot_change_waits_for_new_advertisement(self):
+        receiver = await self.receiver()
+        receiver._receive_batch(self.message(self.batch()))
+        self.assertIn(BEACON_KEY, receiver.manager.candidates)
+        receiver._receive_state(self.message(self.health(boot="boot-2")))
+        self.assertTrue(receiver.operating)
+        self.assertFalse(receiver.view()["candidates"][0]["sources"][0]["observation_current"])
+
+        await receiver.manager.async_enroll(BEACON_KEY)
+        self.assertEqual(self.bluetooth_manager.received, [])
+        self.assertNotIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+        receiver._receive_batch(self.message(self.batch(boot="boot-2")))
+        self.assertIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+        self.assertEqual(len(self.bluetooth_manager.received), 1)
+
+    async def test_enrollment_after_same_boot_entry_reload_waits_for_new_advertisement(self):
+        previous = await self.receiver()
+        previous._receive_batch(self.message(self.batch()))
+        generation = previous._generation
+        previous.stop()
+        receiver = await self.receiver()
+        self.assertNotEqual(receiver._generation, generation)
+        self.assertEqual(receiver.state["boot_id"], previous.state["boot_id"])
+        self.assertTrue(receiver.operating)
+        source = receiver.view()["candidates"][0]["sources"][0]
+        self.assertFalse(source["observation_current"])
+        self.assertFalse(source["coverage"])
+
+        await receiver.manager.async_enroll(BEACON_KEY)
+        self.assertEqual(self.bluetooth_manager.received, [])
+        self.assertNotIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+        receiver._receive_batch(self.message(self.batch()))
+        self.assertIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+        self.assertTrue(receiver.view()["candidates"][0]["sources"][0]["observation_current"])
+        self.assertEqual(len(self.bluetooth_manager.received), 1)
+
     async def test_commands_require_fresh_nonretained_session_token(self):
         receiver = await self.receiver()
         with patch.object(beacons.mqtt, "async_publish", new=AsyncMock()) as publish:
