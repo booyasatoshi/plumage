@@ -68,6 +68,9 @@ publish every nearby device into HA. Explicit iBeacon approval gates the raw
 packet path into HA's `BaseHaRemoteScanner`; Home Assistant's existing iBeacon
 Tracker then owns registry identity, devices, presence expiry and RSSI entities.
 Inactive receivers are unregistered, and no heartbeat renews an advertisement.
+The receiver source is the stable opaque `plumage:<serial>` key linked to the
+native Nest device; it does not claim to be a radio MAC or require network MAC
+metadata. Advertiser addresses and raw payloads remain unchanged.
 No room estimator, AirTag key resolver or custom device tracker is included.
 
 ## Controller content and stable runtime

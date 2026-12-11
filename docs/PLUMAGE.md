@@ -322,8 +322,11 @@ The Bluetooth adapter and tracker APIs are verified against Home Assistant
    approved tuple is accepted across receivers. **Stop forwarding** removes
    Plumage's approval; HA retains its own device/history and expiry policy.
 
-Plumage registers advertisement-only Home Assistant remote scanners using each
-Nest's real reported MAC and preserves the beacon's real address and raw bytes.
+Plumage registers advertisement-only Home Assistant remote scanners using a
+stable opaque `plumage:<serial>` receiver identifier, linked to the actual native
+Nest device in HA. This identifier is not a Wi-Fi or Bluetooth radio MAC and does
+not depend on optional network metadata. The beacon's real address and raw bytes
+are preserved.
 Only approved iBeacon packets enter that shared Bluetooth stream. It reuses
 `BaseHaRemoteScanner`, `bluetooth-data-tools` and HA's pinned `ibeacon-ble`
 parser; required wheels are installed through HA's normal integration dependency

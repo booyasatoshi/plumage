@@ -5516,7 +5516,6 @@ class PlumagePanel extends HTMLElement {
       ${b.backend_error ? `<p class="badtext small">${esc(b.backend_error)}</p>` : ""}
       ${b.report_error ? `<p class="muted small">${esc(b.report_error)}</p>` : ""}
       ${b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
-      ${known && !b.source ? '<p class="muted small">Waiting for this Nest’s reported MAC address before registering its Home Assistant Bluetooth receiver.</p>' : ""}
       <div class="actions">${action(b.enabled ? "disable" : "enable", b.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl)}${action(remaining ? "stop" : "discover", remaining ? "Stop discovery" : "Discover nearby for 60 seconds", null, canControl)}</div>
       <p class="muted small">Only approved iBeacons are forwarded to Home Assistant’s existing iBeacon Tracker. Adding a beacon also enables ongoing reception on this Nest. Other nearby broadcasts remain temporary and create no Home Assistant device. RSSI is an estimate; this release provides no room or location estimate.</p>
       ${notice ? `<p class="small" role="status">${esc(notice)}</p>` : ""}
