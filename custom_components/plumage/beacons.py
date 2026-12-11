@@ -290,7 +290,8 @@ class Beacons:
         self.serial = entry.data["serial"]
         self.base = f"{TOPIC_PREFIX}/{self.serial}"
         self.manager = _manager(hass)
-        self.source = None
+        # HA remote scanner sources are opaque identifiers, not radio MACs.
+        self.source = f"{DOMAIN}:{self.serial}"
         self.supported = None
         self.state = {}
         self._state_mono = None
@@ -376,12 +377,9 @@ class Beacons:
 
         device = thermostats(self.hass).get(self.serial)
         if device is None:
+            self._scanner_error = "Waiting for this Nest's native Home Assistant device before registering its Bluetooth receiver."
             return
-        source = self.source or next((value.upper() for kind, value in device.connections
-                       if kind == "mac" and isinstance(value, str) and _ADDRESS.fullmatch(value.upper())), None)
-        if source is None:
-            return
-        self.source = source
+        source = self.source
         if not bluetooth.async_remote_scanner_enabled(self.hass, source, self.entry.entry_id):
             return
         unsubscribe = None
@@ -482,11 +480,8 @@ class Beacons:
         self._ensure_scanner()
 
     @callback
-    def device_reported(self, state):
-        mac = state.get("mac_address") or state.get("mac")
-        if self.source is None and isinstance(mac, str) and _ADDRESS.fullmatch(mac.upper()):
-            self.source = mac.upper()
-            self._ensure_scanner()
+    def device_reported(self, _state):
+        self._ensure_scanner()
 
     @callback
     def _receive_batch(self, message):

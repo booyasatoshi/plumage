@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.2
+
+- Register beacon receivers with stable opaque Plumage identifiers, independently
+  of optional network MAC metadata, while preserving real beacon addresses.
+- Report missing native-device ownership explicitly when registration cannot
+  proceed.
+
 ## 1.7.1
 
 - Restore Bluetooth beacon commands by checking the loaded thermostat runtime

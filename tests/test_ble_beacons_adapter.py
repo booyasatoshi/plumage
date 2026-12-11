@@ -217,14 +217,14 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
             **changes,
         }
 
-    async def receiver(self, number=1):
+    async def receiver(self, number=1, *, with_mac=True):
         entry = SimpleNamespace(
             data={"serial": f"TEST-NEST-{number}"},
             entry_id=f"plumage-entry-{number}", title=f"Receiver {number}",
         )
         self.devices[entry.data["serial"]] = SimpleNamespace(
             id=f"nest-device-{number}", model="Nest Gen3",
-            connections={("mac", f"02:00:00:00:01:{number:02X}")},
+            connections={("mac", f"02:00:00:00:01:{number:02X}")} if with_mac else set(),
         )
         receiver = beacons.Beacons(self.hass, entry)
         self.receivers.append(receiver)
@@ -240,6 +240,29 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         await receiver.manager.async_enroll(BEACON_KEY)
         self.bluetooth_manager.received.clear()
         return receiver
+
+    async def test_missing_network_mac_uses_stable_opaque_receiver_source(self):
+        receiver = await self.receiver(with_mac=False)
+        expected_source = "plumage:TEST-NEST-1"
+        self.assertEqual(receiver.source, expected_source)
+        self.assertIs(
+            self.bluetooth_manager.async_scanner_by_source(expected_source),
+            receiver._scanner,
+        )
+        receiver._receive_batch(self.message(self.batch()))
+        await receiver.manager.async_enroll(BEACON_KEY)
+        info = self.bluetooth_manager.received[-1]
+        self.assertEqual(info.source, expected_source)
+        self.assertEqual(info.address, BEACON_ADDRESS)
+        self.assertEqual(info.raw, BEACON_RAW)
+
+        receiver.stop()
+        restored = await self.receiver(with_mac=False)
+        self.assertEqual(restored.source, expected_source)
+        self.assertIs(
+            self.bluetooth_manager.async_scanner_by_source(expected_source),
+            restored._scanner,
+        )
 
     async def test_two_receivers_share_one_approval_and_core_identity(self):
         first, second = await self.receiver(1), await self.receiver(2)
