@@ -262,14 +262,19 @@ topic, a 60-second sampling interval and a 180-second stale threshold. Plumage
 subscribes read-only. Its 64 KiB input limit and field/value allowlists exclude
 raw errors, unknown keys, credential values, account identifiers and URLs with
 secrets. Credential fields contain only present/absent/unknown enums. The panel
-exposes at most 32 validated socket peers and explicitly marks consumer or
-producer truncation.
+exposes at most 32 validated socket peers and 32 TCP listeners, with separate
+local endpoint and peer fields where supplied. Missing optional listener data
+remains unreported, and producer or consumer truncation remains explicit.
 
 Configuration reports describe local files and configured endpoints. Passive
 Linux socket tables describe a bounded, non-atomic snapshot with coverage and
 best-effort fixed process labels. They do not prove outbound initiation,
 completed flows, packet/byte counts, remote ownership or firewall enforcement.
-Account association remains unchecked. Binary connectivity-string scans carry
+Account association remains unchecked because device authentication material
+does not identify an account. Optional kernel-readiness evidence reports
+NETFILTER/IPv6 build support without inspecting effective rules or router
+policy; unsupported local filtering is separate from unmeasured enforcement.
+Binary connectivity-string scans carry
 their own timestamp and once-per-monitor sampling qualifier.
 
 The report view separates monotonic HA receipt age from device publication and

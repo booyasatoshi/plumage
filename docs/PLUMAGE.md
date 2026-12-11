@@ -134,6 +134,11 @@ use one press to select, ring turns to adjust, and another press to finish.
 Long press opens optional actions. Approaching the screen does not itself
 change a control; security confirmations and PIN protection remain in place.
 
+The desktop Cards workspace follows screen order → selected screen settings →
+Nest preview. On narrower displays the editor stacks while keeping the selected
+settings beside the preview where space permits. Device groups Settings on the
+Nest inside identity and heating temperature source inside Heating and cooling.
+
 ## Wake, presence and glance
 
 These settings share the **Display** tab with weather sources. Its section

@@ -6,6 +6,17 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Device workspace and privacy detail 1.6.0
+
+Cards places the selected screen editor between order and preview. Device
+consolidates native Settings and heating temperature-source choices into their
+related cards. Privacy expands the exact reported vendor-name sink evidence
+and explains configuration versus observations and missing measurements.
+
+All appearance packs share their material image across card and adjustment
+scenes. Studio Orbit's temperature adjustment uses native photo composition;
+light adjustment preserves remembered dim values while showing Off when inactive.
+
 ## Softer room photos and direct controls 1.5.1
 
 Room photos now fill the circle and blend gradually from row 300 to the bottom

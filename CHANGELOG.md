@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.6.0
+
+- Put the selected screen editor between the order list and Nest preview.
+- Group native Settings with device identity and the heating temperature source
+  with heating and cooling controls.
+- Expand vendor-name blocking into individual IPv4/IPv6 sink and conflict
+  evidence, and explain privacy unknowns and configured service destinations.
+- Accept optional local-endpoint, TCP-listener and kernel-filtering-readiness
+  evidence from Thaw 1.8.0 without treating it as traffic or enforcement proof.
+- Use one supplied appearance background across card and adjustment scenes;
+  keep Studio Orbit temperature adjustment on the shared photo composition.
+- Show Off on inactive light adjustment screens instead of a remembered dim value,
+  and update stale control instructions stored inside appearance packs.
+
 ## 1.5.2
 
 - Align fan, volume, switch and temperature hints with the same direct primary

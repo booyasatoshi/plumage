@@ -20,8 +20,9 @@ cards and adjustment screens. Their thermostat/photo/HVAC views, configurable
 glance layouts, lists and security input use the stable native rendering
 primitive to preserve existing behavior. **Studio Orbit** demonstrates custom
 card compositions, a bundled PNG illustration, a package-defined vector glyph
-and shared font data. Its thermostat and Glance views now also use generic
-native composition, keeping the common photo treatment and the selected
+and shared font data. Its thermostat card, temperature adjustment, mode and
+Glance views use generic native composition, keeping the common photo
+treatment and the selected
 Clock, Weather, Up next and other Glance layouts
 authoritative. Missing scenes use generic native rendering.
 **Standard appearance** returns to that generic composition; older firmware may expose additional
@@ -36,6 +37,23 @@ existing API 1 image map. Thaw 1.7.0 advertises
 `native` composition. The browser reads the identical resource. Older API 1
 renderers can parse the image but retain their own native background behavior.
 The capability, rather than a selected appearance name, establishes support.
+
+Declarative cards and adjustment screens also draw that same resource first:
+`{"op":"image","source":"native-background","x":240,"y":240,"size":480}`.
+They then draw their existing labels, artwork, controls and rails above it.
+The material is shared between overview and adjustment screens instead of
+being re-created from a separate set of colored circles. Palette changes and
+new material artwork therefore have one background source within each pack.
+
+The ordinary light, fan and cover card footers describe the current
+press-to-select and turn-to-adjust flow. Media cards retain their volume
+readout. Adjustment views describe turning to adjust, pressing Done and
+holding for More. These labels are pack content;
+keep them aligned with the supported native input behavior when authoring a
+replacement scene. Security and action confirmations retain native behavior.
+The dimmer shows its numeric brightness and unit only while `on` is true;
+its off state displays **Off**, preserving the remembered brightness for the
+next adjustment. This uses existing boolean conditions and bindings.
 
 The seven source PNGs live in
 [`visual-packs/backgrounds`](../custom_components/plumage/frontend/visual-packs/backgrounds/).

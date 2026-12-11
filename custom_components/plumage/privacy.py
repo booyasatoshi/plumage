@@ -21,6 +21,7 @@ from .const import TOPIC_PREFIX
 
 MAX_MESSAGE = 64 * 1024
 MAX_CONNECTIONS = 32
+MAX_LISTENERS = 32
 STALE_AFTER = 180
 _STATUSES = frozenset({
     "checked", "missing", "unreadable", "malformed", "too_large", "unknown",
@@ -33,7 +34,7 @@ _SOURCES = frozenset({
     "proc_net", "proc_net_tcp_udp", "proc_net_and_processes", "procfs",
     "socket_snapshot", "ntp_config", "connman_config", "linux_proc_net",
     "proc_fd_inode_and_comm_allowlist", "daemon_configuration", "/usr/bin/nlclient", "/nestlabs/sbin/nlclient",
-    "/usr/sbin/connmand", "/etc/ntp.conf", "/etc/connman/main.conf", "unknown",
+    "/usr/sbin/connmand", "/etc/ntp.conf", "/etc/connman/main.conf", "linux_kernel_config", "unknown",
 })
 _VENDOR_HOSTS = frozenset({
     "frontdoor.nest.com", "home.nest.com", "www.nest.com", "time.nest.com",
@@ -153,6 +154,36 @@ def _ntp(value: Any) -> dict[str, Any]:
     }
 
 
+def _firewall(value: Any) -> dict[str, Any]:
+    value = _object(value)
+    kernel = _object(value.get("kernel"))
+    checked = kernel.get("status") == "checked"
+    flags = {"enabled", "module", "disabled", "unknown"}
+    netfilter = _enum(kernel.get("netfilter"), flags) if checked else "unknown"
+    disabled = netfilter == "disabled"
+    # Kernel support is evidence about Netfilter readiness, never a rule verdict.
+    reason = _enum(value.get("device_rules_reason"), {
+        "kernel_netfilter_disabled", "rules_not_inspected", "kernel_support_unknown",
+    })
+    expected_reason = "kernel_netfilter_disabled" if disabled else (
+        "rules_not_inspected" if netfilter in {"enabled", "module"} else "kernel_support_unknown"
+    )
+    if reason != expected_reason:
+        reason = "unknown"
+    return {
+        "status": "not_measured",
+        "device_rules": "unsupported" if disabled and value.get("device_rules") == "unsupported" else "not_checked",
+        "device_rules_reason": reason,
+        "router_policy": "not_checked",
+        "router_policy_reason": _enum(value.get("router_policy_reason"), {"not_visible_from_device"}),
+        "kernel": {
+            **_status(kernel), "netfilter": netfilter,
+            "ipv6": _enum(kernel.get("ipv6"), flags) if checked else "unknown",
+            "sampling": _enum(kernel.get("sampling"), {"once_per_monitor"}),
+        },
+    }
+
+
 def _configuration(value: Any) -> dict[str, Any]:
     value = _object(value)
     credentials = _object(value.get("credentials"))
@@ -173,6 +204,7 @@ def _configuration(value: Any) -> dict[str, Any]:
                 "assigned_cred_secret": _enum(auth.get("assigned_cred_secret"), {"present", "absent", "unknown"}) if auth.get("status") == "checked" else "unknown",
             },
             "account_association": "not_checked",
+            "account_association_reason": _enum(credentials.get("account_association_reason"), {"device_credentials_do_not_identify_account"}),
         },
         "native_routing": {
             "registration": _route(routing.get("registration")),
@@ -203,7 +235,7 @@ def _configuration(value: Any) -> dict[str, Any]:
                 for name in ("nlclient", "connmand")
                 for check in (_object(checks.get(name)),)
             },
-            "firewall": {"status": "not_measured", "device_rules": "not_checked", "router_policy": "not_checked"},
+            "firewall": _firewall(blocking.get("firewall")),
         },
         "destinations": {
             **{name: _service(destinations.get(name)) for name in ("mqtt", "ntp", "releases")},
@@ -212,12 +244,13 @@ def _configuration(value: Any) -> dict[str, Any]:
     }
 
 
-def _coverage(value: Any, omitted: int) -> dict[str, Any]:
+def _coverage(value: Any, omitted: int, omitted_listeners: int | None) -> dict[str, Any]:
     value = _object(value)
     tables = _object(value.get("tables"))
     attribution = _object(value.get("process_attribution"))
     table_counters = (
         "rows_scanned", "rows_retained", "malformed_rows", "excluded_non_peer_rows", "omitted_remote_rows",
+        "listener_rows_scanned", "listener_rows_retained", "omitted_listener_rows",
     )
     attribution_counters = (
         "process_limit", "directory_entry_limit", "fd_entry_limit", "per_process_fd_limit", "processes_scanned",
@@ -230,13 +263,15 @@ def _coverage(value: Any, omitted: int) -> dict[str, Any]:
                 "status": _enum(table.get("status"), _STATUSES),
                 **{key: _integer(table.get(key), 2**32 - 1) for key in table_counters},
                 "truncated": _bool(table.get("truncated")), "permission_denied": _bool(table.get("permission_denied")),
+                "listeners_truncated": _bool(table.get("listeners_truncated")),
                 "unavailable_reason": _enum(table.get("unavailable_reason"), {"permission_denied", "not_present", "read_error"}),
             }
             for name in ("tcp", "tcp6", "udp", "udp6") for table in (_object(tables.get(name)),)
         },
-        **{key: _integer(value.get(key), 2**32 - 1) for key in ("connection_limit", "table_byte_limit", "table_row_scan_limit")},
-        "truncated": True if omitted else _bool(value.get("truncated")),
+        **{key: _integer(value.get(key), 2**32 - 1) for key in ("connection_limit", "listener_limit", "table_byte_limit", "table_row_scan_limit")},
+        "truncated": True if omitted or omitted_listeners else _bool(value.get("truncated")),
         "consumer_connection_limit": MAX_CONNECTIONS, "consumer_omitted_connections": omitted,
+        "consumer_listener_limit": MAX_LISTENERS, "consumer_omitted_listeners": omitted_listeners,
         "process_attribution": {
             **_status(attribution),
             **{key: _integer(attribution.get(key), 2**32 - 1) for key in attribution_counters},
@@ -249,6 +284,7 @@ def _coverage(value: Any, omitted: int) -> dict[str, Any]:
 def _observation(value: Any) -> dict[str, Any]:
     value = _object(value)
     connections = value.get("connections")
+    listeners = value.get("listeners")
     out = []
     if isinstance(connections, list):
         for item in connections[:MAX_CONNECTIONS]:
@@ -263,26 +299,51 @@ def _observation(value: Any) -> dict[str, Any]:
                 continue
             labels = item.get("process_labels")
             state_code = item.get("state_code")
+            local_address = _ip(item.get("local_address"))
+            local_port = _integer(item.get("local_port"), 65535)
+            if local_address and (ipaddress.ip_address(local_address).version == 4) != (family == "ipv4"):
+                local_address = None
             out.append({
                 "protocol": protocol, "family": family, "destination_ip": address, "destination_port": port,
+                "local_address": local_address, "local_port": local_port,
                 "state": _enum(item.get("state"), _STATES),
                 "state_code": state_code if isinstance(state_code, str) and re.fullmatch(r"[0-9A-F]{2}", state_code) else None,
                 "destination_scope": _enum(item.get("destination_scope"), _SCOPES),
                 "process_labels": [label for label in labels[:8] if isinstance(label, str) and label in _PROCESS_LABELS]
                 if isinstance(labels, list) else [],
             })
+    listener_rows = []
+    if isinstance(listeners, list):
+        for item in listeners[:MAX_LISTENERS]:
+            if not isinstance(item, dict) or item.get("protocol") != "tcp" or item.get("state") != "listen" or item.get("state_code") != "0A":
+                continue
+            address, port = _ip(item.get("local_address")), _integer(item.get("local_port"), 65535)
+            family = _enum(item.get("family"), {"ipv4", "ipv6"})
+            if address is None or port is None or port == 0 or family == "unknown":
+                continue
+            if (ipaddress.ip_address(address).version == 4) != (family == "ipv4"):
+                continue
+            labels = item.get("process_labels")
+            listener_rows.append({
+                "protocol": "tcp", "family": family, "local_address": address, "local_port": port,
+                "state": "listen", "state_code": "0A",
+                "process_labels": [label for label in labels[:8] if isinstance(label, str) and label in _PROCESS_LABELS]
+                if isinstance(labels, list) else [],
+            })
     return {
         **_status(value),
-        "coverage": _coverage(value.get("coverage"), max(0, len(connections) - MAX_CONNECTIONS) if isinstance(connections, list) else 0),
+        "coverage": _coverage(value.get("coverage"), max(0, len(connections) - MAX_CONNECTIONS) if isinstance(connections, list) else 0,
+                              max(0, len(listeners) - MAX_LISTENERS) if isinstance(listeners, list) else None),
         "sampled_at": _timestamp(value.get("sampled_at")),
         "sample_started_at": _timestamp(value.get("sample_started_at")),
         "sample_uptime_seconds": _integer(value.get("sample_uptime_seconds")), "connections": out,
+        "listeners": listener_rows if isinstance(listeners, list) else None,
         # Fixed local statements prevent arbitrary producer error text leaking secrets.
         "limitations": [
             "remote_peer_not_proof_of_outbound_initiation", "socket_snapshot_not_packet_or_traffic_measurement",
             "no_traffic_bytes_or_packet_counts", "no_firewall_allowed_or_denied_verdicts",
             "no_historical_or_absence_guarantee", "does_not_establish_destination_ownership_or_google_contact",
-            "unconnected_udp_and_wildcard_listeners_not_included", "process_attribution_best_effort_non_atomic",
+            "unconnected_udp_not_included", "listener_not_proof_of_external_reachability", "process_attribution_best_effort_non_atomic",
             "tables_sampled_sequentially_non_atomic", "current_network_namespace_only",
             "process_labels_are_unverified_comm_allowlist_matches",
         ],
