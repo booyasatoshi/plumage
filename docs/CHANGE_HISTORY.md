@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Approved Bluetooth beacons 1.7.0
+
+Device gains bounded receiver discovery and explicit iBeacon approval. The
+integration reuses Home Assistant's remote-scanner API, raw advertisement decoder,
+core-pinned `ibeacon-ble` parser and existing iBeacon Tracker configuration flows.
+HA owns device identity, RSSI entities and presence; approvals do not replace
+its rotating-address behavior. Unknown and Find My broadcasts remain ephemeral,
+and AirTag identity and room/location estimates are outside this slice.
+
 ## Device workspace and privacy detail 1.6.0
 
 Cards places the selected screen editor between order and preview. Device

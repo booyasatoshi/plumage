@@ -30,6 +30,7 @@ flowchart LR
 | Feed model | `feeds.py` | Current weather, forecasts, outdoor and room temperatures, local time zone |
 | Firmware progress feed | `firmware_update.py` | Read-only updater telemetry, byte counts, stage and contact/report ages |
 | Privacy report feed | `privacy.py` | Allowlisted configuration and passive socket evidence, receipt age and historical states |
+| Approved beacon receiver | `beacons.py` | Bounded transient discovery, explicit tuple approvals and existing HA Bluetooth/iBeacon integration APIs; no independent presence engine |
 | Configuration confirmation | `configuration_chime.py` | One transient, capability-gated sound at intentional completion boundaries |
 | Glance and faces | `glance.py`, `faces.py` | Layouts, content, optional actions, conditions and preview data |
 | Timers | `focus.py` | Timer state and command integration |
@@ -59,6 +60,15 @@ this repository: it runs on the Nest and uses the payloads sent by Plumage.
 Read-only entity cards use the information layout without inheriting control
 commands from another device type. A displayed entity's domain alone does not
 promise that all possible Home Assistant actions are supported.
+
+Bluetooth discovery is a separate, capability-gated stream. Firmware sends
+bounded nonretained raw-advertisement batches; Plumage checks session, sequence,
+publication/sample age and receiver health. Its temporary catalogue does not
+publish every nearby device into HA. Explicit iBeacon approval gates the raw
+packet path into HA's `BaseHaRemoteScanner`; Home Assistant's existing iBeacon
+Tracker then owns registry identity, devices, presence expiry and RSSI entities.
+Inactive receivers are unregistered, and no heartbeat renews an advertisement.
+No room estimator, AirTag key resolver or custom device tracker is included.
 
 ## Controller content and stable runtime
 

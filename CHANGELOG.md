@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0
+
+- Discover nearby Bluetooth broadcasts on supported, explicitly prepared Thaw
+  receivers and approve supported iBeacons for Home Assistant's iBeacon Tracker.
+- Reuse Home Assistant's remote-scanner API, advertisement decoder and core-pinned
+  `ibeacon-ble` parser. Existing HA integrations own identities and presence/RSSI
+  entities; Plumage does not implement another tracker or room estimator.
+- Keep ambient discovery ephemeral, reject retained/reordered/stale batches,
+  and require fresh connection-scoped command sessions. AirTag and unresolved
+  rotating broadcasts remain untrackable candidates in this release.
+
 ## 1.6.0
 
 - Put the selected screen editor between the order list and Nest preview.

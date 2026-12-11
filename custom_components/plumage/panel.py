@@ -16,6 +16,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
@@ -119,6 +120,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_glance_preview)
     websocket_api.async_register_command(hass, ws_glance_try)
+    websocket_api.async_register_command(hass, ws_beacons)
 
 
 async def async_show(hass: HomeAssistant, version: str) -> None:
@@ -280,6 +282,7 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "visual_packs": running.visual_packs.view() if running else None,
         "firmware_update": running.firmware_update.view() if running else None,
         "privacy": running.privacy.view() if running else None,
+        "beacons": running.beacons.view() if running else None,
         # Whether it regulates from a room thermometer it's sent (nestlocal's
         # -external-temperature): only then does the room sensor do anything.
         "room_sensor": regulates_from_a_sensor(hass, serial),
@@ -353,7 +356,56 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         "visual_packs": entry.runtime_data.visual_packs.view(),
         "firmware_update": entry.runtime_data.firmware_update.view(),
         "privacy": entry.runtime_data.privacy.view(),
+        "beacons": entry.runtime_data.beacons.view(),
     })
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "plumage/beacons",
+    vol.Required("entry_id"): str,
+    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "enroll", "ignore", "forget"]),
+    vol.Optional("key"): vol.All(str, vol.Length(min=1, max=128)),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_beacons(hass, connection, msg):
+    """Explicit receiver commands and approvals; HA owns beacon entities."""
+    thermostat = _running(hass, connection, msg)
+    if thermostat is None:
+        return
+    receiver = thermostat.beacons
+    action = msg["action"]
+    approval_applied = False
+    try:
+        if action in ("enable", "disable"):
+            await receiver.async_command(enabled=action == "enable")
+        elif action in ("discover", "stop"):
+            await receiver.async_command(discovery_seconds=60 if action == "discover" else 0)
+        else:
+            key = msg.get("key")
+            if key is None:
+                raise HomeAssistantError("Choose a beacon first.")
+            if action == "enroll":
+                receiver.require_command(prepared=True)
+                if receiver.source is None:
+                    raise HomeAssistantError("Waiting for this Nest's reported Bluetooth receiver identity.")
+                if receiver.view()["ha_receiver_enabled"] is False:
+                    raise HomeAssistantError("Enable this receiver in Home Assistant's Bluetooth integration first.")
+                await receiver.manager.async_enroll(key)
+                approval_applied = True
+                # The Add action explicitly enables this receiver for later updates.
+                await receiver.async_command(enabled=True)
+            elif action == "ignore":
+                receiver.manager.ignore(key)
+            else:
+                await receiver.manager.async_forget(key)
+    except HomeAssistantError as error:
+        message = str(error)
+        if approval_applied:
+            message = f"Beacon approval was saved, but ongoing reception was not confirmed: {message}"
+        connection.send_error(msg["id"], "beacon_action_failed", message)
+        return
+    connection.send_result(msg["id"], {"beacons": receiver.view(), "command_sent": action in ("enable", "disable", "discover", "stop", "enroll")})
 
 
 @websocket_api.websocket_command(
