@@ -288,5 +288,6 @@ class PlumageOptionsFlow(OptionsFlow):
             description_placeholders={
                 "name": self.config_entry.title,
                 "panel": f"/plumage?entry={self.config_entry.entry_id}",
+                "beacons": f"/plumage?entry={self.config_entry.entry_id}&tab=device&section=beacons",
             },
         )

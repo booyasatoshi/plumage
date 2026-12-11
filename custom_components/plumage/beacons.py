@@ -12,6 +12,7 @@ import logging
 import math
 import re
 import time
+from datetime import timedelta
 from uuid import UUID, uuid4
 
 from homeassistant.components import bluetooth, mqtt
@@ -20,13 +21,14 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.requirements import async_get_integration_with_requirements
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, TOPIC_PREFIX
 from .ibeacon_compat import IBeaconCompatibility
+from .beacon_observations import Observations
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -116,6 +118,12 @@ def _object(payload, maximum=MAX_BATCH_BYTES):
 def _approval(key, value):
     if not isinstance(key, str) or not isinstance(value, dict):
         return False
+    if value.get("kind") == "broadcast":
+        address = value.get("address")
+        return (isinstance(address, str) and _ADDRESS.fullmatch(address) is not None
+                and key == f"observed:{address}" and value.get("address_type") in ("public", "random")
+                and value.get("candidate_kind") in ("broadcast", "findmy_candidate", "airtag_candidate")
+                and value.get("identity") is None and value.get("identity_scope") == "advertiser_address")
     identity = value.get("identity")
     if not isinstance(identity, dict):
         return False
@@ -155,6 +163,11 @@ class BeaconManager:
         self._parse_advertisement = None
         self.backend_error = None
         self.compat = IBeaconCompatibility(hass)
+        self.observations = Observations()
+        self._observation_save = None
+        self._listeners = set()
+        self._observation_tick = None
+        self.entity_claims = {}
 
     async def async_load(self):
         async with self._lock:
@@ -165,6 +178,8 @@ class BeaconManager:
             if isinstance(approved, dict):
                 self.approved = {key: value for key, value in approved.items()
                                  if _approval(key, value)}
+            if isinstance(saved, dict):
+                self.observations.load(saved.get("observations"), self.approved, time.time())
             try:
                 await async_get_integration_with_requirements(self.hass, "ibeacon")
                 from bluetooth_data_tools import parse_advertisement_data_bytes
@@ -180,6 +195,74 @@ class BeaconManager:
                 self.backend_error = "Home Assistant's Bluetooth beacon support could not be loaded."
                 _LOGGER.warning("Beacon support unavailable (%s)", type(error).__name__)
             self._loaded = True
+
+    def _data_to_save(self):
+        return {"approved": self.approved, "observations": self.observations.serialize(self.approved)}
+
+    @callback
+    def _save_observations(self, _now):
+        self._observation_save = None
+        self._store.async_delay_save(self._data_to_save, 0)
+
+    @callback
+    def listen(self, listener):
+        self._listeners.add(listener)
+        if self._observation_tick is None:
+            self._observation_tick = async_track_time_interval(self.hass, self._notify, timedelta(seconds=5))
+
+        @callback
+        def remove():
+            self._listeners.discard(listener)
+            if not self._listeners and self._observation_tick:
+                self._observation_tick()
+                self._observation_tick = None
+
+        return remove
+
+    @callback
+    def _notify(self, _now):
+        for listener in tuple(self._listeners):
+            listener()
+
+    def telemetry(self, key, address=None):
+        return self.observations.view(key, {receiver.source_id: receiver for receiver in self.receivers.values()},
+                                      time.monotonic(), time.time(), address)
+
+    def telemetry_devices(self):
+        """Existing core devices only; fixed identities keep their actual address."""
+        registry = dr.async_get(self.hass)
+        result = []
+        for key, approval in self.approved.items():
+            identity = approval["identity"]
+            if identity is None:
+                device = registry.async_get_device(identifiers={(DOMAIN, self.monitor_identifier(approval))})
+                if device:
+                    result.append((key, device, approval["address"]))
+                continue
+            stem = f"{identity['uuid']}_{identity['major']}_{identity['minor']}"
+            for device in registry.devices.values():
+                matches = [value for domain, value in device.identifiers if domain == "ibeacon"
+                           and (value == stem or value.startswith(stem + "_"))]
+                if len(matches) != 1:
+                    continue
+                address = matches[0][len(stem) + 1:] if matches[0] != stem else None
+                if address is not None and not _ADDRESS.fullmatch(address):
+                    continue
+                result.append((key, device, address))
+        return result
+
+    @staticmethod
+    def monitor_identifier(approval):
+        return f"observed_beacon:{approval['address_type']}:{approval['address']}"
+
+    def approved_devices(self, key):
+        approval = self.approved[key]
+        if approval["identity"] is not None:
+            return self.ha_devices(approval["identity"])
+        registry = er.async_get(self.hass)
+        return [{"id": device.id, "name": device.name_by_user or device.name,
+                 "entities": [entity.entity_id for entity in er.async_entries_for_device(registry, device.id)]}
+                for item, device, _address in self.telemetry_devices() if item == key]
 
     def _trim(self):
         now = time.monotonic()
@@ -216,8 +299,22 @@ class BeaconManager:
             airtag = findmy and (apple[2] & 0x18) == 0x10
             kind = "airtag_candidate" if airtag else "findmy_candidate" if findmy else "broadcast"
             label = "AirTag-class broadcast" if airtag else "Apple Find My broadcast" if findmy else "Bluetooth broadcast"
-        if key in self.approved:
+        selected = self.approved.get(key)
+        if selected and selected.get("kind") == "broadcast" and selected["address_type"] != observation["address_type"]:
+            return
+        if key in self.approved and self.approved[key].get("kind") != "broadcast":
             receiver.forward(observation, observed_mono)
+            if self.observations.observe(key, receiver, observation, observed_mono, time.monotonic(), time.time()):
+                if self._observation_save is None:
+                    self._store.async_delay_save(self._data_to_save, 30)
+                    self._observation_save = async_call_later(self.hass, 30, self._save_observations)
+        monitor_key = f"observed:{observation['address']}"
+        monitor = self.approved.get(monitor_key)
+        if monitor and monitor.get("kind") == "broadcast" and monitor["address_type"] == observation["address_type"]:
+            if self.observations.observe(monitor_key, receiver, observation, observed_mono, time.monotonic(), time.time()):
+                if self._observation_save is None:
+                    self._store.async_delay_save(self._data_to_save, 30)
+                    self._observation_save = async_call_later(self.hass, 30, self._save_observations)
         if key in self.ignored or not receiver.discovering and key not in self.approved:
             return
         self._trim()
@@ -228,6 +325,7 @@ class BeaconManager:
         candidate["last_seen_mono"] = observed_mono
         candidate["last_seen"] = time.time() - max(0, time.monotonic() - observed_mono)
         candidate["name"] = _name(local_name) or candidate["name"]
+        candidate["address"], candidate["address_type"] = observation["address"], observation["address_type"]
         candidate["company_ids"] = sorted(manufacturer_data)
         from bleak.backends._manufacturers import MANUFACTURERS
 
@@ -248,6 +346,46 @@ class BeaconManager:
         async with self._enrollment_lock:
             await self._async_enroll(key)
 
+    async def async_monitor(self, key, *, acknowledge_identity_changes=False):
+        """Explicit approval of one observed address, without stable-tag claims."""
+        if acknowledge_identity_changes is not True:
+            raise HomeAssistantError("Confirm that an advertiser address can change and does not establish a stable tag identity.")
+        async with self._enrollment_lock:
+            if key in self.approved:
+                raise HomeAssistantError("This advertiser address is already approved. Stop its existing monitor before changing its scope.")
+            candidate = self.candidates.get(key)
+            if (candidate is None or candidate["kind"] not in ("broadcast", "findmy_candidate", "airtag_candidate")
+                    or key != f"observed:{candidate.get('address')}"):
+                raise HomeAssistantError("Choose an observed broadcast before approving an address monitor.")
+            now = time.monotonic()
+            current = []
+            for source in candidate["sources"].values():
+                receiver = self.receivers.get(source["serial"])
+                if (receiver and receiver.operating and source.get("observed_boot_id") == receiver.state.get("boot_id")
+                        and source.get("generation") == receiver._generation
+                        and source["observation"]["address"] == candidate["address"]
+                        and source["observation"]["address_type"] == candidate["address_type"]
+                        and now - source["last_seen_mono"] <= MAX_SAMPLE_AGE_MS / 1000):
+                    current.append((receiver, source))
+            if not current:
+                raise HomeAssistantError("Wait for a fresh broadcast from this address before approving it.")
+            approval = {"kind": "broadcast", "candidate_kind": candidate["kind"],
+                        "address": candidate["address"], "address_type": candidate["address_type"],
+                        "type_label": candidate["type_label"], "name": candidate["name"],
+                        "approved_at": time.time(), "identity_scope": "advertiser_address", "identity": None}
+            if not _approval(key, approval):
+                raise HomeAssistantError("The observed advertiser address could not be validated.")
+            registry = dr.async_get(self.hass)
+            identifier = (DOMAIN, self.monitor_identifier(approval))
+            if registry.async_get_device(identifiers={identifier}) is None:
+                registry.async_get_or_create(config_entry_id=current[0][0].entry.entry_id, identifiers={identifier},
+                                             name=candidate["name"] or "Observed Bluetooth advertiser",
+                                             model="Observed advertiser address")
+            self.approved[key] = approval
+            for receiver, source in current:
+                self.observations.observe(key, receiver, source["observation"], source["last_seen_mono"], now, time.time())
+            await self._store.async_save(self._data_to_save())
+
     async def _async_enroll(self, key):
         candidate = self.candidates.get(key)
         if candidate is None or candidate["kind"] != "ibeacon" or not candidate["identity"]:
@@ -258,7 +396,6 @@ class BeaconManager:
             raise HomeAssistantError("Waiting for Home Assistant to refresh its native iBeacon callbacks.")
         await self._ensure_ibeacon(candidate["identity"]["uuid"])
         self.approved[key] = {"identity": candidate["identity"], "name": candidate["name"], "approved_at": time.time()}
-        await self._store.async_save({"approved": self.approved})
         now = time.monotonic()
         for source in candidate["sources"].values():
             receiver = self.receivers.get(source["serial"])
@@ -267,6 +404,8 @@ class BeaconManager:
                     and source.get("generation") == receiver._generation
                     and now - source["last_seen_mono"] <= MAX_SAMPLE_AGE_MS / 1000):
                 receiver.forward(source["observation"], source["last_seen_mono"])
+                self.observations.observe(key, receiver, source["observation"], source["last_seen_mono"], now, time.time())
+        await self._store.async_save(self._data_to_save())
 
     async def _ensure_ibeacon(self, uuid):
         """Use the existing iBeacon Tracker flow and its supported UUID option."""
@@ -307,7 +446,8 @@ class BeaconManager:
 
     async def async_forget(self, key):
         self.approved.pop(key, None)
-        await self._store.async_save({"approved": self.approved})
+        self.observations.forget(key)
+        await self._store.async_save(self._data_to_save())
         self.candidates.pop(key, None)
 
     def ignore(self, key):
@@ -342,7 +482,8 @@ class BeaconManager:
                 **{name: value for name, value in candidate.items() if name not in ("sources", "last_seen_mono")},
                 "sources": sorted(sources, key=lambda source: source["rssi"], reverse=True),
                 "age": max(0, now - candidate["last_seen_mono"]), "approved": key in self.approved,
-                "ha_devices": self.ha_devices(candidate["identity"]) if candidate["identity"] else [],
+                "ha_devices": self.approved_devices(key) if key in self.approved else self.ha_devices(candidate["identity"]) if candidate["identity"] else [],
+                "telemetry": self.telemetry(key) if key in self.approved else None,
             })
         return sorted(result, key=lambda value: (not value["approved"], value["kind"] != "ibeacon", value["age"]))
 
@@ -488,6 +629,20 @@ class Beacons:
     def area_id(self):
         device = self._device()
         return getattr(device, "area_id", None) if device else None
+
+    @property
+    def observation_status(self):
+        if not self._connected or self._online is False:
+            return "offline"
+        if self._invalid:
+            return "invalid"
+        if self._state_mono is None:
+            return "unknown"
+        if self._state_transport_age + time.monotonic() - self._state_mono > HEALTH_STALE_AFTER:
+            return "expired"
+        if self.operating:
+            return "receiving"
+        return self.state.get("status", "unknown")
 
     @callback
     def _stop_scanner(self):
@@ -663,6 +818,7 @@ class Beacons:
             "discovery_remaining_s": max(0, math.ceil(self.state.get("discovery_remaining_s", 0)
                                                        - self._state_transport_age - (now - self._state_mono))) if self._state_mono else 0,
             "candidates": self.manager.catalogue(),
-            "approved": [{"key": key, **value, "ha_devices": self.manager.ha_devices(value["identity"])}
+            "approved": [{"key": key, **value, "ha_devices": self.manager.approved_devices(key),
+                          "telemetry": self.manager.telemetry(key)}
                          for key, value in self.manager.approved.items()],
         }

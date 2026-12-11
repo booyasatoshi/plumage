@@ -385,13 +385,14 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 @websocket_api.websocket_command({
     vol.Required("type"): "plumage/beacons",
     vol.Required("entry_id"): str,
-    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "enroll", "ignore", "forget"]),
+    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "enroll", "monitor", "ignore", "forget"]),
     vol.Optional("key"): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Optional("acknowledge_identity_changes", default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_beacons(hass, connection, msg):
-    """Explicit receiver commands and approvals; HA owns beacon entities."""
+    """Explicit receiver commands and shared, user-confirmed approvals."""
     thermostat = _loaded_runtime(hass, connection, msg)
     if thermostat is None:
         return
@@ -407,13 +408,18 @@ async def ws_beacons(hass, connection, msg):
             key = msg.get("key")
             if key is None:
                 raise HomeAssistantError("Choose a beacon first.")
-            if action == "enroll":
+            if action in ("enroll", "monitor"):
                 receiver.require_command(prepared=True)
                 if receiver.source is None:
                     raise HomeAssistantError("Waiting for this receiver's Bluetooth identity.")
                 if receiver.view()["ha_receiver_enabled"] is False:
                     raise HomeAssistantError("Enable this receiver in Home Assistant's Bluetooth integration first.")
-                await receiver.manager.async_enroll(key)
+                if action == "monitor":
+                    if not msg.get("acknowledge_identity_changes"):
+                        raise HomeAssistantError("Confirm that this monitors only the selected broadcast address. A changing address is not a stable tag identity.")
+                    await receiver.manager.async_monitor(key, acknowledge_identity_changes=True)
+                else:
+                    await receiver.manager.async_enroll(key)
                 approval_applied = True
                 # The Add action explicitly enables this receiver for later updates.
                 await receiver.async_command(enabled=True)
@@ -427,7 +433,7 @@ async def ws_beacons(hass, connection, msg):
             message = f"Beacon approval was saved, but ongoing reception was not confirmed: {message}"
         connection.send_error(msg["id"], "beacon_action_failed", message)
         return
-    connection.send_result(msg["id"], {"beacons": receiver.view(), "command_sent": action in ("enable", "disable", "discover", "stop", "enroll")})
+    connection.send_result(msg["id"], {"beacons": receiver.view(), "command_sent": action in ("enable", "disable", "discover", "stop", "enroll", "monitor")})
 
 
 @websocket_api.websocket_command(

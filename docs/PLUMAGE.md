@@ -309,18 +309,28 @@ or paused; the Device tab reports that condition separately from an absent tag.
 The Bluetooth adapter and tracker APIs are verified against Home Assistant
 2026.12.1. The existing thermostat and card options are preserved.
 
-1. Open **Device → Bluetooth beacons** and choose **Discover nearby for 60 seconds**.
-2. Bring an owned supported iBeacon nearby. Recognized formats appear first;
-   other broadcasts are collapsed. Compare the reported name, company identifier,
-   UUID/major/minor and receiver RSSIs before choosing it.
-3. **Add to Home Assistant** approves that UUID/major/minor tuple, enables ongoing
-   reception on the selected Nest, and uses the existing iBeacon Tracker setup
-   and nameless-UUID options flow. Home Assistant creates its own device/entities
-   from accepted broadcasts. The editor shows a device link only after that
-   device exists in HA's registry. Rename it in Home Assistant.
-4. Enable ongoing reception on other supported Nests if desired. The same
-   approved tuple is accepted across receivers. **Stop forwarding** removes
-   Plumage's approval; HA retains its own device/history and expiry policy.
+1. Open **Device → Bluetooth beacons → Add a beacon**. Choose a prepared,
+   supported receiver and start its bounded discovery window.
+2. Bring your owned tag nearby. Review its received identity and receiver
+   measurements before selecting it. A company identifier or familiar vendor
+   name alone does not identify your product.
+3. Choose the action for its received format:
+   - For a recognized standard iBeacon, confirm **Approve and add to Home Assistant**. This
+     approves its UUID/major/minor tuple, enables ongoing reception on the
+     selected receiver, and uses the existing iBeacon Tracker setup and
+     nameless-UUID options flow. HA creates its own device/entities from accepted
+     broadcasts; the editor links to the device after it exists in the registry.
+   - For a Find My or other non-iBeacon broadcast, choose **Approve and monitor broadcast**
+     and confirm the address-rotation limitation. This creates an observation
+     device for the selected real address. It does not enroll a permanent AirTag
+     identity or create a home/away tracker.
+4. Rename the created device in HA if desired. Enable ongoing reception on other
+   supported receivers to collect matching observations. **Stop forwarding**
+   removes a standard iBeacon approval; HA retains its own history and expiry
+   policy. **Stop monitoring** removes an address monitor's approval separately.
+
+The approved list remains visible even when no recent packet has arrived.
+Nearby discoveries are temporary candidates, not devices already added to HA.
 
 Plumage registers advertisement-only Home Assistant remote scanners using a
 stable opaque `plumage:<serial>` receiver identifier, linked to the actual native
@@ -335,20 +345,106 @@ This bridge forwards approved iBeacons only; it does not forward private-address
 phone advertisements. Phones with compatible resolvable private addresses use
 HA's existing
 [Private BLE Device](https://www.home-assistant.io/integrations/private_ble_device/)
-workflow with a supporting HA scanner. AirTag / Find My candidates are explicitly
-unresolved and cannot be approved as stable devices here. A company identifier
-identifies a packet format owner, not necessarily the hardware manufacturer.
+workflow with a supporting HA scanner. An AirTag appearing among received
+broadcasts is not a standard iBeacon. Its current broadcast can be explicitly
+monitored by address, but its permanent identity remains unresolved. There is no
+automatic approval or association between different Find My addresses. A company
+identifier identifies a packet format owner, not necessarily the hardware
+manufacturer, device model or owner.
+
+### Address-specific broadcast monitors
+
+**Approve and monitor broadcast** saves only the selected advertiser address and its
+reported address type as the monitoring scope. Its HA device has standard
+measurement sensors and a current-observation binary sensor; it has no home/away
+tracker. The address monitor does not enter the shared iBeacon packet stream or
+pretend to advertise an iBeacon identity. No Apple/Google account, cloud lookup
+or owner key is used.
+
+This is useful for seeing whether receivers currently hear that exact broadcast.
+It does not authenticate the physical tag. In particular, Find My accessories
+can rotate their address: the old monitor then stops receiving current
+observations, and a new address remains a separate, unapproved discovery. The
+user must review and approve it separately. Plumage does not infer continuity
+from an Apple company identifier, similar signal strength or a chosen name.
+
+Last measurements can remain visible as historical after reception stops.
+The current-observation indicator requires recent accepted packets and live
+receiver coverage; it is unknown when that coverage cannot establish a current
+observation. It never turns an old saved packet into a fresh sighting.
 
 Home Assistant's own iBeacon identity rules apply: initial devices include the
 real advertiser MAC alongside UUID/major/minor; the existing core integration
 groups a rotating tuple after observing ten distinct addresses. Plumage does not
 fabricate a MAC, force that grouping or promise immediate stable identity for
-every rotating transmitter. HA owns presence expiry and its normal RSSI cadence.
-The Device list shows recent per-Nest RSSI estimates; this slice provides no room,
-distance or location estimate.
+every rotating transmitter. Renaming an existing or restored test device in HA
+changes its display name; it does not change any UUID, major, minor or address
+transmitted by the beacon. An old named device can therefore remain in the
+registry while a different broadcast identity is currently being heard. Compare
+the identity and current observations before deciding that a name denotes the
+tag in your hand.
+
+### Measurements on existing HA devices
+
+For standard iBeacons, Plumage adds measurements to the actual existing iBeacon
+Tracker device, keeping its name, entity names and native tracker intact.
+Manually approved address monitors have their own observation device instead.
+Fixed-address iBeacon device metrics
+match that device's real advertiser address; metrics on an HA-grouped rotating
+identity can include its matching addresses. Plumage does not attach readings
+to an arbitrary device merely because it has the same display name.
+
+| Measurement | Meaning |
+| --- | --- |
+| Last seen | Time of the latest accepted observation, rather than a periodic heartbeat |
+| Last signal | RSSI from that newest sample; Nest values are DA14580 estimates, while HCI receivers report their own dBm readings |
+| Smoothed signal | Optional, disabled-by-default smoothing of received RSSI; it is not distance |
+| Last receiver | Receiver of the newest sample, which can differ from the strongest receiver |
+| Receiver count | Distinct receivers with an accepted sample within 15 seconds and current matching reception coverage |
+| Recent observation | Whether a matching observation was accepted within 15 seconds; unavailable without receiver coverage |
+| Signal change | A sustained substantial RSSI shift on one transmitter/receiver path after warm-up; not a motion or occupancy sensor |
+
+The editor's receiver observations update from accepted packets. HA telemetry
+writes are coalesced to at most one update per five seconds; this does not change
+how often the beacon broadcasts. Telemetry needs recent samples and healthy
+coverage from the same receiver session. A signal-change inference becomes
+unknown without warmed, current samples. A person passing between a stationary
+tag and receiver, a door, orientation or radio interference can change RSSI.
+This feature does not infer that the tag moved, its room or its location.
+Healthy receiver coverage can coexist with zero recent receivers for a tag;
+coverage alone never creates a sighting.
+
+Only bounded last measurements for approved identities and monitors are saved;
+there is no saved raw-packet history. After an integration restart, restored measurements
+are historical. They do not establish a new sighting, current receiver coverage
+or signal-change event. New accepted observations are needed for live telemetry.
+Last seen, last signal and last receiver retain their labeled historical values
+after reception stops; without a saved observation, their values are unknown.
+
+### Refresh and away timing
+
+For standard iBeacons, the native iBeacon Tracker remains responsible for
+presence. Address-specific broadcast monitors do not use that presence policy.
+The native tracker's normal RSSI
+sensor cadence is 60 seconds in the audited HA 2026.12.1 version, so a live
+Plumage measurement can change before the native sensor does. Several native
+diagnostic sensors, including RSSI, are disabled by default and can be enabled
+on the HA device. Advertised beacon power is a calibration value, not a measured
+receiver signal.
+
+Away is not an immediate consequence of the last packet or of Plumage's
+telemetry becoming stale. HA combines its scanner caches, learned advertisement
+interval and unavailable checks; an unlearned fixed-address beacon uses a
+15-minute fallback before the next unavailable check. A device can remain home
+for several minutes after reception stops, especially after startup or receiver
+changes. Plumage's compatibility adapter preserves those native timings and
+does not replace the tracker with a faster presence engine. See
+[HA's iBeacon documentation](https://www.home-assistant.io/integrations/ibeacon/)
+and the [timing details](ARCHITECTURE.md#beacon-telemetry-and-native-presence).
 
 Discovery records expire from memory after two minutes; unknown broadcasts are
-never saved as devices or retained as ambient logs. Approvals alone persist.
+never saved as devices or retained as ambient logs without explicit approval.
+Approvals, address-monitor choices and their bounded last measurements persist.
 Retained batches, old sequence numbers, samples older than five seconds including
 transport delay, and implausibly future timestamps are rejected. Receiver health
 expires after 30 seconds. A stopped, stale or disconnected receiver is removed

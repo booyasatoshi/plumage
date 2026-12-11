@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0
+
+- Make beacon discovery and approval visible with Add a beacon, Nearby
+  discoveries and a shared Approved beacons list, plus a direct settings link.
+- Add last-seen, last-signal, receiver and recent-observation entities to existing
+  approved beacon devices while preserving native Home Assistant tracking.
+- Offer explicit address-specific monitoring for other discovered broadcasts,
+  including Find My formats, with no claim of permanent AirTag identity.
+- Expose qualified same-receiver signal-change activity separately from physical
+  motion or precise distance, and label restored measurements as historical.
+
 ## 1.8.2
 
 - Refresh native iBeacon unavailable callbacks for advertisement-only receivers

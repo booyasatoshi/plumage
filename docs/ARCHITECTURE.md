@@ -30,7 +30,8 @@ flowchart LR
 | Feed model | `feeds.py` | Current weather, forecasts, outdoor and room temperatures, local time zone |
 | Firmware progress feed | `firmware_update.py` | Read-only updater telemetry, byte counts, stage and contact/report ages |
 | Privacy report feed | `privacy.py` | Allowlisted configuration and passive socket evidence, receipt age and historical states |
-| Approved beacon receiver | `beacons.py` | Bounded transient discovery, explicit tuple approvals and existing HA Bluetooth/iBeacon integration APIs; no independent presence engine |
+| Approved beacon receiver | `beacons.py` | Bounded transient discovery, explicit tuple approvals, address-monitor choices and existing HA Bluetooth/iBeacon integration APIs; no independent presence engine |
+| Beacon telemetry | `beacon_observations.py`, `beacon_entities.py`, `sensor.py`, `binary_sensor.py` | Qualified last measurements on core iBeacon devices or explicit address-monitor devices, bounded persistence and signal-change evidence; no location or motion claim |
 | Configuration confirmation | `configuration_chime.py` | One transient, capability-gated sound at intentional completion boundaries |
 | Glance and faces | `glance.py`, `faces.py` | Layouts, content, optional actions, conditions and preview data |
 | Timers | `focus.py` | Timer state and command integration |
@@ -72,6 +73,76 @@ The receiver source is the stable opaque `plumage:<serial>` key linked to the
 native Nest device; it does not claim to be a radio MAC or require network MAC
 metadata. Advertiser addresses and raw payloads remain unchanged.
 No room estimator, AirTag key resolver or custom device tracker is included.
+
+Explicitly selected non-iBeacon broadcasts have a separate observation-only
+path. A monitor uses `observed:<realMAC>` plus the recorded advertiser-address
+type, under Plumage's own registry identifier. It does not add a Bluetooth/MAC
+connection that might merge it with an unrelated HA device. Only an explicit
+confirmation creates that observation device; it supplies standard sensors and
+a recent-observation binary sensor, without a home/away tracker or fabricated
+iBeacon packet. Different addresses are never automatically linked. A Find My
+format classification is not verified AirTag ownership or durable identity.
+No account lookup, owner key or cloud service is involved.
+
+### Beacon telemetry and native presence
+
+Telemetry consumes accepted observations of approved iBeacons and explicit
+address monitors. Standard iBeacon telemetry uses the
+existing core device's identity, including its advertiser-address suffix for a
+fixed-address device; a grouped core identity can aggregate matching addresses.
+Entities reference the existing HA registry device directly rather than creating
+another device or setting its name. User device and entity renames are preserved.
+Address monitors use their own explicitly created observation devices.
+A restored device name is not evidence that a different on-air identity belongs
+to that device: a rename changes neither the transmitted UUID/major/minor nor MAC.
+
+Last seen, last signal and last receiver follow the newest sample, rather than
+selecting the strongest RSSI. Receiver count uses recent observations with
+current coverage. Entity writes are coalesced over five seconds; the measurement
+timestamp remains the observed UTC time. The wire freshness limit remains five
+seconds including transport delay. Live telemetry additionally requires healthy
+matching receiver/session coverage and a sample within its 15-second guard.
+Only bounded last measurements of approved identities and monitors persist.
+Restored values remain historical until fresh observations arrive; no raw packet stream or
+warm-up history is restored as live evidence.
+
+The optional smoothed RSSI uses an EWMA with alpha 0.35. Signal change is a
+separate binary diagnostic, without a motion device class. Its per-advertiser,
+per-receiver detector warms up with at least five samples spanning four seconds.
+A shift of at least 12 dB from the learned baseline needs three same-direction
+qualifying samples spanning two seconds. A return within 6 dB for three samples
+can clear the event after a minimum ten seconds active; an event lasts at most
+30 seconds. Restart, session or coverage change, or a gap over 15 seconds resets
+the baseline. Missing warmed current data gives an unknown inference, not a
+stationary verdict. RF obstruction, orientation, interference and movement can
+all affect RSSI; this is not a motion detector, distance estimate or room model.
+
+Home Assistant's native iBeacon tracker and sensors are independent of that
+telemetry; address monitors do not use the native tracker. In the audited
+HA 2026.12.1 / `habluetooth` 7.2.1 implementation:
+
+| Native behavior | Timing and boundary |
+| --- | --- |
+| iBeacon signal/source refresh | Normal 60-second coordinator update; changed advertisement data can trigger earlier processing |
+| Remote scanner cache | Default expiry 195 seconds, checked every 30 seconds |
+| Fixed-address passive unavailability | Requires absence from all scanner caches and age since the last packet beyond the learned interval plus five seconds, or 900 seconds without a learned interval; global unavailable sweep is 300 seconds |
+| Interval learning | Sixteen samples; changing the selected receiver source resets the learned interval |
+| Random-address grouped iBeacon expiry | Separate 180-second group timeout; this is not the fixed-address timeout |
+
+These checks can make a fixed-address away decision lag by minutes; the
+unlearned fallback can approach 15–20 minutes depending on sweep phase. A stopped
+provider does not constitute a new observation or override that native policy.
+The narrowly scoped compatibility adapter corrects the native iBeacon consumer's
+passive-unavailable subscription when required and reloads the consumer through
+HA's normal lifecycle. It does not change timeout constants, globally patch the
+Bluetooth manager or create another tracker. Unsupported consumer signatures
+pause forwarding explicitly.
+
+Reference implementations:
+[HA iBeacon coordinator](https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/ibeacon/coordinator.py),
+[Bluetooth timing constants](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/const.py),
+[passive unavailable checks](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py)
+and [advertisement interval learning](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/advertisement_tracker.py).
 
 ## Controller content and stable runtime
 

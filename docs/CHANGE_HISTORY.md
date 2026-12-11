@@ -6,6 +6,28 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Beacon observations and guided enrollment 1.9.0
+
+Bluetooth beacons gains a visible **Add a beacon** entry point that guides the
+user through receiver selection, bounded discovery, identity review and explicit
+standard-iBeacon approval. **Approve and monitor broadcast** separately creates a
+user-approved, address-specific observation device for a received non-iBeacon
+broadcast, including Find My formats. It has measurements and a current
+observation indicator, without a home/away tracker or automatic association
+across address rotations. Permanent AirTag identity remains unresolved; company
+identifiers do not establish a product's identity.
+
+Approved iBeacons gain last-seen, latest signal, optional smoothed signal, latest
+receiver, receiver-count and qualified signal-change telemetry on their existing
+HA devices; explicit address monitors use separate observation devices.
+The newest receiver is distinguished from the strongest receiver.
+Signal variation is not asserted to be motion, distance or a room location.
+Bounded restored measurements remain historical until new observations arrive.
+Device and entity renames are preserved; renaming a historical device does not
+change its transmitted beacon identity. Native iBeacon Tracker presence, normal
+60-second signal refresh and away timing remain HA's responsibility. This is an
+integration update and installs no firmware.
+
 ## Approved Bluetooth beacons 1.7.0
 
 Device gains bounded receiver discovery and explicit iBeacon approval. The
