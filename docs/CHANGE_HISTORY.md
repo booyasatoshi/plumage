@@ -6,10 +6,23 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Unified Add and known-distance calibration 1.11.0
+
+Every nearby-row add action is labeled **Add to Home Assistant**. Standard
+iBeacons use HA's existing tracker; other selected broadcasts create normal HA
+devices with address-scoped observation sensors. Both require deliberate user
+approval, and a rotating Find My address is not treated as permanent tag identity.
+
+Users can explicitly record a known-distance RSSI reference for a beacon and
+receiver, then see a rough log-distance estimate from fresh observations.
+Calibration is tied to the same advertiser address/type and receiver RSSI
+profile, survives integration restarts and does not transfer across rotating
+addresses. It does not change native presence timing, ring capability or firmware.
+
 ## Direct nearby-row approval 1.10.1
 
-Nearby rows show **Approve and add to Home Assistant** or **Approve and monitor
-broadcast** directly. Expanding details is optional, and the separate Add a
+Nearby rows first exposed format-specific approval actions directly; their
+labels were unified in 1.11.0. Expanding details is optional, and the separate Add a
 beacon guide is removed. Explicit broadcast-monitor confirmation, discovery
 filters, address scope and supported tag-ring limits are preserved.
 
@@ -33,7 +46,7 @@ workflow or new BLE control protocol is installed.
 
 Bluetooth beacons gains a visible **Add a beacon** entry point that guides the
 user through receiver selection, bounded discovery, identity review and explicit
-standard-iBeacon approval. **Approve and monitor broadcast** separately creates a
+standard-iBeacon approval. The address-scoped add action separately creates a
 user-approved, address-specific observation device for a received non-iBeacon
 broadcast, including Find My formats. It has measurements and a current
 observation indicator, without a home/away tracker or automatic association

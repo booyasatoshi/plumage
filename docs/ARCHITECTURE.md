@@ -33,6 +33,7 @@ flowchart LR
 | Approved beacon receiver | `beacons.py` | Bounded transient discovery, explicit tuple approvals, address-monitor choices and existing HA Bluetooth/iBeacon integration APIs; no independent presence engine |
 | Beacon telemetry | `beacon_observations.py`, `beacon_entities.py`, `sensor.py`, `binary_sensor.py` | Qualified last measurements on core iBeacon devices or explicit address-monitor devices, bounded persistence and signal-change evidence; no location or motion claim |
 | Nearby picker metadata | `beacon_picker.py`, `beacons.py` | Bounded while-listening cache, exact-address grouping, format classification, signal comparison windows and existing calibrated distance model |
+| Known-distance calibration | `beacon_calibration.py` | Explicit bounded sample capture, exact-scope saved RSSI references and rough log-distance estimates |
 | Supported tag actions | `beacon_actions.py`, `panel.py` | Match actual HA tag capabilities and dispatch an explicitly requested existing Ring button; no new BLE control stack |
 | Configuration confirmation | `configuration_chime.py` | One transient, capability-gated sound at intentional completion boundaries |
 | Glance and faces | `glance.py`, `faces.py` | Layouts, content, optional actions, conditions and preview data |
@@ -90,7 +91,9 @@ Discovery classification reuses the existing raw AD decoder and iBeacon parser.
 Receivers populate the bounded temporary cache whenever they are already
 operating; it retains at most 80 unapproved candidates for 120 seconds. No page view starts
 a scan, enables reception or approves a device.
-The Nearby rows expose their approval actions directly. Optional row expansion
+The Nearby rows expose **Add to Home Assistant** directly for both supported
+identity paths. Both paths create normal HA devices; the address-scoped path
+uses observation entities rather than a new home/away tracker. Optional row expansion
 shows identity and telemetry details; no separate Add a beacon guide gates the
 approval path. Broadcast monitoring retains its explicit identity-limit
 confirmation before any approval is saved.
@@ -114,8 +117,40 @@ window; it never associates a newly rotated address with the previous one.
 
 Approximate iBeacon distance comes from the existing
 [`ibeacon-ble` model](https://github.com/Bluetooth-Devices/ibeacon-ble/blob/v1.2.0/src/ibeacon_ble/__init__.py)
-and the beacon's transmitted reference power. Missing calibration produces an
-unavailable distance; general RSSI is not converted into invented meters.
+and the beacon's transmitted reference power when no applicable user reference
+is selected. A user-recorded known-distance RSSI anchor also supports rough
+estimates for Find My and other address-scoped broadcasts. No usable reference
+means unavailable distance.
+
+Known-distance recording requires an explicit user action and fresh, sufficiently
+stable samples from one receiver session. A 12-second capture needs at least five
+distinct future observation timestamps spanning four seconds, and median absolute
+deviation no greater than 6 dB. Capture locks the receiver boot/generation,
+coverage and RSSI profile; a change fails that capture. The user-provided
+reference distance must be 0.1–30 metres. With median reference RSSI `R0`, current
+smoothed RSSI `R`, reference distance `d0` and assumed exponent `n = 2`, the model
+is `d = d0 * 10 ** ((R0 - R) / (10 * n))`. One point anchors scale rather than
+fitting attenuation. Only results within 0.05–100 metres are exposed.
+
+Saved calibration is keyed to exact advertiser address/type, receiver source ID
+and RSSI profile, independently of its friendly name. At most 64 records persist,
+containing scope, reference, median/mean/dispersion, sample count/span and creation
+time; raw capture history and active captures do not persist. There is no automatic
+expiry; explicit clear or approval removal deletes the matching records. Restored
+metadata is historical until new current-runtime samples match that scope.
+Restoring a reference does not restore live samples or link a rotated address.
+Picker estimates keep the five-second wire freshness guard, and the calibrated
+HA sensor uses the existing 15-second live telemetry guard. A matching calibrated
+estimate takes precedence; the factory iBeacon model remains the fallback.
+`Calibrated distance` has its own metric/unique ID and does not replace native
+iBeacon entities or alter their identity, name or timing. It selects the most
+recent valid fresh calibrated observation, with that receiver's source ID/title,
+rather than the strongest receiver. Fixed-address core devices filter the actual
+advertiser address before selecting that observation.
+The model follows the established
+[Bermuda log-distance calculation](https://github.com/agittins/bermuda/blob/cc780eaf0c48e099809eb4e02aba0764f243439f/custom_components/bermuda/util.py)
+and its [receiver/device calibration guidance](https://github.com/agittins/bermuda/wiki/Calibration).
+No additional parser, Bluetooth stack or numerical dependency is installed.
 
 Tag sound uses capability reuse rather than a new GATT implementation. The
 action path resolves a genuine supported HA button from the selected address's

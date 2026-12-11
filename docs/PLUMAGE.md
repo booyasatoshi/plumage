@@ -316,16 +316,17 @@ The Bluetooth adapter and tracker APIs are verified against Home Assistant
    measurements in its row. Open the row's details if you need more information;
    details are optional. A company identifier or familiar vendor name alone does
    not identify your product.
-3. Use the approval button directly on that nearby row:
-   - For a recognized standard iBeacon, confirm **Approve and add to Home Assistant**. This
-     approves its UUID/major/minor tuple, enables ongoing reception on the
-     selected receiver, and uses the existing iBeacon Tracker setup and
-     nameless-UUID options flow. HA creates its own device/entities from accepted
-     broadcasts; the editor links to the device after it exists in the registry.
-   - For a Find My or other non-iBeacon broadcast, choose **Approve and monitor broadcast**
-     and confirm the address-rotation limitation. This creates an observation
-     device for the selected real address. It does not enroll a permanent AirTag
-     identity or create a home/away tracker.
+3. Select **Add to Home Assistant** directly on that nearby row. Both received
+   formats create a normal HA device:
+   - A recognized standard iBeacon approves its UUID/major/minor tuple, enables
+     ongoing reception on the selected receiver, and uses the existing iBeacon
+     Tracker setup and nameless-UUID options flow. HA creates its own
+     device/entities from accepted broadcasts; the editor links to the device
+     after it exists in the registry.
+   - A Find My or other non-iBeacon broadcast asks you to confirm its
+     address-rotation limitation, then creates a device with observation sensors
+     for the selected real address. Its identity remains address-scoped and it
+     has no home/away tracker.
 4. Rename the created device in HA if desired. Enable ongoing reception on other
    supported receivers to collect matching observations. **Stop forwarding**
    removes a standard iBeacon approval; HA retains its own history and expiry
@@ -366,12 +367,51 @@ Compact rows show the strongest current receiver and its RSSI for selection.
 Expanded telemetry's **Last receiver** and **Latest signal** follow the newest
 sample instead. Those can differ: neither value is a measured room location.
 
-An iBeacon can advertise a measured reference-power value used by its existing
-parser's approximate distance model. Such a value is a model estimate under
-favorable radio conditions, not measured ranging. Find My and general broadcasts
-without the required calibration show **Distance unavailable**. RSSI alone does
-not supply that missing calibration. Receiver comparisons also do not calculate
-a tag's room or location.
+Distance can use a known-distance reference you explicitly record for that
+broadcast and receiver, including Find My broadcasts. An iBeacon can also use
+the measured reference-power value it advertises through the existing parser's
+model. Both are rough signal-based estimates under favorable radio conditions;
+neither is measured ranging. Without a usable reference, the UI shows
+**Distance unavailable**. Receiver comparisons do not calculate a tag's room or
+location.
+
+### Record a known-distance calibration
+
+1. Add the desired nearby broadcast with **Add to Home Assistant**, then expand
+   its row in **Approved beacons**.
+2. Choose the receiver to calibrate, if more than one is available. Place the
+   tag at a measured distance from that receiver and enter **Known distance** in
+   metres, from 0.1 to 30 metres. The default is one metre. Keep the tag still
+   while collecting readings.
+3. Select **Record calibration**. This deliberate action collects fresh RSSI
+   samples for 12 seconds for that exact address and receiver. Wait for the
+   sample-quality result before moving the tag; simply opening the row records nothing.
+4. After a reference is saved, fresh matching readings can show a rough distance
+   estimate for that receiver. Record another reference if the radio conditions,
+   tag orientation or transmitted power have changed substantially.
+
+Recording needs at least five new observation timestamps spanning four seconds.
+It saves the median RSSI only if the median absolute deviation is at most 6 dB.
+A receiver-session, coverage or RSSI-profile change cancels the capture. A noisy,
+sparse or interrupted collection does not silently become a saved calibration.
+The model assumes a path-loss exponent of 2; one distance anchors its scale and
+does not measure the environmental exponent. Walls, bodies, antenna orientation
+and reflections can make the apparent distance change while the tag stays still.
+Results outside the model's 0.05–100 metre range are unavailable.
+
+Saved references survive integration restarts but apply only to the same
+advertiser address, reported address type, receiver and RSSI profile. Native HCI
+RSSI and the Nest's DA14580 estimate are separate profiles. A stored reference
+does not make a historical sighting live, identify a physical AirTag or follow
+it after its address rotates. New fresh matching observations are still needed.
+You can remove a saved reference explicitly. Removing the beacon's approval
+also removes its calibration; references have no automatic expiry. Plumage saves
+at most 64 references, with summary statistics and scope rather than raw samples.
+Its **Calibrated distance** sensor is separate from HA's native iBeacon distance
+sensor; existing entity names, IDs and presence timing are preserved.
+When several calibrated receivers have fresh readings, that sensor uses the
+most recent valid calibrated observation and identifies its receiver. It does
+not select the strongest receiver or claim the nearest physical location.
 
 ### Making a supported tag ring
 
@@ -412,10 +452,10 @@ automatic approval or association between different Find My addresses. A company
 identifier identifies a packet format owner, not necessarily the hardware
 manufacturer, device model or owner.
 
-### Address-specific broadcast monitors
+### Devices for address-scoped broadcasts
 
-**Approve and monitor broadcast** saves only the selected advertiser address and its
-reported address type as the monitoring scope. Its HA device has standard
+**Add to Home Assistant** creates a normal HA device and saves the selected
+advertiser address and its reported address type as its scope. The device has standard
 measurement sensors and a current-observation binary sensor; it has no home/away
 tracker. The address monitor does not enter the shared iBeacon packet stream or
 pretend to advertise an iBeacon identity. No Apple/Google account, cloud lookup
@@ -459,6 +499,8 @@ to an arbitrary device merely because it has the same display name.
 | Last seen | Time of the latest accepted observation, rather than a periodic heartbeat |
 | Last signal | RSSI from that newest sample; Nest values are DA14580 estimates, while HCI receivers report their own dBm readings |
 | Smoothed signal | Optional, disabled-by-default smoothing of received RSSI; it is not distance |
+| Calibrated distance | Rough distance for the newest fresh exact-scope calibrated observation, with its receiver identified |
+| Calibration status | State of the applicable saved reference or recording, separate from current presence |
 | Last receiver | Receiver of the newest sample, which can differ from the strongest receiver |
 | Receiver count | Distinct receivers with an accepted sample within 15 seconds and current matching reception coverage |
 | Recent observation | Whether a matching observation was accepted within 15 seconds; unavailable without receiver coverage |

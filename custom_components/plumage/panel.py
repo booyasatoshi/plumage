@@ -9,6 +9,7 @@ websocket commands; admins only, as the options are.
 from __future__ import annotations
 
 from pathlib import Path
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -383,12 +384,31 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     })
 
 
+def _beacon_add_receiver(receiver, candidate):
+    """Use an eligible receiver that actually heard the selected tag."""
+    now = time.monotonic()
+    for source in sorted(candidate.get("sources", {}).values(), key=lambda item: item.get("last_seen_mono", 0), reverse=True):
+        heard_by = receiver.manager.receivers.get(source.get("serial"))
+        if (heard_by and heard_by.operating and heard_by.can_command and heard_by.source
+                and source.get("observed_boot_id") == heard_by.state.get("boot_id")
+                and source.get("generation") == heard_by._generation
+                and now - source.get("last_seen_mono", 0) <= (5 if not candidate.get("identity") else 120)
+                and heard_by.view().get("ha_receiver_enabled") is not False):
+            return heard_by
+    raise HomeAssistantError("Wait for an enabled receiver to hear this tag, then choose Add to Home Assistant again.")
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "plumage/beacons",
     vol.Required("entry_id"): str,
-    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "enroll", "monitor", "ignore", "forget", "ring"]),
+    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "add", "enroll", "monitor", "ignore", "forget", "ring",
+                                     "calibration_start", "calibration_cancel", "calibration_clear"]),
     vol.Optional("key"): vol.All(str, vol.Length(min=1, max=128)),
     vol.Optional("acknowledge_identity_changes", default=False): bool,
+    vol.Optional("source_id"): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Optional("address"): vol.Match(r"^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$"),
+    vol.Optional("address_type"): vol.In(["public", "random"]),
+    vol.Optional("reference_m"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=30)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -400,6 +420,7 @@ async def ws_beacons(hass, connection, msg):
     receiver = thermostat.beacons
     action = msg["action"]
     approval_applied = False
+    receiver_command_sent = False
     try:
         if action in ("enable", "disable"):
             await receiver.async_command(enabled=action == "enable")
@@ -409,7 +430,35 @@ async def ws_beacons(hass, connection, msg):
             key = msg.get("key")
             if key is None:
                 raise HomeAssistantError("Choose a beacon first.")
-            if action == "ring":
+            if action == "add":
+                if key not in receiver.manager.approved:
+                    candidate = receiver.manager.candidates.get(key)
+                    if candidate is None:
+                        raise HomeAssistantError("This tag is no longer in the nearby list. Wait for a fresh detection before adding it.")
+                    heard_by = _beacon_add_receiver(receiver, candidate)
+                    if candidate.get("identity") and candidate.get("kind") == "ibeacon":
+                        await receiver.manager.async_enroll(key)
+                    else:
+                        if msg.get("acknowledge_identity_changes") is not True:
+                            raise HomeAssistantError("Choose Add to Home Assistant to explicitly add this observed tag address.")
+                        await receiver.manager.async_monitor(key, acknowledge_identity_changes=True)
+                    approval_applied = True
+                    if not heard_by.state.get("enabled"):
+                        await heard_by.async_command(enabled=True)
+                        receiver_command_sent = True
+            elif action.startswith("calibration_"):
+                fields = (msg.get("source_id"), msg.get("address"), msg.get("address_type"))
+                if any(value is None for value in fields):
+                    raise HomeAssistantError("Choose the tag address and receiver for this calibration.")
+                if action == "calibration_start":
+                    if "reference_m" not in msg:
+                        raise HomeAssistantError("Enter the known distance from this receiver.")
+                    await receiver.manager.async_start_calibration(key, *fields, msg["reference_m"])
+                elif action == "calibration_cancel":
+                    receiver.manager.cancel_calibration(key, *fields)
+                else:
+                    await receiver.manager.async_clear_calibration(key, *fields)
+            elif action == "ring":
                 await async_ring_beacon(receiver.manager, key)
             elif action in ("enroll", "monitor"):
                 receiver.require_command(prepared=True)
@@ -436,7 +485,10 @@ async def ws_beacons(hass, connection, msg):
             message = f"Beacon approval was saved, but ongoing reception was not confirmed: {message}"
         connection.send_error(msg["id"], "beacon_action_failed", message)
         return
-    connection.send_result(msg["id"], {"beacons": receiver.view(), "command_sent": action in ("enable", "disable", "discover", "stop", "enroll", "monitor")})
+    result = {"beacons": receiver.view(), "command_sent": receiver_command_sent or action in ("enable", "disable", "discover", "stop", "enroll", "monitor")}
+    if action == "add":
+        result.update(added_key=key, ha_devices=receiver.manager.approved_devices(key))
+    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command(

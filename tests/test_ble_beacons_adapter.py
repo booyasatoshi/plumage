@@ -406,6 +406,32 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         self.bluetooth_manager.received.clear()
         return receiver
 
+    async def test_deliberate_calibration_uses_future_samples_and_keeps_saved_scope_visible(self):
+        receiver = await self.approved_receiver()
+        manager = receiver.manager
+        await manager.async_start_calibration(BEACON_KEY, receiver.source_id, BEACON_ADDRESS, "random", 1)
+        finish = beacons.async_call_later.call_args.args[2]
+        capture = manager.calibration(BEACON_KEY)["captures"][0]
+        self.assertEqual(capture["sample_count"], 0)
+        self.assertEqual(capture["status"], "collecting")
+        start = self.now
+        for offset in range(1, 7):
+            self.now = start + offset
+            receiver._receive_batch(self.message(self.batch(sequence=offset + 1)))
+        self.now = start + 12
+        await finish(None)
+        value = manager.calibration(BEACON_KEY)
+        self.assertEqual(value["status"], "calibrated")
+        self.assertEqual(value["records"][0]["sample_count"], 6)
+        self.assertEqual(value["estimate"]["distance_m"], 1)
+        self.assertIn("calibrations", self.store.async_save.await_args.args[0])
+        manager.candidates.clear()
+        value = manager.calibration(BEACON_KEY)
+        self.assertEqual(value["sources"][0]["source_id"], receiver.source_id)
+        self.assertFalse(value["sources"][0]["can_start"])
+        await manager.async_clear_calibration(BEACON_KEY, receiver.source_id, BEACON_ADDRESS, "random")
+        self.assertEqual(manager.calibration(BEACON_KEY)["records"], [])
+
     async def test_automatic_picker_merges_name_and_tracker_formats_hides_noise(self):
         receiver = await self.receiver()
         receiver._receive_state(self.message(self.health(discovery_remaining_s=0)))
