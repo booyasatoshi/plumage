@@ -31,6 +31,7 @@ from .ibeacon_compat import IBeaconCompatibility
 from .beacon_observations import Observations
 from .beacon_picker import FORMATS, LABELS, PRIORITY, distance, findmy_kind, observed_key, signal_window
 from .beacon_actions import describe as describe_ring
+from .beacon_calibration import Calibrations, WINDOW_SECONDS
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -172,6 +173,8 @@ class BeaconManager:
         self._observation_tick = None
         self.entity_claims = {}
         self._advertised_names = {}
+        self.calibrations = Calibrations()
+        self._calibration_timers = {}
 
     async def async_load(self):
         async with self._lock:
@@ -184,6 +187,7 @@ class BeaconManager:
                                  if _approval(key, value)}
             if isinstance(saved, dict):
                 self.observations.load(saved.get("observations"), self.approved, time.time())
+                self.calibrations.load(saved.get("calibrations"), self.approved, time.time())
             try:
                 await async_get_integration_with_requirements(self.hass, "ibeacon")
                 from bluetooth_data_tools import parse_advertisement_data_bytes
@@ -201,7 +205,8 @@ class BeaconManager:
             self._loaded = True
 
     def _data_to_save(self):
-        return {"approved": self.approved, "observations": self.observations.serialize(self.approved)}
+        return {"approved": self.approved, "observations": self.observations.serialize(self.approved),
+                "calibrations": self.calibrations.serialize(self.approved)}
 
     @callback
     def _save_observations(self, _now):
@@ -229,8 +234,78 @@ class BeaconManager:
             listener()
 
     def telemetry(self, key, address=None):
-        return self.observations.view(key, {receiver.source_id: receiver for receiver in self.receivers.values()},
-                                      time.monotonic(), time.time(), address)
+        result = self.observations.view(key, {receiver.source_id: receiver for receiver in self.receivers.values()},
+                                        time.monotonic(), time.time(), address)
+        result["calibration"] = self.calibration(key, address)
+        return result
+
+    def calibration(self, key, address=None):
+        receivers = {receiver.source_id: receiver for receiver in self.receivers.values()}
+        now = time.monotonic()
+        result = self.calibrations.view(key, self.observations.records, receivers, now, address)
+        candidate = self.candidates.get(key)
+        sources = []
+        for item in (candidate or {}).get("sources", {}).values():
+            if address is not None and item["address"] != address:
+                continue
+            receiver = receivers.get(item["source_id"])
+            fresh = bool(receiver and receiver.operating and item.get("generation") == receiver._generation
+                         and item.get("observed_boot_id") == receiver.state.get("boot_id")
+                         and 0 <= now - item["last_seen_mono"] <= MAX_SAMPLE_AGE_MS / 1000)
+            sources.append({name: item[name] for name in ("source_id", "title", "address", "address_type", "rssi_source")}
+                           | {"current": fresh, "can_start": fresh and key in self.approved})
+        present = {(item["source_id"], item["address"], item["address_type"], item["rssi_source"]) for item in sources}
+        for item in result["records"] + result["captures"]:
+            identity = item["source_id"], item["address"], item["address_type"], item["rssi_source"]
+            if identity not in present:
+                receiver = receivers.get(item["source_id"])
+                sources.append({name: item[name] for name in ("source_id", "address", "address_type", "rssi_source")}
+                               | {"title": receiver.entry.title if receiver else "Stored receiver", "current": False, "can_start": False})
+                present.add(identity)
+        result["sources"] = sorted(sources, key=lambda source: (not source["can_start"], source["title"]))
+        return result
+
+    def _calibration_scope(self, key, source_id, address, address_type):
+        if key not in self.approved:
+            raise HomeAssistantError("Add this beacon to Home Assistant before calibrating it.")
+        if not isinstance(address, str) or not _ADDRESS.fullmatch(address) or address_type not in ("public", "random"):
+            raise HomeAssistantError("Choose an exact currently observed advertiser address and type.")
+        if not isinstance(source_id, str):
+            raise HomeAssistantError("Choose a receiver before calibrating.")
+
+    async def async_start_calibration(self, key, source_id, address, address_type, reference_m):
+        self._calibration_scope(key, source_id, address, address_type)
+        source = next((item for item in self.calibration(key)["sources"] if item["source_id"] == source_id
+                       and item["address"] == address and item["address_type"] == address_type and item["can_start"]), None)
+        receiver = next((receiver for receiver in self.receivers.values() if receiver.source_id == source_id), None)
+        if source is None or receiver is None:
+            raise HomeAssistantError("Wait for a fresh observation from that exact receiver and address before recording calibration.")
+        try:
+            index = self.calibrations.start(key, receiver, address, address_type, reference_m, time.monotonic(), time.time())
+        except ValueError as error:
+            raise HomeAssistantError(str(error)) from error
+        if index in self._calibration_timers:
+            self._calibration_timers.pop(index)()
+
+        async def finish(_now):
+            self._calibration_timers.pop(index, None)
+            current = next((item for item in self.receivers.values() if item.source_id == source_id), None)
+            if self.calibrations.finish(index, current, time.time()):
+                await self._store.async_save(self._data_to_save())
+
+        self._calibration_timers[index] = async_call_later(self.hass, WINDOW_SECONDS, finish)
+
+    def cancel_calibration(self, key, source_id, address, address_type):
+        self._calibration_scope(key, source_id, address, address_type)
+        self.calibrations.cancel(key, source_id, address, address_type)
+        for index in list(self._calibration_timers):
+            if index[:4] == (key, source_id, address, address_type):
+                self._calibration_timers.pop(index)()
+
+    async def async_clear_calibration(self, key, source_id, address, address_type):
+        self.cancel_calibration(key, source_id, address, address_type)
+        self.calibrations.clear(key, source_id, address, address_type)
+        await self._store.async_save(self._data_to_save())
 
     def telemetry_devices(self):
         """Existing core devices only; fixed identities keep their actual address."""
@@ -317,6 +392,7 @@ class BeaconManager:
         if selected and selected.get("kind") == "broadcast" and selected["address_type"] != observation["address_type"]:
             return
         if key in self.approved and self.approved[key].get("kind") != "broadcast":
+            self.calibrations.observe(key, receiver, observation, observed_mono)
             receiver.forward(observation, observed_mono)
             if self.observations.observe(key, receiver, observation, observed_mono, time.monotonic(), time.time()):
                 if self._observation_save is None:
@@ -325,6 +401,7 @@ class BeaconManager:
         for monitor_key in (f"observed:{observation['address']}", f"observed:{observation['address_type']}:{observation['address']}"):
             monitor = self.approved.get(monitor_key)
             if monitor and monitor.get("kind") == "broadcast" and monitor["address_type"] == observation["address_type"]:
+                self.calibrations.observe(monitor_key, receiver, observation, observed_mono)
                 if self.observations.observe(monitor_key, receiver, observation, observed_mono, time.monotonic(), time.time()):
                     if self._observation_save is None:
                         self._store.async_delay_save(self._data_to_save, 30)
@@ -406,7 +483,7 @@ class BeaconManager:
             identifier = (DOMAIN, self.monitor_identifier(approval))
             if registry.async_get_device(identifiers={identifier}) is None:
                 registry.async_get_or_create(config_entry_id=current[0][0].entry.entry_id, identifiers={identifier},
-                                             name=candidate["name"] or "Observed Bluetooth advertiser",
+                                             name=candidate["name"] or candidate["type_label"] or "Bluetooth beacon",
                                              model="Observed advertiser address")
             self.approved[key] = approval
             for receiver, source in current:
@@ -474,6 +551,10 @@ class BeaconManager:
     async def async_forget(self, key):
         self.approved.pop(key, None)
         self.observations.forget(key)
+        self.calibrations.clear(key)
+        for index in list(self._calibration_timers):
+            if index[0] == key:
+                self._calibration_timers.pop(index)()
         await self._store.async_save(self._data_to_save())
         self.candidates.pop(key, None)
 
@@ -508,6 +589,13 @@ class BeaconManager:
             sources.sort(key=lambda source: (not source["observation_current"], -source["rssi"], -source["last_seen"]))
             strongest = next((source for source in sources if source["observation_current"]), None)
             latest = max(sources, key=lambda source: source["last_seen"]) if sources else None
+            calibration = self.calibration(key)
+            estimate = calibration["estimate"]
+            calibrated_current = bool(estimate and any(source["observation_current"]
+                                      and source["source_id"] == estimate["source_id"]
+                                      and source["address"] == estimate["address"]
+                                      and source["address_type"] == estimate["address_type"]
+                                      and source["rssi_source"] == estimate["rssi_source"] for source in sources))
             advertised = next((self._advertised_names[(source["address"], source["address_type"])][0]
                                for source in sorted(sources, key=lambda source: source["last_seen"], reverse=True)
                                if (source["address"], source["address_type"]) in self._advertised_names), candidate["name"])
@@ -533,6 +621,11 @@ class BeaconManager:
                 **({name: strongest[name] for name in ("distance_m", "distance_unknown_reason", "distance_method", "distance_quality", "distance_below_one_m")}
                    if strongest else {"distance_m": None, "distance_unknown_reason": "no_current_measurement",
                                       "distance_method": None, "distance_quality": None, "distance_below_one_m": False}),
+                **({"distance_m": estimate["distance_m"], "distance_unknown_reason": None,
+                    "distance_method": estimate["method"], "distance_quality": estimate["quality"], "distance_below_one_m": False,
+                    "distance_receiver": {"source_id": estimate["source_id"], "title": estimate["title"]}}
+                   if calibrated_current else {"distance_receiver": {name: strongest[name] for name in ("source_id", "title")} if strongest else None}),
+                "calibration": calibration,
                 "identify": {name: latest[name] for name in ("source_id", "window_id", "first_seen", "last_seen", "sample_count", "first_rssi", "last_rssi", "rssi_min", "rssi_max", "delta_db", "window_s")} if latest else None,
                 "age": max(0, now - candidate["last_seen_mono"]), "approved": key in self.approved,
                 "ha_devices": self.approved_devices(key) if key in self.approved else self.ha_devices(candidate["identity"]) if candidate["identity"] else [],
@@ -885,6 +978,7 @@ class Beacons:
             "candidates": [row for row in catalogue if row["picker_visible"]],
             "advanced_candidates": advanced, "hidden_candidate_count": len(advanced),
             "approved": [{"key": key, **value, "ha_devices": self.manager.approved_devices(key),
-                          "telemetry": self.manager.telemetry(key), "ring": rings[key] if key in rings else describe_ring(self.manager, key)}
+                          "telemetry": self.manager.telemetry(key), "calibration": self.manager.calibration(key),
+                          "ring": rings[key] if key in rings else describe_ring(self.manager, key)}
                          for key, value in self.manager.approved.items()],
         }

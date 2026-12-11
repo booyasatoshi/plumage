@@ -91,8 +91,8 @@ volume, destination ownership or firewall enforcement.
 
 Open **Device → Bluetooth beacons** to see **Nearby tags** while receivers
 listen. Each nearby row has its own approval button; opening the row's details
-is optional. The picker groups repeated broadcasts into candidate rows, shows
-receiver signal and recency, and separates likely tracker
+is optional. Every add action is labeled **Add to Home Assistant**. The picker
+groups repeated broadcasts into candidate rows, shows receiver signal and recency, and separates likely tracker
 formats from general background broadcasts. Listening receivers populate the
 temporary list automatically. **Help identify my tag** compares current
 observations before you select and approve a candidate. Adding a supported standard iBeacon
@@ -109,15 +109,20 @@ are marked historical until new accepted packets arrive.
 
 Plumage reuses Home Assistant's Bluetooth receiver API and `ibeacon-ble` parser.
 Unselected broadcasts remain temporary. For a Find My or other non-iBeacon
-broadcast, **Approve and monitor broadcast** creates an explicitly approved,
-address-specific observation device with last measurements and a current
+broadcast, **Add to Home Assistant** creates a normal HA device with
+address-specific observations, last measurements and a current
 observation indicator. This is separate from HA's iBeacon presence tracker.
 A company identifier describes a format owner, not a verified product. An
 AirTag's durable identity remains unresolved: when its address rotates, the new
-address is not automatically associated with the saved monitor. No room or
+address is not automatically associated with the saved HA device. No room or
 location estimator is included.
-An approximate iBeacon distance needs its transmitted calibration; other formats
-show distance as unavailable. **Make tag ring** uses an existing supported HA
+
+You can explicitly record a known-distance RSSI calibration for rough distance
+estimates, including a Find My broadcast, on a particular receiver. The saved
+reference applies to that same address, address type and receiver RSSI profile;
+it does not follow a rotating physical AirTag. Without a usable reference,
+iBeacons can use their advertised calibration and other distances remain
+unavailable. **Make tag ring** uses an existing supported HA
 device Ring button when available. It does not make a Nest beep in place of the
 tag or add a new AirTag control protocol.
 See [Bluetooth beacons](docs/PLUMAGE.md#bluetooth-beacons) for the Add steps,

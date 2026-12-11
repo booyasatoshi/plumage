@@ -6,7 +6,7 @@ import json
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.const import SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+from homeassistant.const import SIGNAL_STRENGTH_DECIBELS_MILLIWATT, UnitOfLength
 from homeassistant.core import callback
 from homeassistant.helpers.entity import Entity
 from homeassistant.util import dt as dt_util
@@ -19,6 +19,8 @@ SENSORS = {
     "last_smoothed_rssi": ("Smoothed signal", "mdi:signal-variant"),
     "last_receiver": ("Last receiver", "mdi:access-point"),
     "receiver_count": ("Receiver count", "mdi:access-point-network"),
+    "calibrated_distance": ("Calibrated distance", "mdi:ruler"),
+    "calibration_status": ("Calibration status", "mdi:map-marker-distance"),
 }
 BINARIES = {"signal_change": ("Signal change", "mdi:signal-distance-variant"),
             "recent_observation": ("Recent observation", "mdi:bluetooth")}
@@ -82,10 +84,18 @@ class BeaconObservationEntity(Entity):
         value = self.observation
         last = value["last_receiver"] or {}
         source = next((source for source in value["sources"] if source["source_id"] == last.get("source_id")), {})
-        return {"measurement_current": value["measurement_live"], "historical": value["historical"],
+        attrs = {"measurement_current": value["measurement_live"], "historical": value["historical"],
                 "receiver_coverage": value["coverage"], "receiver_source": last.get("source_id"),
                 "receiver_status": source.get("receiver_status", "unknown"),
                 "rssi_source": last.get("rssi_source"), "last_observed_at": value["last_seen"]}
+        if self.metric in ("calibrated_distance", "calibration_status"):
+            calibration = value["calibration"]
+            estimate = calibration["estimate"] or {}
+            attrs.update(calibration_status=calibration["status"], receiver_source=estimate.get("source_id"),
+                         rssi_source=estimate.get("rssi_source"), distance_method=estimate.get("method"),
+                         reference_m=estimate.get("reference_m"), reference_rssi=estimate.get("reference_rssi"),
+                         path_loss_exponent=estimate.get("path_loss_exponent"), quality="rough_estimate")
+        return attrs
 
     async def async_added_to_hass(self):
         self.async_on_remove(self.manager.listen(self._changed))
@@ -108,10 +118,22 @@ class BeaconObservationSensor(BeaconObservationEntity, SensorEntity):
             self._attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
             self._attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
             self._attr_suggested_display_precision = 0 if self.metric == "last_rssi" else 1
+        elif self.metric == "calibrated_distance":
+            self._attr_device_class = SensorDeviceClass.DISTANCE
+            self._attr_native_unit_of_measurement = UnitOfLength.METERS
+            self._attr_suggested_display_precision = 1
+        elif self.metric == "calibration_status":
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = ["not_calibrated", "collecting", "calibrated", "waiting_for_observation", "failed"]
         self._attr_entity_registry_enabled_default = self.metric != "last_smoothed_rssi"
 
     @property
     def native_value(self):
+        if self.metric == "calibrated_distance":
+            estimate = self.observation["calibration"]["estimate"]
+            return estimate["distance_m"] if estimate else None
+        if self.metric == "calibration_status":
+            return self.observation["calibration"]["status"]
         value = self.observation[self.metric]
         if self.metric == "last_seen":
             return dt_util.utc_from_timestamp(value) if value is not None else None
@@ -121,7 +143,8 @@ class BeaconObservationSensor(BeaconObservationEntity, SensorEntity):
 
     @property
     def available(self):
-        return super().available and (self.metric != "receiver_count" or self.observation["coverage"])
+        return (super().available and (self.metric != "receiver_count" or self.observation["coverage"])
+                and (self.metric != "calibrated_distance" or self.observation["calibration"]["estimate"] is not None))
 
 
 class BeaconObservationBinary(BeaconObservationEntity, BinarySensorEntity):

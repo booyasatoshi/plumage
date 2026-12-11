@@ -106,6 +106,72 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
                     connection.send_error.assert_called_once()
                     self.assertIn("Confirm", connection.send_error.call_args.args[2])
 
+    async def _dispatch(self, receiver, request):
+        tasks = []
+        def background(coroutine, name, **kwargs):
+            task = asyncio.create_task(coroutine, name=name)
+            tasks.append(task)
+            return task
+        entry = SimpleNamespace(domain="plumage", state=ConfigEntryState.LOADED,
+                                runtime_data=SimpleNamespace(beacons=receiver))
+        hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)),
+                               async_create_background_task=background)
+        connection = SimpleNamespace(user=SimpleNamespace(is_admin=True), send_result=Mock(),
+                                     send_error=Mock(), async_handle_exception=Mock())
+        panel.ws_beacons(hass, connection, panel.ws_beacons._ws_schema({
+            "id": 80, "type": "plumage/beacons", "entry_id": "selected-entry", **request,
+        }))
+        await asyncio.gather(*tasks)
+        connection.async_handle_exception.assert_not_called()
+        return connection
+
+    async def test_same_add_action_uses_receiver_that_heard_tag_and_returns_actual_device(self):
+        import time
+        for kind in ("ibeacon", "airtag_candidate"):
+            with self.subTest(kind=kind):
+                heard = SimpleNamespace(operating=True, can_command=True, source="real-source", _generation="session",
+                                        state={"boot_id":"boot", "enabled":True},
+                                        view=Mock(return_value={"ha_receiver_enabled":True}), async_command=AsyncMock())
+                candidate = {"kind":kind, "identity":{} if kind != "ibeacon" else {"uuid":"known"},
+                             "sources":{"real":{"serial":"real", "generation":"session", "observed_boot_id":"boot",
+                                                   "last_seen_mono":time.monotonic()}}}
+                device = {"id":"actual-registry-device", "name":"User tag"}
+                manager = SimpleNamespace(approved={}, candidates={"tag":candidate}, receivers={"real":heard},
+                                          async_enroll=AsyncMock(), async_monitor=AsyncMock(),
+                                          approved_devices=Mock(return_value=[device]))
+                selected = SimpleNamespace(manager=manager, async_command=AsyncMock(),
+                                           view=Mock(return_value={"supported":False}))
+                connection = await self._dispatch(selected, {"action":"add", "key":"tag", "acknowledge_identity_changes":True})
+                connection.send_error.assert_not_called()
+                result = connection.send_result.call_args.args[1]
+                self.assertEqual(result["ha_devices"], [device])
+                self.assertEqual(result["added_key"], "tag")
+                self.assertFalse(result["command_sent"])
+                selected.async_command.assert_not_awaited()
+                heard.async_command.assert_not_awaited()
+                if kind == "ibeacon":
+                    manager.async_enroll.assert_awaited_once_with("tag")
+                    manager.async_monitor.assert_not_awaited()
+                else:
+                    manager.async_monitor.assert_awaited_once_with("tag", acknowledge_identity_changes=True)
+                    manager.async_enroll.assert_not_awaited()
+
+    async def test_calibration_start_requires_distance_and_does_not_add_or_enable_tag(self):
+        manager = SimpleNamespace(async_start_calibration=AsyncMock(), async_enroll=AsyncMock(), async_monitor=AsyncMock())
+        receiver = SimpleNamespace(manager=manager, async_command=AsyncMock(), view=Mock(return_value={}))
+        fields = {"action":"calibration_start", "key":"approved-tag", "source_id":"actual-source",
+                  "address":"C0:00:00:00:00:01", "address_type":"random"}
+        rejected = await self._dispatch(receiver, fields)
+        rejected.send_error.assert_called_once()
+        manager.async_start_calibration.assert_not_awaited()
+        accepted = await self._dispatch(receiver, {**fields, "reference_m":1})
+        accepted.send_error.assert_not_called()
+        manager.async_start_calibration.assert_awaited_once_with(
+            "approved-tag", "actual-source", "C0:00:00:00:00:01", "random", 1.0)
+        manager.async_enroll.assert_not_awaited()
+        manager.async_monitor.assert_not_awaited()
+        receiver.async_command.assert_not_awaited()
+
     async def test_discover_dispatch_without_glance(self):
         receiver = SimpleNamespace(
             async_command=AsyncMock(), view=Mock(return_value={"supported": True})

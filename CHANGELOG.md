@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.11.0
+
+- Use the same Add to Home Assistant action for every nearby tag format, creating
+  its HA device without a separate setup wizard or receiver-selection step.
+- Add optional known-distance calibration using fresh receiver-specific RSSI
+  samples and a standard log-distance estimate.
+- Expose calibrated distance and calibration status on existing approved HA
+  devices, preserve factory iBeacon estimates, and reject stale or mismatched
+  address/profile data. Calibration is never recorded automatically.
+
 ## 1.10.1
 
 - Keep approval buttons visible beside nearby tags without opening their details.

@@ -85,6 +85,7 @@ class Observations:
             smoothed = row.get("smoothed_rssi")
             record["smoothed_rssi"] = smoothed if type(smoothed) in (int, float) and math.isfinite(smoothed) and -128 <= smoothed <= 20 else None
             record.update(observed_mono=None, generation=None)
+            record["address_type"] = row.get("address_type") if row.get("address_type") in ("public", "random") else None
             self.records[(record["key"], record["address"], record["source_id"])] = record
 
     def observe(self, key, receiver, item, observed, now, wall):
@@ -104,6 +105,7 @@ class Observations:
                                "title": receiver.entry.title, "rssi": item["rssi_dbm"],
                                "rssi_source": receiver.rssi_source, "last_seen": seen,
                                "smoothed_rssi": round(signal.smoothed, 1),
+                               "address_type": item.get("address_type"),
                                "observed_mono": observed, "generation": receiver._generation}
         while len(self.records) > MAX_MEASUREMENTS:
             oldest = min(self.records, key=lambda index: self.records[index]["last_seen"])
