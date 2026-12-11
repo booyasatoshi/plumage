@@ -2661,6 +2661,7 @@ class PlumagePanel extends HTMLElement {
     this._beaconCalibrationInputs = new Map();
     this._beaconStatusAt = new Map();
     this._beaconSelected = null;
+    this._beaconReceiver = null;
     this._beaconIdentify = null;
     this._entryLink = () => this._followEntryLink();
     this._pointerReleased = () => {
@@ -2746,7 +2747,12 @@ class PlumagePanel extends HTMLElement {
       return;
     }
     for (const picker of this.shadowRoot.querySelectorAll("ha-entity-picker")) picker.hass = hass;
-    if (!this._draft || !this._current) return;
+    if (!this._current) return;
+    if (this._isBeaconManager()) {
+      if (registryChanged) this._refreshMetadata();
+      return;
+    }
+    if (!this._draft) return;
     if (registryChanged) {
       this._refreshSoon();
       return;
@@ -2791,6 +2797,14 @@ class PlumagePanel extends HTMLElement {
 
   get _current() {
     return this._thermostats?.[this._index];
+  }
+
+  _isBeaconManager(entry = this._current) {
+    return entry?.beacon_manager === true || entry?.entry_role === "beacons";
+  }
+
+  _panelEntries(result) {
+    return [...(result.thermostats || []), ...(result.receivers || []), ...(result.beacon_managers || [])];
   }
 
   connectedCallback() {
@@ -2857,6 +2871,15 @@ class PlumagePanel extends HTMLElement {
     const query = new URLSearchParams(window.location.search);
     if (query.get("tab") !== "device" || query.get("section") !== "beacons") return false;
     if (!force && this._beaconLinkSeen === window.location.search) return false;
+    const manager = this._thermostats?.findIndex((entry) => this._isBeaconManager(entry)) ?? -1;
+    if (manager >= 0 && manager !== this._index) {
+      if (this._dirty && !confirm("Leave this Nest's unsaved changes?")) return false;
+      this._index = manager;
+      this._reset();
+      const address = new URL(window.location.href);
+      address.searchParams.set("entry", this._current.entry_id);
+      history.replaceState(null, "", address);
+    }
     this._beaconLinkSeen = window.location.search;
     this._tab = "device";
     return true;
@@ -2977,7 +3000,7 @@ class PlumagePanel extends HTMLElement {
   async _load(keepSelection = false) {
     try {
       const result = await this._hass.callWS({ type: "plumage/thermostats" });
-      this._thermostats = [...(result.thermostats || []), ...(result.receivers || [])];
+      this._thermostats = this._panelEntries(result);
       this._rememberBeaconReports();
       this._domains = result.domains;
       if (!keepSelection) {
@@ -3000,6 +3023,16 @@ class PlumagePanel extends HTMLElement {
 
   _reset(keepSelection = false) {
     const t = this._current;
+    if (this._isBeaconManager(t)) {
+      this._tab = "device";
+      this._draft = null;
+      this._draftEntryId = t.entry_id;
+      this._saved = "";
+      this._adding = false;
+      this._roleAsk = false;
+      this._preview = null;
+      return;
+    }
     if (t?.receiver_only) this._tab = "device";
     const options = t?.options || {};
     const entities = [...(options.entities || [])];
@@ -3183,7 +3216,7 @@ class PlumagePanel extends HTMLElement {
   }
 
   get _dirty() {
-    return !this._current?.receiver_only && !!this._draft && this._fingerprint(this._draft) !== this._saved;
+    return !this._isBeaconManager() && !this._current?.receiver_only && !!this._draft && this._fingerprint(this._draft) !== this._saved;
   }
 
   // Rooms on the dials as saved: climates among `entities` and the Nest's
@@ -3285,11 +3318,15 @@ class PlumagePanel extends HTMLElement {
       if (settingsRevision !== (this._settingsRevision || 0)) return;
       const entryId = this._current?.entry_id;
       const wasLoaded = this._current?.loaded;
-      if (result.thermostats?.length || result.receivers?.length) {
-        this._thermostats = [...(result.thermostats || []), ...(result.receivers || [])];
+      if (result.thermostats?.length || result.receivers?.length || result.beacon_managers?.length) {
+        this._thermostats = this._panelEntries(result);
         this._rememberBeaconReports();
         const selected = this._thermostats.findIndex((item) => item.entry_id === entryId);
         if (selected >= 0) this._index = selected;
+        else {
+          if (this._index >= this._thermostats.length) this._index = 0;
+          this._reset();
+        }
       }
       this._render();
       if (!wasLoaded && this._current?.loaded) {
@@ -3310,7 +3347,7 @@ class PlumagePanel extends HTMLElement {
   }
 
   async _refresh() {
-    if (!this._draft || !this._current || this._current.receiver_only) {
+    if (!this._draft || !this._current || this._current.receiver_only || this._isBeaconManager()) {
       this._render();
       return;
     }
@@ -3939,8 +3976,9 @@ class PlumagePanel extends HTMLElement {
     let body;
     if (!this._thermostats) body = `<div class="empty">Loading…</div>`;
     else if (!t)
-      body = `<div class="empty"><h2>No thermostat yet</h2><p>Add the Plumage integration for your Nest first.</p>
+      body = `<div class="empty"><h2>No Plumage entries yet</h2><p>Add the Plumage integration to get started.</p>
       <a class="btn solid" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Plumage integration</a></div>`;
+    else if (this._isBeaconManager(t)) body = this._banner() + this._beaconManagerTab();
     else if (t.receiver_only) body = this._banner() + this._receiverTab();
     else body = this._tabs() + this._banner() + this._tabBody();
     const markup = `<style>${STYLE}</style>${this._toolbar()}<div class="content">${body}</div>${this._saveBar()}${this._adding ? this._addDialog() : ""}${this._roleAsk ? this._roleDialog() : ""}`;
@@ -4061,6 +4099,7 @@ class PlumagePanel extends HTMLElement {
    * one that isn't a thermostat (no climate entity) still shows online. A
    * drop of under a minute is a reconnect after the Nest slept, not offline. */
   _online(t) {
+    if (this._isBeaconManager(t)) return t.loaded === true && this._hass?.connection?.connected !== false;
     if (t.receiver_only) return t.loaded && t.beacons?.broker_connected === true && t.beacons?.online === true && !t.beacons?.state_stale && t.beacons?.state_retained === false;
     const up = (t.own || []).some((id) => {
       const state = this._hass.states[id];
@@ -4089,18 +4128,24 @@ class PlumagePanel extends HTMLElement {
       : "";
     let picker = "";
     if (this._thermostats?.length > 1) {
-      picker = `<label class="hidden" for="which">Plumage device</label><select id="which" class="pick" data-input="which">${this._thermostats
-        .map((x, i) => `<option value="${i}" ${i === this._index ? "selected" : ""}>${esc(x.name || x.title)}</option>`)
-        .join("")}</select>`;
+      const groups = [
+        ["Beacon management", (entry) => this._isBeaconManager(entry)],
+        ["Nest thermostats", (entry) => !this._isBeaconManager(entry) && !entry.receiver_only],
+        ["Bluetooth receivers", (entry) => !this._isBeaconManager(entry) && entry.receiver_only],
+      ];
+      picker = `<label class="hidden" for="which">Plumage view</label><select id="which" class="pick" data-input="which">${groups.map(([label, matches]) => {
+        const entries = this._thermostats.map((entry, index) => ({ entry, index })).filter(({ entry }) => matches(entry));
+        return entries.length ? `<optgroup label="${label}">${entries.map(({ entry, index }) => `<option value="${index}" ${index === this._index ? "selected" : ""}>${esc(entry.name || entry.title)}</option>`).join("")}</optgroup>` : "";
+      }).join("")}</select>`;
     } else if (t) picker = `<span class="muted">${esc(t.name || t.title)}</span>`;
     let status = "";
     if (t) {
       const online = this._online(t);
       const build = t.version;
-      status = `<span class="pill ${online ? "ok" : "bad"}"><span class="dotlet"></span>${online ? "Online" : "Offline"}${build ? ` · Plumage ${esc(build)}` : ""}</span>`;
+      status = `<span class="pill ${online ? "ok" : "bad"}"><span class="dotlet"></span>${this._isBeaconManager(t) ? online ? "Ready" : "Unavailable" : online ? "Online" : "Offline"}${build ? ` · Plumage ${esc(build)}` : ""}</span>`;
     }
     const wake = t?.entities?.wake_screen ? `<button class="btn ghost" data-act="wakenow">Wake screen</button>` : "";
-    const help = `<a class="icon" href="${DOCS}${DOC_PAGES[this._tab] || "installation"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this tab"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
+    const help = `<a class="icon" href="${DOCS}${this._isBeaconManager(t) ? "bluetooth-beacons" : DOC_PAGES[this._tab] || "installation"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this view"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
     return `<header class="toolbar">${menu}<img src="/plumage_static/plumage-logo.png?v=${esc(t?.version || "")}" width="36" height="36" alt="" style="object-fit:contain"><h1>Plumage</h1>${picker}<span class="grow"></span>${status}${wake}${help}</header>`;
   }
 
@@ -4124,6 +4169,10 @@ class PlumagePanel extends HTMLElement {
     const out = [];
     if (this._error) out.push(`<div class="banner bad">${esc(this._error)}</div>`);
     if (this._notice) out.push(`<div class="banner ok">${esc(this._notice)}</div>`);
+    if (this._isBeaconManager(t)) {
+      if (t.loaded === false) out.push('<div class="banner warn">Bluetooth beacon management is unavailable. <a href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Integration details</a></div>');
+      return out.join("");
+    }
     if (t.reloading)
       out.push(`<div class="banner note">Settings are saved. Plumage is reconnecting; this page updates automatically.</div>`);
     else if (t.loaded === false)
@@ -5502,7 +5551,7 @@ class PlumagePanel extends HTMLElement {
       </section>
       ${this._role()}
       ${this._privacySection()}
-      ${this._beaconsSection()}
+      ${this._beaconShortcut()}
     </div>`;
   }
 
@@ -5513,16 +5562,43 @@ class PlumagePanel extends HTMLElement {
       <div class="kv"><span>Receiver</span><span>${esc(t.model)}</span></div>
       <div class="kv"><span>Bluetooth address</span><span class="mono">${esc(t.mac_address)}</span></div>
       <p class="muted small">Assign this receiver to its physical area on its Home Assistant device page. Approved beacon identities are shared with all Plumage receivers.</p>
-      ${href ? `<a class="btn ghost" href="${esc(href)}" data-act="nav" data-href="${esc(href)}">Home Assistant receiver device</a>` : ""}</section>${this._beaconsSection()}</div>`;
+      ${href ? `<a class="btn ghost" href="${esc(href)}" data-act="nav" data-href="${esc(href)}">Home Assistant receiver device</a>` : ""}</section>${this._beaconShortcut()}</div>`;
+  }
+
+  _beaconManagerTab() {
+    return `<div class="deck beacon-manager-workspace">${this._beaconsSection()}</div>`;
+  }
+
+  _selectedBeaconReceiver(receivers) {
+    const selected = receivers.find((receiver) => receiver.source_id === this._beaconReceiver)
+      || receivers.find((receiver) => receiver.coverage) || receivers.find((receiver) => receiver.can_command) || receivers[0];
+    if (selected?.source_id) this._beaconReceiver = selected.source_id;
+    return selected;
+  }
+
+  _beaconShortcut() {
+    const manager = this._thermostats?.find((entry) => this._isBeaconManager(entry));
+    const b = this._current?.beacons || {};
+    const states = { scanning: "Listening", starting: "Starting", disabled: "Reception disabled", paused: "Paused", unavailable: "Unavailable" };
+    const state = b.state_stale ? "Last receiver report is stale" : b.online === false || b.broker_connected === false ? "Receiver offline" : states[b.status];
+    const href = manager ? `/plumage?entry=${encodeURIComponent(manager.entry_id)}&tab=device&section=beacons` : null;
+    return `<section class="card pad" data-beacons-section data-entry="${esc(this._current?.entry_id || "")}"><h2>Bluetooth beacons</h2>
+      <p class="muted small">Approved tags, nearby discoveries and distance calibration are managed in one shared Bluetooth beacons entry.</p>
+      ${state ? `<p class="muted small">This receiver: ${esc(state)}${b.state_retained ? " · last reported" : ""}.</p>` : ""}
+      ${href ? `<a class="btn ghost" href="${esc(href)}" data-act="nav" data-href="${esc(href)}">Open Bluetooth beacons</a>` : '<p class="muted small">Waiting for the shared Bluetooth beacons entry.</p>'}</section>`;
   }
 
   _beaconsSection() {
     const entry = this._current;
     const b = entry?.beacons || {};
+    const manager = this._isBeaconManager(entry) || b.manager_only === true;
+    const receivers = manager && Array.isArray(b.receivers) ? b.receivers : [];
+    const selectedReceiver = this._selectedBeaconReceiver(receivers);
+    const radio = manager ? selectedReceiver || {} : b;
     const known = b.supported === true;
     const snapshotAge = Math.max(0, (Date.now() - (this._beaconStatusAt.get(entry?.entry_id) || 0)) / 1000);
     const snapshotStale = snapshotAge > 30 || this._hass?.connection?.connected === false;
-    const remaining = Math.max(0, Math.ceil((b.discovery_remaining_s || 0) - snapshotAge));
+    const remaining = Math.max(0, Math.ceil((radio.discovery_remaining_s || 0) - snapshotAge));
     const busy = this._beaconBusy;
     const reasons = {
       physical_sensors: "Native Bluetooth temperature sensors currently own the radio.",
@@ -5538,15 +5614,18 @@ class PlumagePanel extends HTMLElement {
       : b.invalid_report ? "Waiting for a fresh valid receiver report"
       : b.status ? ({ disabled: "Reception disabled", starting: "Receiver starting", scanning: "Receiver listening", paused: "Reception paused", unavailable: "Receiver unavailable" })[b.status] || "Status not reported" : "Waiting for receiver status";
     if (b.state_retained && b.last_batch_age == null && b.status) status = `Last reported: ${status}`;
+    if (manager) status = entry.loaded === false ? "Beacon management is unavailable" : snapshotStale ? "Receiver summary is stale"
+      : receivers.length ? `${receivers.filter((receiver) => receiver.coverage).length} of ${receivers.length} receivers receiving` : "No receivers connected";
     const addResult = this._beaconAddResults.get(entry?.entry_id);
     const addedKey = addResult?.key;
     const added = addedKey ? [...(b.approved || []), ...(b.candidates || []), ...(b.advanced_candidates || [])].find((candidate) => candidate.key === addedKey) : null;
     const addedDevices = (added?.ha_devices?.length ? added.ha_devices : addResult?.devices || []).filter((device) => typeof device.id === "string" && device.id);
     const notice = addedKey ? addedDevices.length ? "Home Assistant device created." : "Added to Home Assistant. Waiting for the next observation to create its device."
       : this._beaconNotices.get(entry?.entry_id);
-    const canControl = known && b.prepared === true && b.can_command === true && !snapshotStale && !busy;
+    const canControl = radio.supported === true && radio.prepared === true && radio.can_command === true && !snapshotStale && !busy
+      && (!manager || !!selectedReceiver?.source_id);
     const canAdd = !busy && !snapshotStale;
-    const action = (command, text, key = null, enabled = true) => `<button class="btn ghost" data-act="beacon" data-beacon-action="${command}"${key ? ` data-key="${esc(key)}"` : ""}${!enabled || busy ? " disabled" : ""}>${text}</button>`;
+    const action = (command, text, key = null, enabled = true, sourceId = null) => `<button class="btn ghost" data-act="beacon" data-beacon-action="${command}"${key ? ` data-key="${esc(key)}"` : ""}${sourceId ? ` data-source-id="${esc(sourceId)}"` : ""}${!enabled || busy ? " disabled" : ""}>${text}</button>`;
     const isTag = (candidate) => Object.hasOwn(candidate, "picker_visible") ? candidate.picker_visible === true
       : ["ibeacon", "airtag_candidate"].includes(candidate.kind);
     const candidates = Array.isArray(b.candidates) ? b.candidates : [];
@@ -5596,14 +5675,15 @@ class PlumagePanel extends HTMLElement {
     const settingsOpen = oldSettings?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id && oldSettings.open;
     return `<section class="card pad beacon-workspace" data-beacons-section data-entry="${esc(entry?.entry_id || "")}">
       <div class="beacon-heading"><h2>Bluetooth beacons</h2></div>
-      <p class="muted small" role="status"><strong>${esc(status)}</strong>${remaining && !snapshotStale ? ` · Discovery: ${remaining}s remaining` : ""}</p>
-      ${b.reason ? `<p class="muted small">${esc(reasons[b.reason] || "Receiver prerequisite not met.")}</p>` : ""}
+      <p class="muted small" role="status"><strong>${esc(status)}</strong>${!manager && remaining && !snapshotStale ? ` · Discovery: ${remaining}s remaining` : ""}</p>
+      ${!manager && b.reason ? `<p class="muted small">${esc(reasons[b.reason] || "Receiver prerequisite not met.")}</p>` : ""}
       ${b.backend_error ? `<p class="badtext small">${esc(b.backend_error)}</p>` : ""}
       ${b.report_error ? `<p class="muted small">${esc(b.report_error)}</p>` : ""}
       ${snapshotStale ? '<p class="muted small">Live updates are unavailable. Times and readings below are historical until a fresh report arrives.</p>' : ""}
-      ${b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
+      ${!manager && b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
+      ${manager ? '<p class="muted small">Manage all added tags here. Nest and other Bluetooth receivers supply observations.</p>' : ""}
       <p class="muted small">Nearby tags appear automatically while receivers listen. Add a tag using its row button, or select the row to inspect its details.</p>
-      ${!b.enabled || remaining ? `<div class="actions">${action(remaining ? "stop" : "discover", remaining ? "Stop temporary scan" : "Scan for 60 seconds", null, canControl)}</div>` : ""}
+      ${!manager && (!b.enabled || remaining) ? `<div class="actions">${action(remaining ? "stop" : "discover", remaining ? "Stop temporary scan" : "Scan for 60 seconds", null, canControl)}</div>` : ""}
       ${notice ? `<p class="small" role="status">${esc(notice)}</p>` : ""}
       ${addedDevices.length ? `<div class="actions">${addedDevices.map((device) => `<a class="btn ghost" href="/config/devices/device/${esc(device.id)}" data-act="nav" data-href="/config/devices/device/${esc(device.id)}">Open Home Assistant device</a>`).join("")}</div>` : ""}
       <h3>Approved beacons (${approvedRows.length})</h3>
@@ -5613,8 +5693,28 @@ class PlumagePanel extends HTMLElement {
       <button class="btn text" data-act="beacon-identify-open">Help identify my tag</button>
       ${this._beaconIdentify ? this._beaconIdentifyGuide([...recognized, ...approvedRows], snapshotAge, snapshotStale) : ""}
       ${other.length || b.hidden_candidate_count ? `<details data-beacon-other${otherOpen ? " open" : ""}><summary>Advanced: other Bluetooth broadcasts (${Math.max(other.length, b.hidden_candidate_count || 0)})</summary><p class="muted small">Phones, computers and other BLE traffic are hidden from the tag picker. Format or company identifiers do not identify a particular tag.</p>${other.map(row).join("")}</details>` : ""}
-      <details class="beacon-receiver-settings" data-beacon-reception${settingsOpen ? " open" : ""}><summary>Receiver settings and detection limits</summary><div class="actions">${action(b.enabled ? "disable" : "enable", b.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl)}</div><p class="muted small">Approval is shared across Plumage receivers and does not mean a tag is currently detected. iBeacon Tracker updates its own presence on a separate schedule. RSSI and any supplied distance are estimates; signal changes can reflect movement, orientation or obstruction. Find My addresses may rotate. Tag sound requires an existing supported Home Assistant action.</p></details>
+      <details class="beacon-receiver-settings" data-beacon-reception${settingsOpen ? " open" : ""}><summary>Receivers and detection limits${manager ? ` (${receivers.length})` : ""}</summary>
+      ${manager ? this._beaconReceiverList(receivers, snapshotAge, snapshotStale) : ""}
+      ${manager && selectedReceiver ? `<label class="field"><span>Receiver controls</span><select class="pick wide" data-input="beacon-receiver">${receivers.map((receiver) => `<option value="${esc(receiver.source_id)}"${receiver === selectedReceiver ? " selected" : ""}>${esc(receiver.title || receiver.name || "Receiver")}</option>`).join("")}</select></label><p class="muted small">These controls affect only the selected physical receiver.</p>` : ""}
+      ${!manager || selectedReceiver ? `<div class="actions">${action(radio.enabled ? "disable" : "enable", radio.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl, manager ? selectedReceiver.source_id : null)}${manager ? action(remaining ? "stop" : "discover", remaining ? "Stop temporary scan" : "Scan for 60 seconds", null, canControl, selectedReceiver.source_id) : ""}</div>` : ""}
+      ${manager && remaining && !snapshotStale ? `<p class="muted small">Selected receiver’s temporary scan: ${remaining}s remaining.</p>` : ""}
+      ${manager && radio.reason ? `<p class="muted small">${esc(reasons[radio.reason] || "Receiver prerequisite not met.")}</p>` : ""}
+      ${manager && radio.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration.</p>' : ""}
+      <p class="muted small">Adding a beacon does not mean it is currently detected. iBeacon Tracker updates its own presence on a separate schedule. RSSI and any supplied distance are estimates; signal changes can reflect movement, orientation or obstruction. Find My addresses may rotate. Tag sound requires an existing supported Home Assistant action.</p></details>
     </section>`;
+  }
+
+  _beaconReceiverList(receivers, snapshotAge, snapshotStale) {
+    if (!receivers.length) return '<p class="muted small">No physical receivers are connected. Added tags and saved calibrations are kept while reception is unavailable.</p>';
+    const states = { scanning: "Listening · no fresh observations", disabled: "Reception disabled", starting: "Starting", paused: "Paused", unavailable: "Unavailable" };
+    return `<div class="beacon-receiver-list">${receivers.map((receiver) => {
+      const status = snapshotStale || receiver.state_stale ? "Receiver report stale"
+        : receiver.online === false || receiver.broker_connected === false ? "Offline"
+        : receiver.coverage ? "Receiving" : states[receiver.status] || "Status not reported";
+      const age = typeof receiver.state_age === "number" && Number.isFinite(receiver.state_age)
+        ? `${firmwareAge(receiver.state_age + snapshotAge)} ago` : "Not reported";
+      return `<div class="beacon-receiver-row"><span><strong>${esc(receiver.title || receiver.name || "Receiver")}</strong><small>${esc(receiver.model || (receiver.generic ? "Bluetooth receiver" : "Nest receiver"))}</small></span><span>${esc(status)}</span><span class="muted small">Report: ${esc(age)}</span>${receiver.device_id ? `<a href="/config/devices/device/${esc(receiver.device_id)}" data-act="nav" data-href="/config/devices/device/${esc(receiver.device_id)}">Open receiver device</a>` : ""}</div>`;
+    }).join("")}</div>`;
   }
 
   _beaconPickerSummary(candidate, snapshotAge, snapshotStale) {
@@ -5828,7 +5928,7 @@ class PlumagePanel extends HTMLElement {
       input: active.dataset.input, act: active.dataset.act, summary: active.tagName === "SUMMARY"
         ? active.parentElement?.hasAttribute("data-beacon-reception") ? "[data-beacon-reception]>summary" : "[data-beacon-other]>summary" : null } : null;
     const next = document.createElement("template");
-    next.innerHTML = this._beaconsSection();
+    next.innerHTML = this._isBeaconManager() ? this._beaconsSection() : this._beaconShortcut();
     const replacement = next.content.firstElementChild;
     section.replaceWith(replacement);
     const target = focus?.action ? [...replacement.querySelectorAll('[data-act="beacon"]')].find((button) => button.dataset.beaconAction === focus.action && button.dataset.key === focus.key)
@@ -6389,9 +6489,17 @@ class PlumagePanel extends HTMLElement {
         if (this._beaconIdentify?.baseline) this._beaconIdentify.compare = true;
         this._render();
         return;
-      case "beacon":
-        this._beaconAction(el.dataset.beaconAction, el.dataset.key);
+      case "beacon": {
+        if (this._isBeaconManager() && ["enable", "disable", "discover", "stop"].includes(el.dataset.beaconAction)) {
+          const selected = this._selectedBeaconReceiver(this._current?.beacons?.receivers || []);
+          if (!selected?.source_id || el.dataset.sourceId !== selected.source_id) {
+            this._render();
+            return;
+          }
+        }
+        this._beaconAction(el.dataset.beaconAction, el.dataset.key, el.dataset.sourceId ? { source_id: el.dataset.sourceId } : {});
         return;
+      }
       case "beacon-calibration":
         this._beaconCalibrationAction(el.dataset.calibrationAction, el.dataset.key);
         return;
@@ -6811,6 +6919,11 @@ class PlumagePanel extends HTMLElement {
     const el = e.target;
     const what = el.dataset?.input;
     if (!what) return;
+    if (what === "beacon-receiver") {
+      this._beaconReceiver = el.value;
+      this._render();
+      return;
+    }
     if (what === "beacon-calibration-receiver" || what === "beacon-calibration-distance") {
       const key = `${this._current?.entry_id}|${el.dataset.key}`;
       const values = this._beaconCalibrationInputs.get(key) || {};
@@ -7571,6 +7684,13 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .cols.device-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .device-workspace>.card{min-width:0;max-width:none;width:100%;box-sizing:border-box}
 .device-workspace>.beacon-workspace{grid-column:1/-1}
+.beacon-manager-workspace>.card{width:100%;min-width:0;box-sizing:border-box}
+.beacon-receiver-list{margin:12px 0 18px}
+.beacon-receiver-row{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(140px,1fr) minmax(100px,.7fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--fl-line);font-size:12px}
+.beacon-receiver-row>span:first-child{display:flex;flex-direction:column;gap:4px}
+.beacon-receiver-row small{color:var(--fl-muted)}
+.beacon-receiver-row>a{color:var(--fl-primary)}
+@media(max-width:760px){.beacon-receiver-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.beacon-receiver-row>span:first-child{grid-column:1/-1}}
 .beacon-row{display:flex;justify-content:space-between;gap:18px;align-items:start;padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .beacon-row>.actions{justify-content:flex-end;flex-wrap:wrap}
 .beacon-reading{flex:1;min-width:0}

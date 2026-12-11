@@ -161,6 +161,7 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
             patch.object(beacons, "async_call_later", return_value=Mock()),
             patch.object(beacons.BeaconManager, "ha_devices", return_value=[]),
             patch.object(beacons, "describe_ring", return_value={"supported": False, "available": False, "reason": "no_ha_ring_action"}),
+            patch.object(beacons, "shared_entry", return_value=SimpleNamespace(entry_id="shared-beacons", disabled_by=None)),
             patch.object(
                 beacons, "time",
                 SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.epoch + self.now),

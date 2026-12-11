@@ -12,6 +12,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.util import dt as dt_util
 
 from .beacons import _manager
+from .beacon_service import is_beacon_manager
 
 SENSORS = {
     "last_seen": ("Last seen", "mdi:clock-outline"),
@@ -28,6 +29,8 @@ BINARIES = {"signal_change": ("Signal change", "mdi:signal-distance-variant"),
 
 async def async_setup_beacon_entities(hass, entry, add, domain):
     """One fleet-wide entity set per actual device; no registry device creation."""
+    if not is_beacon_manager(entry):
+        return
     manager = _manager(hass)
     owned = set()
     descriptions = SENSORS if domain == "sensor" else BINARIES

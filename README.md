@@ -89,8 +89,11 @@ coverage. Older devices retain explicit unknown states. Google account
 association stays unchecked, and a socket snapshot does not establish traffic
 volume, destination ownership or firewall enforcement.
 
-Open **Device → Bluetooth beacons** to see **Nearby tags** while receivers
-listen. Each nearby row has its own approval button; opening the row's details
+Open the shared **Bluetooth beacons** entry in Plumage to see **Nearby tags**
+while receivers listen. The Device tab on each Nest also links to this shared view.
+Approved beacons and their Plumage observation entities belong to that shared
+entry rather than to the Nest that first heard them. Existing device IDs, entity
+IDs, user names and calibration references survive the ownership migration. Each nearby row has its own approval button; opening the row's details
 is optional. Every add action is labeled **Add to Home Assistant**. The picker
 groups repeated broadcasts into candidate rows, shows receiver signal and recency, and separates likely tracker
 formats from general background broadcasts. Listening receivers populate the

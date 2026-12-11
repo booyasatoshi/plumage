@@ -29,6 +29,7 @@ from .const import CONF_SERIAL
 from .entity import PlumageEntity
 from .beacon_entities import async_setup_beacon_entities
 from .beacons import is_receiver
+from .beacon_service import is_beacon_manager
 
 # The Nest's binary sensors, by the end of their unique ids (bridge.rs), and
 # what each counts.
@@ -54,7 +55,7 @@ def sources(hass: HomeAssistant, serial: str) -> dict[str, str]:
 
 async def async_setup_entry(hass: HomeAssistant, entry, add: AddEntitiesCallback) -> None:
     await async_setup_beacon_entities(hass, entry, add, "sensor")
-    if is_receiver(entry):
+    if is_receiver(entry) or is_beacon_manager(entry):
         return
     found = sources(hass, entry.data[CONF_SERIAL])
     add([RunTime(entry, key, source) for key, source in found.items()])

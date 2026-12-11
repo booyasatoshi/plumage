@@ -100,6 +100,7 @@ from .feeds import Feeds
 from .firmware_update import FirmwareUpdate
 from .privacy import Privacy
 from .beacons import BeaconReceiver, Beacons, is_receiver
+from .beacon_service import BeaconService, PLATFORMS as BEACON_PLATFORMS, async_ensure_shared_entry, is_beacon_manager
 from . import configuration_chime
 from .visual_packs import VisualPacks
 
@@ -190,7 +191,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         """The thermostats a call is for: the devices chosen (the Nest's own,
         or its cards'), else all of them."""
         everyone = [entry.runtime_data for entry in hass.config_entries.async_loaded_entries(DOMAIN)
-                    if not is_receiver(entry)]
+                    if not is_receiver(entry) and not is_beacon_manager(entry)]
         chosen = call.data.get("thermostat")
         if not chosen:
             return everyone
@@ -225,10 +226,22 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.services.async_register(DOMAIN, "focus", focus_command, schema=FOCUS_SCHEMA)
     panel.async_setup(hass)
     schedule.async_setup(hass)
+    # Creating a config entry awaits its setup, which in turn needs this domain
+    # setup to finish. Defer the first singleton flow past this return.
+    hass.async_create_task(async_ensure_shared_entry(hass), "plumage bluetooth beacons setup", eager_start=False)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> bool:
+    if is_beacon_manager(entry):
+        service = BeaconService(hass, entry)
+        await service.async_start()
+        entry.runtime_data = service
+        entry.async_on_unload(service.async_stop)
+        await hass.config_entries.async_forward_entry_setups(entry, BEACON_PLATFORMS)
+        await panel.async_show(hass, service.version)
+        return True
+    await async_ensure_shared_entry(hass)
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("MQTT is not ready")
     if is_receiver(entry):
@@ -236,7 +249,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> b
         await receiver.async_start()
         entry.runtime_data = receiver
         entry.async_on_unload(receiver.async_stop)
-        await hass.config_entries.async_forward_entry_setups(entry, ["sensor", "binary_sensor"])
         await panel.async_show(hass, receiver.version)
         return True
     registry = er.async_get(hass)
@@ -263,8 +275,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> b
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> bool:
-    platforms = ["sensor", "binary_sensor"] if is_receiver(entry) else PLATFORMS
-    if not await hass.config_entries.async_unload_platforms(entry, platforms):
+    platforms = BEACON_PLATFORMS if is_beacon_manager(entry) else [] if is_receiver(entry) else PLATFORMS
+    if platforms and not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
     panel.async_hide(hass, entry)
     return True
@@ -272,7 +284,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """No more cards: the thermostat goes back to how it was."""
-    if is_receiver(entry):
+    if is_receiver(entry) or is_beacon_manager(entry):
         return
     serial = entry.data[CONF_SERIAL]
     ir.async_delete_issue(hass, DOMAIN, f"outdated_{serial}")

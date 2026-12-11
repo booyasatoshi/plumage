@@ -14,6 +14,7 @@ from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
 
 from . import cards, faces
 from .beacons import HCI_RSSI_SOURCE, RECEIVER_TYPE, _ADDRESS
+from .beacon_service import ROLE as BEACON_ROLE, TITLE as BEACON_TITLE, UNIQUE_ID as BEACON_UNIQUE_ID, is_beacon_manager
 from .const import (
     CONF_ALARMS,
     CONF_ALERT_SOUND,
@@ -211,7 +212,11 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         configured = {entry.unique_id for entry in self._async_current_entries()}
         choices = {serial: _title(self.hass, serial) for serial in thermostats(self.hass) if serial not in configured}
         choices["@ble_receiver"] = "Add a Google Wifi Bluetooth receiver"
+        if not any(is_beacon_manager(entry) for entry in self._async_current_entries()):
+            choices["@beacons"] = BEACON_TITLE
         if user_input is not None:
+            if user_input[CONF_SERIAL] == "@beacons":
+                return await self.async_step_beacons()
             if user_input[CONF_SERIAL] == "@ble_receiver":
                 return await self.async_step_receiver()
             self._serial = user_input[CONF_SERIAL]
@@ -228,6 +233,16 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             description_placeholders={"docs": DOCS},
         )
+
+    async def async_step_import(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        if user_input.get("entry_role") != BEACON_ROLE:
+            return self.async_abort(reason="not_plumage")
+        return await self.async_step_beacons()
+
+    async def async_step_beacons(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        await self.async_set_unique_id(BEACON_UNIQUE_ID)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=BEACON_TITLE, data={"entry_role": BEACON_ROLE})
 
     async def async_step_receiver(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Explicitly enroll a physical Google Wifi receiver, not nearby tags."""
