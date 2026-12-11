@@ -23,6 +23,7 @@ from homeassistant.helpers import entity_registry as er
 from . import artwork, cards, configuration_chime, faces, focus, glance
 from .config_flow import options_from, thermostats
 from .beacons import is_receiver, receiver_device
+from .beacon_actions import async_ring as async_ring_beacon
 from .const import (
     CONF_ALARMS,
     CONF_ALERT_SOUND,
@@ -385,7 +386,7 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 @websocket_api.websocket_command({
     vol.Required("type"): "plumage/beacons",
     vol.Required("entry_id"): str,
-    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "enroll", "monitor", "ignore", "forget"]),
+    vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "enroll", "monitor", "ignore", "forget", "ring"]),
     vol.Optional("key"): vol.All(str, vol.Length(min=1, max=128)),
     vol.Optional("acknowledge_identity_changes", default=False): bool,
 })
@@ -408,7 +409,9 @@ async def ws_beacons(hass, connection, msg):
             key = msg.get("key")
             if key is None:
                 raise HomeAssistantError("Choose a beacon first.")
-            if action in ("enroll", "monitor"):
+            if action == "ring":
+                await async_ring_beacon(receiver.manager, key)
+            elif action in ("enroll", "monitor"):
                 receiver.require_command(prepared=True)
                 if receiver.source is None:
                     raise HomeAssistantError("Waiting for this receiver's Bluetooth identity.")

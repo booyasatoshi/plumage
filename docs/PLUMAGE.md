@@ -309,8 +309,10 @@ or paused; the Device tab reports that condition separately from an absent tag.
 The Bluetooth adapter and tracker APIs are verified against Home Assistant
 2026.12.1. The existing thermostat and card options are preserved.
 
-1. Open **Device → Bluetooth beacons → Add a beacon**. Choose a prepared,
-   supported receiver and start its bounded discovery window.
+1. Open **Device → Bluetooth beacons**. **Nearby tags** fills automatically while
+   prepared receivers listen. **Add a beacon** explains receiver selection and
+   approval. If reception is disabled, use **Scan for 60 seconds** for a temporary
+   discovery window; no approval occurs merely by opening the picker.
 2. Bring your owned tag nearby. Review its received identity and receiver
    measurements before selecting it. A company identifier or familiar vendor
    name alone does not identify your product.
@@ -329,8 +331,66 @@ The Bluetooth adapter and tracker APIs are verified against Home Assistant
    removes a standard iBeacon approval; HA retains its own history and expiry
    policy. **Stop monitoring** removes an address monitor's approval separately.
 
-The approved list remains visible even when no recent packet has arrived.
-Nearby discoveries are temporary candidates, not devices already added to HA.
+The **Approved beacons** list remains visible even when no recent packet has
+arrived. Nearby candidates are temporary observations, not devices already added
+to HA.
+
+### Choosing the right broadcast
+
+The picker presents candidates instead of individual packets. For address-scoped
+broadcasts, repeated packets from the same advertiser address and reported
+address type, heard by one or several receivers, belong to one candidate.
+Changing payloads update that candidate's recognized formats. Different addresses are not
+merged merely because their company identifier, name or signal looks similar.
+
+The default view separates recognized iBeacons and Find My tracker-class
+candidates from general background broadcasts, available under
+**Advanced: other Bluetooth broadcasts**. An Apple company identifier
+alone also occurs in ordinary phone, computer and accessory traffic. Even a
+recognized Find My format is not proof of an owned AirTag. The candidate's
+format label and identity remain distinct from the friendly name you choose.
+Find My broadcasts generally do not contain the name assigned in the owner's
+Find My app. You can give the created device a useful local name in HA.
+
+Open **Help identify my tag**, select **Record baseline**, move your tag closer
+to or farther from a receiver, then select **Compare recent signals**. Comparisons
+need new samples on the same receiver and observation window. That can help choose a candidate;
+it does not authenticate the tag or connect a new rotating address to an old
+one. A baseline can also be recorded before the tag is broadcasting. New
+addresses first heard afterward appear separately as **New signals since
+baseline**, without being associated with a previous address or your tag.
+Technical identifiers and other broadcasts remain available for review
+without dominating the normal selection list.
+
+Compact rows show the strongest current receiver and its RSSI for selection.
+Expanded telemetry's **Last receiver** and **Latest signal** follow the newest
+sample instead. Those can differ: neither value is a measured room location.
+
+An iBeacon can advertise a measured reference-power value used by its existing
+parser's approximate distance model. Such a value is a model estimate under
+favorable radio conditions, not measured ranging. Find My and general broadcasts
+without the required calibration show **Distance unavailable**. RSSI alone does
+not supply that missing calibration. Receiver comparisons also do not calculate
+a tag's room or location.
+
+### Making a supported tag ring
+
+**Make tag ring** is available only when Plumage can match the selected broadcast
+to a real, enabled and available HA device Ring button supported by its existing
+integration. Pressing it deliberately calls that HA button. A receiving Nest's
+confirmation sound is not substituted for the tag's sound.
+
+The supported example is HA's [Tile BLE integration](https://www.home-assistant.io/integrations/tile_ble/).
+Tile BLE owns its setup, device key and ring operation; ringing needs an active
+Bluetooth adapter or proxy within range. Plumage neither signs in to a Tile
+account nor reads its credentials. Nest and Gale advertisement-only receivers
+cannot make that active connection themselves. An iBeacon approval or a manual
+Find My address monitor does not by itself create ring capability. Without a
+supported matching HA action, ringing stays unavailable; no custom AirTag GATT
+command or owner-key workaround is attempted.
+An AirTag's supported sound control remains in
+[Apple's Find My app](https://support.apple.com/en-us/104978); recognizing a
+Find My advertisement does not expose that control to Plumage.
 
 Plumage registers advertisement-only Home Assistant remote scanners using a
 stable opaque `plumage:<serial>` receiver identifier, linked to the actual native
@@ -442,7 +502,11 @@ does not replace the tracker with a faster presence engine. See
 [HA's iBeacon documentation](https://www.home-assistant.io/integrations/ibeacon/)
 and the [timing details](ARCHITECTURE.md#beacon-telemetry-and-native-presence).
 
-Discovery records expire from memory after two minutes; unknown broadcasts are
+Listening receivers populate a bounded temporary catalogue even outside a
+manually requested discovery window. Reception must already be enabled; opening
+the editor does not enable the radio. The cache holds at most 80 unapproved candidates.
+Discovery records expire from memory after
+two minutes; unknown broadcasts are
 never saved as devices or retained as ambient logs without explicit approval.
 Approvals, address-monitor choices and their bounded last measurements persist.
 Retained batches, old sequence numbers, samples older than five seconds including

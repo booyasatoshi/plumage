@@ -160,6 +160,7 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
             patch.object(beacons, "async_get_integration_with_requirements", new=AsyncMock()),
             patch.object(beacons, "async_call_later", return_value=Mock()),
             patch.object(beacons.BeaconManager, "ha_devices", return_value=[]),
+            patch.object(beacons, "describe_ring", return_value={"supported": False, "available": False, "reason": "no_ha_ring_action"}),
             patch.object(
                 beacons, "time",
                 SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.epoch + self.now),
@@ -405,12 +406,96 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         self.bluetooth_manager.received.clear()
         return receiver
 
+    async def test_automatic_picker_merges_name_and_tracker_formats_hides_noise(self):
+        receiver = await self.receiver()
+        receiver._receive_state(self.message(self.health(discovery_remaining_s=0)))
+        self.assertFalse(receiver.discovering)
+        generic = self.batch()
+        generic["observations"][0]["data_hex"] = "070956697267696c05ff4c001005"
+        receiver._receive_batch(self.message(generic))
+        typed_key = f"observed:random:{BEACON_ADDRESS}"
+        self.assertIn(typed_key, receiver.manager.candidates)
+        snapshot = receiver.view()
+        self.assertEqual(snapshot["candidates"], [])
+        self.assertEqual(snapshot["hidden_candidate_count"], 1)
+        self.assertEqual(snapshot["advanced_candidates"][0]["name"], "Virgil")
+        with patch.object(beacons, "describe_ring", return_value={"supported": True, "available": False,
+                                                               "reason": "no_connectable_receiver", "device_name": "User's Tile"}):
+            known = receiver.view()["candidates"][0]
+            self.assertEqual(known["type_label"], "Tile (Home Assistant)")
+            self.assertEqual(known["name"], "Virgil")
+
+        self.now += 1
+        tracker = self.batch(sequence=2)
+        tracker["observations"][0]["data_hex"] = "02010607ff4c0012021000"
+        receiver._receive_batch(self.message(tracker))
+        snapshot = receiver.view()
+        self.assertEqual(len(snapshot["candidates"]), 1)
+        self.assertEqual(snapshot["hidden_candidate_count"], 0)
+        row = snapshot["candidates"][0]
+        self.assertEqual(row["key"], typed_key)
+        self.assertEqual(row["name"], "Virgil")
+        self.assertEqual(row["sample_count"], 2)
+        self.assertEqual(row["last_seen"], self.epoch + self.now)
+        self.assertIsNone(row["distance_m"])
+        self.assertEqual(row["distance_unknown_reason"], "no_advertised_1m_calibration")
+        self.assertNotIn("_format_seen", row)
+        self.assertNotIn("_signal_samples", row["sources"][0])
+        self.assertEqual(self.bluetooth_manager.received, [])
+        self.store.async_save.assert_not_awaited()
+
+    async def test_truncated_findmy_and_other_address_type_are_not_tag_group(self):
+        receiver = await self.receiver()
+        truncated = self.batch()
+        truncated["observations"][0]["data_hex"] = "07ff4c0012191000"
+        receiver._receive_batch(self.message(truncated))
+        self.assertEqual(receiver.view()["candidates"], [])
+        self.assertEqual(receiver.view()["hidden_candidate_count"], 1)
+        self.now += 1
+        tracker = self.batch(sequence=2)
+        tracker["observations"][0].update(data_hex="02010607ff4c0012021000", address_type="public")
+        receiver._receive_batch(self.message(tracker))
+        self.assertEqual(len(receiver.manager.candidates), 2)
+        self.assertEqual(receiver.view()["candidates"][0]["key"], f"observed:public:{BEACON_ADDRESS}")
+        self.assertEqual(receiver.view()["hidden_candidate_count"], 1)
+
+    async def test_ibeacon_picker_name_deduplicates_and_distance_needs_calibration(self):
+        receiver = await self.receiver()
+        named = self.batch()
+        named["observations"][0]["data_hex"] = "070956697267696c"
+        receiver._receive_batch(self.message(named))
+        self.now += 1
+        receiver._receive_batch(self.message(self.batch(sequence=2)))
+        snapshot = receiver.view()
+        self.assertEqual(len(snapshot["candidates"]), 1)
+        self.assertEqual(snapshot["hidden_candidate_count"], 0)
+        row = snapshot["candidates"][0]
+        self.assertEqual(row["name"], "Virgil")
+        self.assertTrue(row["strongest_current"])
+        self.assertEqual(row["distance_quality"], "rough_estimate")
+        self.assertIsNotNone(row["distance_m"])
+        self.assertEqual(row["distance_method"], "ibeacon_ble_advertised_1m_calibration")
+        first_window = row["sources"][0]["window_id"]
+        self.now += 1
+        invalid = self.batch(sequence=3)
+        invalid["observations"][0]["data_hex"] = (BEACON_RAW[:-1] + bytes([0])).hex()
+        receiver._receive_batch(self.message(invalid))
+        row = receiver.view()["candidates"][0]
+        self.assertIsNone(row["distance_m"])
+        self.assertEqual(row["distance_unknown_reason"], "invalid_advertised_calibration")
+        self.assertEqual(row["sources"][0]["window_id"], first_window)
+        self.now += 6
+        row = receiver.view()["candidates"][0]
+        self.assertFalse(row["strongest_current"])
+        self.assertIsNone(row["strongest_rssi"])
+        self.assertEqual(row["distance_unknown_reason"], "no_current_measurement")
+
     async def test_explicit_monitor_requires_exact_fresh_scope_and_never_forwards(self):
         receiver = await self.receiver()
         batch = self.batch()
         batch["observations"][0]["data_hex"] = "02010607ff4c0012021000"
         receiver._receive_batch(self.message(batch))
-        key = f"observed:{BEACON_ADDRESS}"
+        key = f"observed:random:{BEACON_ADDRESS}"
         manager = receiver.manager
         registry = SimpleNamespace(async_get_device=Mock(return_value=None), async_get_or_create=Mock())
         receiver.forward = Mock()

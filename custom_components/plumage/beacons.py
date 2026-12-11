@@ -1,7 +1,7 @@
-"""Approved beacon advertisements forwarded to Home Assistant's Bluetooth stack.
+"""Nearby tag metadata and approved Home Assistant Bluetooth observations.
 
 Home Assistant's existing iBeacon Tracker owns devices, identity and presence.
-Plumage keeps only explicit approvals; nearby discovery records are ephemeral.
+Unknown nearby records are ephemeral; approved last measurements are bounded.
 """
 
 from __future__ import annotations
@@ -29,6 +29,8 @@ from homeassistant.loader import async_get_integration
 from .const import DOMAIN, TOPIC_PREFIX
 from .ibeacon_compat import IBeaconCompatibility
 from .beacon_observations import Observations
+from .beacon_picker import FORMATS, LABELS, PRIORITY, distance, findmy_kind, observed_key, signal_window
+from .beacon_actions import describe as describe_ring
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -121,7 +123,8 @@ def _approval(key, value):
     if value.get("kind") == "broadcast":
         address = value.get("address")
         return (isinstance(address, str) and _ADDRESS.fullmatch(address) is not None
-                and key == f"observed:{address}" and value.get("address_type") in ("public", "random")
+                and key in (f"observed:{address}", f"observed:{value.get('address_type')}:{address}")
+                and value.get("address_type") in ("public", "random")
                 and value.get("candidate_kind") in ("broadcast", "findmy_candidate", "airtag_candidate")
                 and value.get("identity") is None and value.get("identity_scope") == "advertiser_address")
     identity = value.get("identity")
@@ -168,6 +171,7 @@ class BeaconManager:
         self._listeners = set()
         self._observation_tick = None
         self.entity_claims = {}
+        self._advertised_names = {}
 
     async def async_load(self):
         async with self._lock:
@@ -272,11 +276,15 @@ class BeaconManager:
             removable = [key for key in self.candidates if key not in self.approved]
             if not removable:
                 break
-            del self.candidates[min(removable, key=lambda key: self.candidates[key]["last_seen_mono"])]
+            del self.candidates[min(removable, key=lambda key: (PRIORITY[self.candidates[key]["kind"]], self.candidates[key]["last_seen_mono"]))]
+        self._advertised_names = {key: value for key, value in self._advertised_names.items()
+                                  if now - value[1] < DISCOVERY_TTL}
+        while len(self._advertised_names) > MAX_CANDIDATES:
+            self._advertised_names.pop(min(self._advertised_names, key=lambda key: self._advertised_names[key][1]))
 
     @callback
     def observe(self, receiver, observation, observed_mono):
-        if self._parser is None or self._parse_advertisement is None:
+        if self._parser is None or self._parse_advertisement is None or not receiver.operating:
             return
         raw = bytes.fromhex(observation["data_hex"])
         local_name, uuids, service_data, manufacturer_data, tx_power = self._parse_advertisement(raw)
@@ -288,17 +296,23 @@ class BeaconManager:
         # The official parser's callback normally has this minimum-length guard.
         apple = manufacturer_data.get(0x004C, b"")
         beacon = self._parser.parse(info) if len(apple) >= 2 else None
+        seen = time.time() - max(0, time.monotonic() - observed_mono)
+        advertiser = observation["address"], observation["address_type"]
+        if local_name:
+            self._advertised_names[advertiser] = (_name(local_name), observed_mono)
+            for existing in self.candidates.values():
+                if any((source["address"], source.get("address_type")) == advertiser for source in existing["sources"].values()):
+                    existing["name"] = _name(local_name)
+        advertised_name = _name(local_name) or self._advertised_names.get(advertiser, ("", 0))[0]
         identity = None
         if beacon is not None:
             identity = {"uuid": str(beacon.uuid).lower(), "major": beacon.major, "minor": beacon.minor}
             key = f"ibeacon:{identity['uuid']}:{identity['major']}:{identity['minor']}"
             kind, label = "ibeacon", "iBeacon"
         else:
-            key = f"observed:{observation['address']}"
-            findmy = len(apple) >= 4 and apple[0] == 0x12 and apple[1] in (2, 25)
-            airtag = findmy and (apple[2] & 0x18) == 0x10
-            kind = "airtag_candidate" if airtag else "findmy_candidate" if findmy else "broadcast"
-            label = "AirTag-class broadcast" if airtag else "Apple Find My broadcast" if findmy else "Bluetooth broadcast"
+            key = observed_key(observation["address"], observation["address_type"], self.approved)
+            kind = findmy_kind(apple)
+            label = LABELS[kind]
         selected = self.approved.get(key)
         if selected and selected.get("kind") == "broadcast" and selected["address_type"] != observation["address_type"]:
             return
@@ -308,37 +322,50 @@ class BeaconManager:
                 if self._observation_save is None:
                     self._store.async_delay_save(self._data_to_save, 30)
                     self._observation_save = async_call_later(self.hass, 30, self._save_observations)
-        monitor_key = f"observed:{observation['address']}"
-        monitor = self.approved.get(monitor_key)
-        if monitor and monitor.get("kind") == "broadcast" and monitor["address_type"] == observation["address_type"]:
-            if self.observations.observe(monitor_key, receiver, observation, observed_mono, time.monotonic(), time.time()):
-                if self._observation_save is None:
-                    self._store.async_delay_save(self._data_to_save, 30)
-                    self._observation_save = async_call_later(self.hass, 30, self._save_observations)
-        if key in self.ignored or not receiver.discovering and key not in self.approved:
+        for monitor_key in (f"observed:{observation['address']}", f"observed:{observation['address_type']}:{observation['address']}"):
+            monitor = self.approved.get(monitor_key)
+            if monitor and monitor.get("kind") == "broadcast" and monitor["address_type"] == observation["address_type"]:
+                if self.observations.observe(monitor_key, receiver, observation, observed_mono, time.monotonic(), time.time()):
+                    if self._observation_save is None:
+                        self._store.async_delay_save(self._data_to_save, 30)
+                        self._observation_save = async_call_later(self.hass, 30, self._save_observations)
+        if key in self.ignored:
             return
         self._trim()
         candidate = self.candidates.setdefault(key, {
             "key": key, "kind": kind, "type_label": label, "identity": identity,
-            "name": _name(local_name), "sources": {},
+            "name": advertised_name, "sources": {}, "first_seen": seen, "_format_seen": {},
         })
-        candidate["last_seen_mono"] = observed_mono
-        candidate["last_seen"] = time.time() - max(0, time.monotonic() - observed_mono)
-        candidate["name"] = _name(local_name) or candidate["name"]
-        candidate["address"], candidate["address_type"] = observation["address"], observation["address_type"]
+        candidate["_format_seen"][kind] = seen
+        candidate["_format_seen"] = {name: stamp for name, stamp in candidate["_format_seen"].items() if seen - stamp < DISCOVERY_TTL}
+        selected_kind = max(candidate["_format_seen"], key=lambda value: PRIORITY[value])
+        candidate["kind"], candidate["type_label"] = selected_kind, LABELS[selected_kind]
+        candidate["formats"] = [FORMATS[value] for value in sorted(candidate["_format_seen"], key=lambda value: -PRIORITY[value])]
+        candidate["last_seen_mono"] = max(candidate.get("last_seen_mono", observed_mono), observed_mono)
+        candidate["last_seen"] = max(candidate.get("last_seen", seen), seen)
+        candidate["name"] = advertised_name or candidate["name"]
+        if seen >= candidate["last_seen"]:
+            candidate["address"], candidate["address_type"] = observation["address"], observation["address_type"]
         candidate["company_ids"] = sorted(manufacturer_data)
         from bleak.backends._manufacturers import MANUFACTURERS
 
         candidate["companies"] = [{"id": company, "name": MANUFACTURERS.get(company, "Unknown company identifier")}
                                   for company in sorted(manufacturer_data)]
+        previous = candidate["sources"].get(receiver.serial)
+        if (previous and previous.get("generation") == receiver._generation
+                and previous.get("observed_boot_id") == receiver.state.get("boot_id")
+                and observed_mono <= previous["last_seen_mono"]):
+            return
         candidate["sources"][receiver.serial] = {
             "serial": receiver.serial, "title": receiver.entry.title, "address": observation["address"],
             "source_id": receiver.source_id, "source": receiver.source,
             "rssi": observation["rssi_dbm"], "rssi_raw": observation["rssi_raw"],
-            "rssi_source": receiver.rssi_source, "last_seen": candidate["last_seen"],
+            "rssi_source": receiver.rssi_source, "last_seen": seen, "address_type": observation["address_type"],
             "observed_boot_id": receiver.state.get("boot_id"),
             "generation": receiver._generation,
-            "last_seen_mono": observed_mono, "observation": observation,
+            "last_seen_mono": observed_mono,
+            "observation": observation if beacon is not None else {name: observation[name] for name in ("address", "address_type", "rssi_dbm", "rssi_raw", "age_ms", "samples")},
+            **signal_window(previous, observation["rssi_dbm"], seen, receiver._generation), **distance(beacon),
         }
         self._trim()
 
@@ -355,7 +382,7 @@ class BeaconManager:
                 raise HomeAssistantError("This advertiser address is already approved. Stop its existing monitor before changing its scope.")
             candidate = self.candidates.get(key)
             if (candidate is None or candidate["kind"] not in ("broadcast", "findmy_candidate", "airtag_candidate")
-                    or key != f"observed:{candidate.get('address')}"):
+                    or key not in (f"observed:{candidate.get('address')}", f"observed:{candidate.get('address_type')}:{candidate.get('address')}")):
                 raise HomeAssistantError("Choose an observed broadcast before approving an address monitor.")
             now = time.monotonic()
             current = []
@@ -458,13 +485,13 @@ class BeaconManager:
         if len(self.ignored) > MAX_CANDIDATES:
             self.ignored.clear()
 
-    def catalogue(self):
+    def catalogue(self, *, include_advanced=False):
         self._trim()
         now = time.monotonic()
         result = []
         for key, candidate in self.candidates.items():
             sources = [
-                {name: value for name, value in source.items() if name not in ("observation", "last_seen_mono", "generation")}
+                {name: value for name, value in source.items() if name not in ("observation", "last_seen_mono", "generation", "_signal_samples")}
                 | {"age": max(0, now - source["last_seen_mono"]),
                    "receiver_coverage": bool((receiver := self.receivers.get(source["serial"])) and receiver.operating),
                    "coverage": bool(receiver and receiver.operating
@@ -478,14 +505,49 @@ class BeaconManager:
                 for source in candidate["sources"].values()
                 if now - source["last_seen_mono"] < DISCOVERY_TTL
             ]
+            sources.sort(key=lambda source: (not source["observation_current"], -source["rssi"], -source["last_seen"]))
+            strongest = next((source for source in sources if source["observation_current"]), None)
+            latest = max(sources, key=lambda source: source["last_seen"]) if sources else None
+            advertised = next((self._advertised_names[(source["address"], source["address_type"])][0]
+                               for source in sorted(sources, key=lambda source: source["last_seen"], reverse=True)
+                               if (source["address"], source["address_type"]) in self._advertised_names), candidate["name"])
+            formats = list(candidate.get("formats", []))
+            if advertised and "Bluetooth advertisement" not in formats:
+                formats.append("Bluetooth advertisement")
+            ring = describe_ring(self, key)
+            visible = key in self.approved or candidate["kind"] in ("ibeacon", "airtag_candidate") or ring["supported"]
+            if ring["supported"] and candidate["kind"] == "broadcast":
+                formats.append("Tile (Home Assistant)")
             result.append({
-                **{name: value for name, value in candidate.items() if name not in ("sources", "last_seen_mono")},
-                "sources": sorted(sources, key=lambda source: source["rssi"], reverse=True),
+                **{name: value for name, value in candidate.items() if name not in ("sources", "last_seen_mono", "_format_seen")},
+                "name": advertised or ring.get("device_name") or "", "formats": formats, "sources": sources,
+                "type_label": "Tile (Home Assistant)" if ring["supported"] and candidate["kind"] == "broadcast" else candidate["type_label"],
+                "picker_visible": visible,
+                "last_rssi": latest["rssi"] if latest else None,
+                "sample_count": sum(source["sample_count"] for source in sources),
+                "rssi_min": min((source["rssi_min"] for source in sources), default=None),
+                "rssi_max": max((source["rssi_max"] for source in sources), default=None),
+                "strongest_current": strongest is not None,
+                "strongest_rssi": strongest["rssi"] if strongest else None,
+                "strongest_receiver": {name: strongest[name] for name in ("source_id", "title")} if strongest else None,
+                **({name: strongest[name] for name in ("distance_m", "distance_unknown_reason", "distance_method", "distance_quality", "distance_below_one_m")}
+                   if strongest else {"distance_m": None, "distance_unknown_reason": "no_current_measurement",
+                                      "distance_method": None, "distance_quality": None, "distance_below_one_m": False}),
+                "identify": {name: latest[name] for name in ("source_id", "window_id", "first_seen", "last_seen", "sample_count", "first_rssi", "last_rssi", "rssi_min", "rssi_max", "delta_db", "window_s")} if latest else None,
                 "age": max(0, now - candidate["last_seen_mono"]), "approved": key in self.approved,
                 "ha_devices": self.approved_devices(key) if key in self.approved else self.ha_devices(candidate["identity"]) if candidate["identity"] else [],
                 "telemetry": self.telemetry(key) if key in self.approved else None,
+                "ring": ring,
             })
-        return sorted(result, key=lambda value: (not value["approved"], value["kind"] != "ibeacon", value["age"]))
+        # Name/scan-response packets from an already represented iBeacon address
+        # enrich that row rather than adding a second generic picker item.
+        known_addresses = {(source["address"], source["address_type"]) for row in result if row["kind"] == "ibeacon"
+                           for source in row["sources"]}
+        result = [row for row in result if row["approved"] or row["kind"] == "ibeacon"
+                  or (row["address"], row["address_type"]) not in known_addresses]
+        return sorted((row for row in result if include_advanced or row["picker_visible"]),
+                      key=lambda value: (not value["approved"], value["strongest_rssi"] is None,
+                                         -(value["strongest_rssi"] or -128), value["age"]))
 
 
 class Beacons:
@@ -799,6 +861,9 @@ class Beacons:
 
     def view(self):
         now = time.monotonic()
+        catalogue = self.manager.catalogue(include_advanced=True)
+        advanced = [row for row in catalogue if not row["picker_visible"]]
+        rings = {row["key"]: row["ring"] for row in catalogue}
         return {
             **self.state, "supported": self.supported,
             "source": self.source, "source_id": self.source_id, "rssi_source": self.rssi_source,
@@ -817,8 +882,9 @@ class Beacons:
             "last_batch_age": max(0, now - self._last_batch_mono) if self._last_batch_mono is not None else None,
             "discovery_remaining_s": max(0, math.ceil(self.state.get("discovery_remaining_s", 0)
                                                        - self._state_transport_age - (now - self._state_mono))) if self._state_mono else 0,
-            "candidates": self.manager.catalogue(),
+            "candidates": [row for row in catalogue if row["picker_visible"]],
+            "advanced_candidates": advanced, "hidden_candidate_count": len(advanced),
             "approved": [{"key": key, **value, "ha_devices": self.manager.approved_devices(key),
-                          "telemetry": self.manager.telemetry(key)}
+                          "telemetry": self.manager.telemetry(key), "ring": rings[key] if key in rings else describe_ring(self.manager, key)}
                          for key, value in self.manager.approved.items()],
         }
