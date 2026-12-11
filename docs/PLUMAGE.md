@@ -446,15 +446,15 @@ stable opaque `plumage:<serial>` receiver identifier, linked to the actual nativ
 Nest device in HA. This identifier is not a Wi-Fi or Bluetooth radio MAC and does
 not depend on optional network metadata. The beacon's real address and raw bytes
 are preserved.
-Only approved iBeacon packets enter that shared Bluetooth stream. It reuses
+Only approved iBeacons and advertisements cryptographically matched to an
+explicitly enrolled private phone enter that shared Bluetooth stream. It reuses
 `BaseHaRemoteScanner`, `bluetooth-data-tools` and HA's pinned `ibeacon-ble`
-parser; required wheels are installed through HA's normal integration dependency
-loader. Manufacturer-name lookup uses packaged data and makes no vendor request.
-This bridge forwards approved iBeacons only; it does not forward private-address
-phone advertisements. Phones with compatible resolvable private addresses use
-HA's existing
+parser. Manufacturer-name lookup uses packaged data and makes no vendor request.
+Private phone identity and presence reuse HA's
 [Private BLE Device](https://www.home-assistant.io/integrations/private_ble_device/)
-workflow with a supporting HA scanner. An AirTag appearing among received
+resolver and coordinator inside Plumage, without creating another integration
+entry. Unknown private-address phone advertisements remain unapproved.
+An AirTag appearing among received
 broadcasts is not a standard iBeacon. Its current broadcast can be explicitly
 monitored by address, but its permanent identity remains unresolved. There is no
 automatic approval or association between different Find My addresses. A company
@@ -755,3 +755,54 @@ Google Wifi BLE receivers can be configured without a Nest using the same
 Plumage discovery and approval view. Their real receiver devices, signed HCI
 RSSI profile and shared native iBeacon enrollment are documented in
 [Shared BLE receivers](BLE_RECEIVERS.md).
+
+## iPhones with private Bluetooth identity
+
+1. Open **Bluetooth beacons** in Plumage and choose **Add iPhone**.
+2. Name the phone. Choose an available pairing receiver if there is more than one,
+   then start pairing. The window lasts 120 seconds; no phone is added yet.
+3. Beside that receiver, open the iPhone's **Settings → Bluetooth**, tap
+   **Plumage iPhone**, and accept the system pairing request.
+4. Plumage receives the new bond's Identity Resolving Key (IRK) privately. When a
+   listening receiver observes a fresh advertisement that resolves with that key,
+   choose **Add to Home Assistant**. If the phone did not supply a key, setup
+   explains that failure and creates no phone device.
+
+Enrollment currently requires a Google Wifi receiver prepared with the optional
+standard BlueZ enrollment service. Nest receivers continue to scan passively;
+no phone pairing is required on each Nest. The enroller pauses only its own
+collector while BlueZ owns its radio, then restores reception on completion,
+cancellation or timeout. Other listening receivers continue observing.
+An unavailable or unprepared enroller cannot start pairing.
+
+The shared Bluetooth beacons entry owns the phone device and its **Bluetooth
+presence** tracker, last-detected timestamp, latest signal, receiver and existing
+observation/calibration entities. The IRK-based opaque identifier stays the same
+when the phone's resolvable private address rotates or another receiver hears it.
+No Apple account, Mac key extraction or additional HA integration is involved.
+Unresolvable addresses and unrelated Apple broadcasts are not linked by guesswork.
+An IRK resolves a Bluetooth address; it is not proof of ownership or authenticated
+radio traffic. Only enroll phones you control through the explicit pairing flow.
+
+Keys are never sent to the browser, put in entity identifiers, emitted as plaintext
+MQTT messages or included in diagnostics. The enroller seals the one-shot result
+with libsodium to a temporary HA public key; HA stores an accepted IRK in its
+private storage. Keep HA backups private because they can contain those keys.
+Existing broker authentication and topic authorization still protect the receiver
+identity; encryption does not independently authenticate a sender.
+Removing the phone approval removes its saved IRK and calibration references.
+
+A phone may stop or slow advertising while asleep. Stable identity does not force
+radio transmissions, make RSSI a precise location, or guarantee immediate departure
+detection. HA's existing private-device coordinator supplies learned availability
+and home/away timing; Plumage separately marks receiver outages unavailable and
+requires new packets after session changes. Last measurements remain historical
+until refreshed. Known-distance calibration follows the enrolled phone across
+address changes, while retaining the particular receiver and RSSI profile scope.
+
+The enrollment exchange follows the pairing approach used by
+[ESPresense](https://espresense.com/guides/enrolling-devices/), using BlueZ's SMP,
+bond store and encrypted-read heart-rate GATT service. It does not implement a
+new pairing protocol. Ordinary iOS iBeacon transmitter apps are not a substitute:
+[Apple documents foreground operation for iBeacon advertising](https://developer.apple.com/documentation/corelocation/turning-an-ios-device-into-an-ibeacon-device).
+AirTag stable-identity work remains separate and is not enabled by this feature.

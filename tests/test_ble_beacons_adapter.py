@@ -157,6 +157,10 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
                 view=Mock(return_value={}),
             )),
             patch.object(beacons, "Store", return_value=self.store),
+            patch.object(sys.modules[f"{beacons.__package__}.private_ble_identity"], "Store", return_value=SimpleNamespace(
+                async_load=AsyncMock(return_value=None), async_save=AsyncMock(), async_delay_save=Mock())),
+            patch.object(sys.modules[f"{beacons.__package__}.private_ble_identity"], "time",
+                         SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.epoch + self.now)),
             patch.object(beacons, "async_get_integration_with_requirements", new=AsyncMock()),
             patch.object(beacons, "async_call_later", return_value=Mock()),
             patch.object(beacons.BeaconManager, "ha_devices", return_value=[]),
@@ -406,6 +410,38 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         await receiver.manager.async_enroll(BEACON_KEY)
         self.bluetooth_manager.received.clear()
         return receiver
+
+    async def test_phone_enrollment_requires_real_match_and_only_approved_rotations_forward(self):
+        receiver, second = await self.receiver(), await self.receiver(2)
+        manager = receiver.manager
+        pending = await manager.async_prepare_phone("Synthetic phone", "0" * 32, "owner")
+        first, rotated, wrong = "40:01:02:0A:C4:A6", "40:02:03:D2:74:CE", "40:00:00:D2:74:CE"
+        item = {**self.batch()["observations"][0], "address": first, "data_hex": "020106"}
+        with self.assertRaises(beacons.HomeAssistantError):
+            await manager.async_enroll_phone(pending["token"], "owner")
+        receiver._receive_batch(self.message(self.batch(observations=[item])))
+        self.assertEqual(self.bluetooth_manager.received, [])
+        device = SimpleNamespace(id="phone-device", name="Synthetic phone", name_by_user=None)
+        registry = SimpleNamespace(async_get_or_create=Mock(return_value=device), async_get_device=Mock(return_value=device))
+        with patch.object(beacons.dr, "async_get", return_value=registry), patch.object(beacons.er, "async_entries_for_device", return_value=[]), patch.object(beacons.er, "async_get", return_value=SimpleNamespace()):
+            result = await manager.async_enroll_phone(pending["token"], "owner")
+        key = result["key"]
+        self.assertTrue(key.startswith("private_ble:"))
+        self.assertTrue(beacons._approval(key, manager.approved[key]))
+        self.assertNotIn("connections", registry.async_get_or_create.call_args.kwargs)
+        self.assertNotIn("0" * 32, json.dumps(self.store.async_save.await_args.args[0]))
+        self.now += 1
+        receiver._receive_batch(self.message(self.batch(sequence=2, observations=[item])))
+        second._receive_batch(self.message(self.batch(observations=[{**item, "address": rotated}])))
+        receiver._receive_batch(self.message(self.batch(sequence=3, observations=[{**item, "address": wrong}])))
+        self.assertEqual(set(manager.approved), {key})
+        self.assertEqual({row.address for row in self.bluetooth_manager.received}, {first, rotated})
+        self.assertEqual({row["address"] for row in manager.observations.records.values()}, {first, rotated})
+        with patch.object(manager, "approved_devices", return_value=[]):
+            phone_rows = [row for row in manager.catalogue() if row["kind"] == "private_ble"]
+        self.assertEqual(len(phone_rows), 1)
+        self.assertEqual(phone_rows[0]["key"], key)
+        self.assertEqual(len(phone_rows[0]["sources"]), 2)
 
     async def test_deliberate_calibration_uses_future_samples_and_keeps_saved_scope_visible(self):
         receiver = await self.approved_receiver()

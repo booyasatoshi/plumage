@@ -2,7 +2,7 @@
 
 Plumage accepts explicit Google Wifi receiver entries in addition to Thaw Nest
 receivers. Both contribute to one in-memory discovery catalogue and the existing
-`plumage.beacons` approval store. Only approved iBeacon advertisements are
+`plumage.beacons` approval store. Only approved iBeacon advertisements and key-matched enrolled-phone packets are
 forwarded through Home Assistant's passive remote Bluetooth scanner API. Home
 Assistant's installed iBeacon Tracker owns devices, entities and presence.
 
@@ -33,8 +33,9 @@ preserving every receiver's scanner source, stable `source_id`, physical area,
 RSSI profile and last-seen time. The native Home Assistant iBeacon parser owns
 its durable identity rules: the current tracker initially includes MAC addresses
 in some identities and applies its own rules for rotating-address beacons.
-Plumage does not rewrite transmitter addresses or claim to resolve rotating
-AirTag, Find My or private phone broadcasts.
+Plumage does not rewrite transmitter addresses or resolve rotating AirTag or
+Find My broadcasts. Explicitly paired private phones use the standard IRK resolver;
+see [iPhone enrollment](PLUMAGE.md#iphones-with-private-bluetooth-identity).
 
 A Google Wifi receiver reports `native_hci_dbm`. Both `rssi_raw` and `rssi_dbm`
 contain the same signed HCI reading, from -127 through 20 dBm. An unavailable

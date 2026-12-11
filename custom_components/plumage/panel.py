@@ -125,6 +125,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_glance_preview)
     websocket_api.async_register_command(hass, ws_glance_try)
     websocket_api.async_register_command(hass, ws_beacons)
+    websocket_api.async_register_command(hass, ws_phones)
 
 
 async def async_show(hass: HomeAssistant, version: str) -> None:
@@ -365,6 +366,44 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
             "domains": DOMAINS,
         },
     )
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "plumage/phones",
+    vol.Required("entry_id"): str,
+    vol.Required("action"): vol.In(["status", "start", "cancel", "enroll"]),
+    vol.Optional("name"): vol.All(str, vol.Length(min=1, max=72)),
+    vol.Optional("source_id"): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Optional("token"): vol.Match(r"^[0-9a-f]{32}$"),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_phones(hass, connection, msg):
+    """Phone setup exposes progress and user actions, never Bluetooth keys."""
+    runtime = _loaded_runtime(hass, connection, msg)
+    if runtime is None:
+        return
+    if not is_beacon_manager(runtime.entry):
+        connection.send_error(msg["id"], "phone_setup_failed", "Open Bluetooth beacons to add an iPhone.")
+        return
+    controller = runtime.beacons.manager.phone_enrollment
+    user_id = connection.user.id
+    try:
+        action = msg["action"]
+        if action == "start":
+            setup = await controller.async_start(msg.get("name", ""), user_id, msg.get("source_id"))
+        elif action == "status":
+            setup = controller.view(user_id, msg.get("token"))
+        elif "token" not in msg:
+            raise HomeAssistantError("Start an iPhone setup before continuing.")
+        elif action == "cancel":
+            setup = await controller.async_cancel(msg["token"], user_id)
+        else:
+            setup = await controller.async_enroll(msg["token"], user_id)
+    except HomeAssistantError as error:
+        connection.send_error(msg["id"], "phone_setup_failed", str(error))
+        return
+    connection.send_result(msg["id"], {"phone_setup": setup, "beacons": runtime.beacons.view()})
 
 
 @websocket_api.websocket_command(

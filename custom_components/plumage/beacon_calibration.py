@@ -24,6 +24,7 @@ class Calibrations:
     def __init__(self):
         self.records = {}
         self.captures = {}
+        self.identity_addresses = {}
 
     def load(self, rows, approved, now):
         if not isinstance(rows, list):
@@ -51,7 +52,8 @@ class Calibrations:
             raise ValueError("Place the tag at a known distance between 0.1 and 30 metres.")
         index = scope(key, receiver.source_id, address, address_type, receiver.rssi_source)
         for other, capture in self.captures.items():
-            if other[:4] == index[:4] and capture["status"] == "collecting":
+            same_private = key in self.identity_addresses and other[:2] == index[:2]
+            if (other[:4] == index[:4] or same_private) and capture["status"] == "collecting":
                 raise ValueError("This receiver is already collecting that calibration.")
         if sum(item["status"] == "collecting" for item in self.captures.values()) >= MAX_CAPTURES:
             raise ValueError("Finish an active calibration before starting another.")
@@ -80,7 +82,11 @@ class Calibrations:
 
     def observe(self, key, receiver, item, observed):
         for index, capture in self.captures.items():
-            if index[:4] != (key, receiver.source_id, item["address"], item["address_type"]) or capture["status"] != "collecting":
+            addresses = self.identity_addresses.get(key)
+            same_private = bool(addresses and index[:2] == (key, receiver.source_id)
+                                and (capture["address"], capture["address_type"]) in addresses
+                                and (item["address"], item["address_type"]) in addresses)
+            if (not same_private and index[:4] != (key, receiver.source_id, item["address"], item["address_type"])) or capture["status"] != "collecting":
                 continue
             if error := self._session_error(capture, receiver):
                 capture.update(status="failed", error=error)
@@ -134,10 +140,12 @@ class Calibrations:
                 if item["key"] in approved][:MAX_REFERENCES]
 
     @staticmethod
-    def estimate(record, sample, receiver, now):
+    def estimate(record, sample, receiver, now, identity_addresses=None):
         if (receiver is None or not receiver.operating or sample.get("observed_mono") is None
                 or receiver.source_id != record["source_id"] or sample.get("source_id") != record["source_id"]
-                or sample.get("address") != record["address"]
+                or (sample.get("address") != record["address"]
+                    and (identity_addresses is None or (record["address"], record["address_type"]) not in identity_addresses
+                         or (sample.get("address"), sample.get("address_type")) not in identity_addresses))
                 or not 0 <= now - sample["observed_mono"] <= 15
                 or sample.get("generation") != receiver._generation
                 or sample.get("address_type") != record["address_type"]
@@ -150,19 +158,25 @@ class Calibrations:
         if not 0.05 <= metres <= 100:
             return None
         return {"distance_m": round(metres, 2), "source_id": record["source_id"], "title": receiver.entry.title,
-                "address": record["address"], "address_type": record["address_type"], "rssi_source": record["rssi_source"],
+                "address": sample["address"], "address_type": sample["address_type"], "rssi_source": record["rssi_source"],
+                "reference_address": record["address"], "reference_address_type": record["address_type"],
                 "method": "known_distance_log_model", "quality": "rough_estimate",
                 "reference_m": record["reference_m"], "reference_rssi": record["reference_rssi"],
                 "path_loss_exponent": record["path_loss_exponent"]}
 
     def view(self, key, observations, receivers, now, address=None):
         records, estimates = [], []
+        addresses = self.identity_addresses.get(key)
         for index, record in self.records.items():
             if index[0] != key or address is not None and index[2] != address:
                 continue
-            sample = observations.get((key, record["address"], record["source_id"]))
+            samples = [sample for sample_index, sample in observations.items() if sample_index[0] == key
+                       and sample["source_id"] == record["source_id"]
+                       and ((sample["address"], sample.get("address_type")) in addresses if addresses is not None
+                            else sample["address"] == record["address"])]
+            sample = max(samples, key=lambda item: item.get("observed_mono") or -1) if samples else None
             receiver = receivers.get(record["source_id"])
-            estimate = self.estimate(record, sample, receiver, now) if sample else None
+            estimate = self.estimate(record, sample, receiver, now, addresses) if sample else None
             records.append({**{name: value for name, value in record.items() if name != "key"}, "applicable": estimate is not None})
             if estimate:
                 estimates.append((sample["observed_mono"], estimate))
@@ -179,4 +193,5 @@ class Calibrations:
                   "calibrated" if estimate else "waiting_for_observation" if records else "not_calibrated")
         return {"status": status, "records": records, "captures": captures, "estimate": estimate,
                 "window_s": WINDOW_SECONDS, "min_samples": MIN_SAMPLES, "min_span_s": MIN_SPAN_SECONDS,
-                "reference_min_m": 0.1, "reference_max_m": 30}
+                "reference_min_m": 0.1, "reference_max_m": 30,
+                "identity_scope": "private_identity_and_receiver" if addresses is not None else "advertiser_address_and_receiver"}

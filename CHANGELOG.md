@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.0
+
+- Add explicit iPhone pairing in the shared Bluetooth beacons view, with a bounded
+  capable-receiver window and fresh identity-match proof before creating a device.
+- Recognize enrolled phones across resolvable address changes using Home Assistant
+  libraries, with native presence timing, receiver/RSSI observations and calibration
+  continuity on one stable Plumage device. No extra HA integration is needed.
+- Keep identity keys private with sealed one-shot transport and private HA storage;
+  restore receiver scanning automatically when enrollment ends. Existing beacon
+  approvals, device/entity IDs, names and calibration settings are preserved.
+
 ## 1.12.0
 
 - Put approved beacon devices and Plumage observation entities under one shared
