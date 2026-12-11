@@ -34,7 +34,7 @@ jobs:
           import json
           from pathlib import Path
           component = Path('custom_components/plumage')
-          for path in [Path('migrate_config.py'), *Path('tools').glob('*.py'), *component.rglob('*.py')]:
+          for path in [Path('migrate_config.py'), *Path('tools').rglob('*.py'), *component.rglob('*.py')]:
               ast.parse(path.read_text(), filename=str(path))
           for path in [Path('hacs.json'), *component.rglob('*.json')]:
               json.loads(path.read_text())

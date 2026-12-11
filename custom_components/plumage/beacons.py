@@ -33,6 +33,8 @@ from .beacon_picker import FORMATS, LABELS, PRIORITY, distance, findmy_kind, obs
 from .beacon_actions import describe as describe_ring
 from .beacon_calibration import Calibrations, WINDOW_SECONDS
 from .beacon_service import shared_entry
+from .private_ble_identity import PrivatePhones, valid_phone_id
+from .phone_enrollment import PhoneEnrollment
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -42,7 +44,7 @@ _TOKEN = re.compile(r"[0-9a-f]{32}\Z")
 _HEX = re.compile(r"(?:[0-9a-fA-F]{2}){0,31}\Z")
 _STATUSES = {"disabled", "starting", "scanning", "paused", "unavailable"}
 _REASONS = {None, "physical_sensors", "matter_commissioning", "boot_opt_in_required", "unsupported_hardware",
-            "ownership_failed", "unsupported_firmware", "radio_error"}
+            "ownership_failed", "unsupported_firmware", "radio_error", "enrollment"}
 MAX_BATCH_BYTES = 64 * 1024
 MAX_OBSERVATIONS = 128
 MAX_CANDIDATES = 80
@@ -122,6 +124,9 @@ def _object(payload, maximum=MAX_BATCH_BYTES):
 def _approval(key, value):
     if not isinstance(key, str) or not isinstance(value, dict):
         return False
+    if value.get("kind") == "private_ble":
+        return (valid_phone_id(value.get("phone_id")) and key == f"private_ble:{value['phone_id']}"
+                and value.get("identity_scope") == "irk" and value.get("identity") is None)
     if value.get("kind") == "broadcast":
         address = value.get("address")
         return (isinstance(address, str) and _ADDRESS.fullmatch(address) is not None
@@ -177,6 +182,8 @@ class BeaconManager:
         self.calibrations = Calibrations()
         self._calibration_timers = {}
         self.service_entry = None
+        self.phones = PrivatePhones(hass)
+        self.phone_enrollment = PhoneEnrollment(self)
 
     def owner_entry(self):
         entry = self.service_entry or shared_entry(self.hass)
@@ -189,9 +196,11 @@ class BeaconManager:
         advanced = [row for row in catalogue if not row["picker_visible"]]
         rings = {row["key"]: row["ring"] for row in catalogue}
         return {"candidates": [row for row in catalogue if row["picker_visible"]],
+                "private_identity": self.phones.view(),
                 "advanced_candidates": advanced, "hidden_candidate_count": len(advanced),
                 "approved": [{"key": key, **value, "ha_devices": self.approved_devices(key),
                               "telemetry": self.telemetry(key), "calibration": self.calibration(key),
+                              "private_identity": self.phones.view(value["phone_id"]) if value.get("kind") == "private_ble" else None,
                               "ring": rings[key] if key in rings else describe_ring(self, key)}
                              for key, value in self.approved.items()]}
 
@@ -220,6 +229,8 @@ class BeaconManager:
             if isinstance(saved, dict):
                 self.observations.load(saved.get("observations"), self.approved, time.time())
                 self.calibrations.load(saved.get("calibrations"), self.approved, time.time())
+            await self.phones.async_load(self.approved)
+            self._sync_phone_calibrations()
             try:
                 await async_get_integration_with_requirements(self.hass, "ibeacon")
                 from bluetooth_data_tools import parse_advertisement_data_bytes
@@ -244,6 +255,7 @@ class BeaconManager:
     def _save_observations(self, _now):
         self._observation_save = None
         self._store.async_delay_save(self._data_to_save, 0)
+        self.phones.save_later()
 
     @callback
     def listen(self, listener):
@@ -266,12 +278,17 @@ class BeaconManager:
             listener()
 
     def telemetry(self, key, address=None):
+        if self.approved.get(key, {}).get("kind") == "private_ble":
+            address = None
         result = self.observations.view(key, {receiver.source_id: receiver for receiver in self.receivers.values()},
                                         time.monotonic(), time.time(), address)
         result["calibration"] = self.calibration(key, address)
         return result
 
     def calibration(self, key, address=None):
+        if self.approved.get(key, {}).get("kind") == "private_ble":
+            address = None
+        self._sync_phone_calibrations()
         receivers = {receiver.source_id: receiver for receiver in self.receivers.values()}
         now = time.monotonic()
         result = self.calibrations.view(key, self.observations.records, receivers, now, address)
@@ -296,6 +313,54 @@ class BeaconManager:
                 present.add(identity)
         result["sources"] = sorted(sources, key=lambda source: (not source["can_start"], source["title"]))
         return result
+
+    def _sync_phone_calibrations(self):
+        for row in self.calibrations.records.values():
+            approval = self.approved.get(row["key"], {})
+            if approval.get("kind") == "private_ble" and row["address_type"] == "random":
+                self.phones.remember_reference(approval["phone_id"], row["address"], row["created_at"])
+        self.phones.pinned_addresses = {(self.approved[row["key"]]["phone_id"], row["address"])
+                                       for row in self.calibrations.records.values()
+                                       if self.approved.get(row["key"], {}).get("kind") == "private_ble"}
+        self.calibrations.identity_addresses = {key: self.phones.addresses(value["phone_id"])
+                                                for key, value in self.approved.items() if value.get("kind") == "private_ble"}
+
+    async def async_prepare_phone(self, name, irk, user_id):
+        self.owner_entry()
+        return self.phones.prepare(name, irk, user_id)
+
+    def phone_status(self, token, user_id):
+        return self.phones.pending_view(token, user_id)
+
+    def cancel_phone(self, token, user_id):
+        self.phones.cancel(token, user_id)
+
+    async def async_enroll_phone(self, token, user_id):
+        async with self._enrollment_lock:
+            owner = self.owner_entry()
+            identifier, name = await self.phones.async_commit(token, user_id)
+            key = f"private_ble:{identifier}"
+            approval = {"kind": "private_ble", "phone_id": identifier, "name": name,
+                        "type_label": "Private Bluetooth phone", "identity_scope": "irk",
+                        "identity": None, "approved_at": time.time()}
+            registry = dr.async_get(self.hass)
+            device = None
+            try:
+                device = registry.async_get_or_create(
+                    config_entry_id=owner.entry_id, identifiers={(DOMAIN, self.monitor_identifier(approval))},
+                    name=name, model="Private Bluetooth phone",
+                )
+                self.approved[key] = approval
+                await self._store.async_save(self._data_to_save())
+            except Exception:
+                self.approved.pop(key, None)
+                await self.phones.async_forget(identifier)
+                if device is not None:
+                    registry.async_remove_device(device.id)
+                raise HomeAssistantError("The phone could not be added. Review Home Assistant's integration status before trying again.") from None
+            self._notify(None)
+            return {"key": key, "name": name, "ha_devices": self.approved_devices(key),
+                    "private_identity": self.phones.view(identifier)}
 
     def _calibration_scope(self, key, source_id, address, address_type):
         if key not in self.approved:
@@ -348,7 +413,7 @@ class BeaconManager:
             if identity is None:
                 device = registry.async_get_device(identifiers={(DOMAIN, self.monitor_identifier(approval))})
                 if device:
-                    result.append((key, device, approval["address"]))
+                    result.append((key, device, None if approval.get("kind") == "private_ble" else approval["address"]))
                 continue
             stem = f"{identity['uuid']}_{identity['major']}_{identity['minor']}"
             for device in registry.devices.values():
@@ -364,6 +429,8 @@ class BeaconManager:
 
     @staticmethod
     def monitor_identifier(approval):
+        if approval.get("kind") == "private_ble":
+            return f"private_ble:{approval['phone_id']}"
         return f"observed_beacon:{approval['address_type']}:{approval['address']}"
 
     def approved_devices(self, key):
@@ -404,6 +471,9 @@ class BeaconManager:
         apple = manufacturer_data.get(0x004C, b"")
         beacon = self._parser.parse(info) if len(apple) >= 2 else None
         seen = time.time() - max(0, time.monotonic() - observed_mono)
+        phone_id = self.phones.observe(observation, receiver, observed_mono, seen)
+        if phone_id is not None and f"private_ble:{phone_id}" not in self.approved:
+            phone_id = None
         advertiser = observation["address"], observation["address_type"]
         if local_name:
             self._advertised_names[advertiser] = (_name(local_name), observed_mono)
@@ -412,7 +482,11 @@ class BeaconManager:
                     existing["name"] = _name(local_name)
         advertised_name = _name(local_name) or self._advertised_names.get(advertiser, ("", 0))[0]
         identity = None
-        if beacon is not None:
+        if phone_id is not None:
+            key = f"private_ble:{phone_id}"
+            kind, label = "private_ble", "Private Bluetooth phone"
+            advertised_name = self.approved[key]["name"]
+        elif beacon is not None:
             identity = {"uuid": str(beacon.uuid).lower(), "major": beacon.major, "minor": beacon.minor}
             key = f"ibeacon:{identity['uuid']}:{identity['major']}:{identity['minor']}"
             kind, label = "ibeacon", "iBeacon"
@@ -424,8 +498,12 @@ class BeaconManager:
         if selected and selected.get("kind") == "broadcast" and selected["address_type"] != observation["address_type"]:
             return
         if key in self.approved and self.approved[key].get("kind") != "broadcast":
+            self._sync_phone_calibrations()
             self.calibrations.observe(key, receiver, observation, observed_mono)
-            receiver.forward(observation, observed_mono)
+            if phone_id:
+                receiver.forward_private(observation, observed_mono)
+            else:
+                receiver.forward(observation, observed_mono)
             if self.observations.observe(key, receiver, observation, observed_mono, time.monotonic(), time.time()):
                 if self._observation_save is None:
                     self._store.async_delay_save(self._data_to_save, 30)
@@ -527,7 +605,7 @@ class BeaconManager:
         self.owner_entry()
         candidate = self.candidates.get(key)
         if candidate is None or candidate["kind"] != "ibeacon" or not candidate["identity"]:
-            raise HomeAssistantError("Only a recognized iBeacon can be approved. Rotating broadcasts need an existing Home Assistant identity integration.")
+            raise HomeAssistantError("Choose an iBeacon here. Use Add iPhone for compatible phones, or add other broadcasts by their observed address.")
         if self.backend_error or self.compat.error:
             raise HomeAssistantError(self.backend_error or self.compat.error)
         if not self.compat.ready:
@@ -583,6 +661,8 @@ class BeaconManager:
                 for device in devices]
 
     async def async_forget(self, key):
+        if self.approved.get(key, {}).get("kind") == "private_ble":
+            await self.phones.async_forget(self.approved[key]["phone_id"])
         self.approved.pop(key, None)
         self.observations.forget(key)
         self.calibrations.clear(key)
@@ -591,6 +671,7 @@ class BeaconManager:
                 self._calibration_timers.pop(index)()
         await self._store.async_save(self._data_to_save())
         self.candidates.pop(key, None)
+        self._notify(None)
 
     def ignore(self, key):
         if key in self.approved:
@@ -664,11 +745,12 @@ class BeaconManager:
                 "age": max(0, now - candidate["last_seen_mono"]), "approved": key in self.approved,
                 "ha_devices": self.approved_devices(key) if key in self.approved else self.ha_devices(candidate["identity"]) if candidate["identity"] else [],
                 "telemetry": self.telemetry(key) if key in self.approved else None,
+                "private_identity": self.phones.view(candidate["key"].split(":", 1)[1]) if candidate["kind"] == "private_ble" else None,
                 "ring": ring,
             })
         # Name/scan-response packets from an already represented iBeacon address
         # enrich that row rather than adding a second generic picker item.
-        known_addresses = {(source["address"], source["address_type"]) for row in result if row["kind"] == "ibeacon"
+        known_addresses = {(source["address"], source["address_type"]) for row in result if row["kind"] in ("ibeacon", "private_ble")
                            for source in row["sources"]}
         result = [row for row in result if row["approved"] or row["kind"] == "ibeacon"
                   or (row["address"], row["address_type"]) not in known_addresses]
@@ -719,6 +801,7 @@ class Beacons:
                                     ("beacons/advertisements", self._receive_batch),
                                     ("availability", self._availability)):
                 self._unsubscribe.append(await mqtt.async_subscribe(self.hass, f"{self.base}/{suffix}", handler))
+            await self.manager.phone_enrollment.async_attach(self)
             self._ensure_scanner()
         except (Exception, asyncio.CancelledError):
             self.stop()
@@ -726,6 +809,7 @@ class Beacons:
 
     @callback
     def stop(self):
+        self.manager.phone_enrollment.detach(self)
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe.clear()
@@ -749,6 +833,7 @@ class Beacons:
     def connected(self, connected):
         self._connected = connected
         if not connected:
+            self.manager.phone_enrollment.disconnected(self)
             self._command_token = None
             self._invalid = True
         self._ensure_scanner()
@@ -845,8 +930,16 @@ class Beacons:
 
     @callback
     def forward(self, observation, observed_mono):
+        self._forward(observation, observed_mono, require_ibeacon=True)
+
+    @callback
+    def forward_private(self, observation, observed_mono):
+        """Only the IRK-matched approved phone path calls this native feed."""
+        self._forward(observation, observed_mono, require_ibeacon=False)
+
+    def _forward(self, observation, observed_mono, *, require_ibeacon):
         self._ensure_scanner()
-        if self._scanner is None or not self.operating or not self.manager.compat.ready:
+        if self._scanner is None or not self.operating or require_ibeacon and not self.manager.compat.ready:
             return
         from bluetooth_data_tools import monotonic_time_coarse
 
@@ -862,6 +955,8 @@ class Beacons:
     def _availability(self, message):
         if message.payload in ("online", "offline", b"online", b"offline"):
             self._online = message.payload in ("online", b"online")
+            if not self._online:
+                self.manager.phone_enrollment.disconnected(self)
             self._ensure_scanner()
 
     @callback

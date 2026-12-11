@@ -120,6 +120,17 @@ AirTag's durable identity remains unresolved: when its address rotates, the new
 address is not automatically associated with the saved HA device. No room or
 location estimator is included.
 
+For an iPhone, choose **Add iPhone** in the shared beacon view. A prepared
+pairing receiver opens a two-minute Bluetooth pairing window. Pair from the
+phone's Bluetooth settings, then wait for a real identity-matched advertisement
+before choosing **Add to Home Assistant**. Plumage uses Home Assistant's existing
+private-BLE resolver and presence coordinator without adding another integration.
+Its private key joins rotating addresses to one HA device across receivers;
+unknown phones are not enrolled. Some iOS versions do not share an identity key,
+and a sleeping phone may advertise irregularly. Setup reports those limits rather
+than treating pairing or an old observation as current presence.
+See [iPhone enrollment](docs/PLUMAGE.md#iphones-with-private-bluetooth-identity).
+
 You can explicitly record a known-distance RSSI calibration for rough distance
 estimates, including a Find My broadcast, on a particular receiver. The saved
 reference applies to that same address, address type and receiver RSSI profile;

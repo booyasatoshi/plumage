@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Private phone enrollment 1.13.0
+
+The shared beacon entry adds standard BlueZ iPhone pairing through a prepared
+receiver, private IRK storage and stable cross-receiver recognition using HA's
+existing resolver/coordinator. Setup requires a fresh real resolved packet before
+approval and does not enroll arbitrary Apple broadcasts. Existing beacon devices,
+entity IDs, names and calibrations remain unchanged. Sleeping-phone broadcast gaps
+remain explicit; no room/location accuracy is claimed.
+
 ## Shared beacon ownership 1.12.0
 
 Approved beacon observations are owned by one **Bluetooth beacons** config entry.

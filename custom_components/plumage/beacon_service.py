@@ -16,7 +16,7 @@ from .const import DOMAIN
 ROLE = "beacons"
 UNIQUE_ID = "bluetooth_beacons"
 TITLE = "Bluetooth beacons"
-PLATFORMS = ["sensor", "binary_sensor"]
+PLATFORMS = ["sensor", "binary_sensor", "device_tracker"]
 
 
 def is_beacon_manager(entry):
@@ -62,7 +62,7 @@ def migrate_registry(hass, entry, manager):
 
     moved_devices = 0
     for approval in manager.approved.values():
-        if approval.get("kind") != "broadcast":
+        if approval.get("kind") not in ("broadcast", "private_ble"):
             continue  # Native iBeacon Tracker keeps its own physical device.
         identifier = (DOMAIN, manager.monitor_identifier(approval))
         device = devices.async_get_device(identifiers={identifier})
@@ -71,7 +71,7 @@ def migrate_registry(hass, entry, manager):
             # owner was deleted; restore the same scoped registry identity.
             devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={identifier},
                                         name=approval.get("name") or approval.get("type_label") or "Bluetooth beacon",
-                                        model="Observed advertiser address")
+                                        model="Private Bluetooth phone" if approval.get("kind") == "private_ble" else "Observed advertiser address")
             continue
         if getattr(device, "config_entry_id", None) != entry.entry_id:
             devices.async_update_device(device.id, new_config_entry_id=entry.entry_id, new_config_subentry_id=None)
@@ -118,4 +118,5 @@ class BeaconService:
     @callback
     def async_stop(self):
         if self.manager.service_entry is self.entry:
+            self.manager.phone_enrollment.stop()
             self.manager.service_entry = None

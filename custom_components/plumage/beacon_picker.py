@@ -6,11 +6,11 @@ from uuid import uuid4
 
 WINDOW_SECONDS = 120
 MAX_SIGNAL_SAMPLES = 120
-PRIORITY = {"broadcast": 0, "findmy_candidate": 1, "airtag_candidate": 2, "ibeacon": 3}
+PRIORITY = {"broadcast": 0, "findmy_candidate": 1, "airtag_candidate": 2, "ibeacon": 3, "private_ble": 4}
 LABELS = {"broadcast": "Bluetooth broadcast", "findmy_candidate": "Apple Find My device",
-          "airtag_candidate": "Possible Find My tag", "ibeacon": "iBeacon"}
+          "airtag_candidate": "Possible Find My tag", "ibeacon": "iBeacon", "private_ble": "Private Bluetooth phone"}
 FORMATS = {"broadcast": "Bluetooth advertisement", "findmy_candidate": "Find My",
-           "airtag_candidate": "Find My tag-class", "ibeacon": "iBeacon"}
+           "airtag_candidate": "Find My tag-class", "ibeacon": "iBeacon", "private_ble": "IRK-resolved Bluetooth"}
 
 
 def observed_key(address, address_type, approved):

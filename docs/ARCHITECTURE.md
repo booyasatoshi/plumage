@@ -495,3 +495,22 @@ does not restrict the named glyphs a new visual package can supply. The local
 source and versioned package definitions are authoritative for the described
 behavior. Known physical limits are recorded in the
 [README](../README.md#what-thaw-contributes).
+
+## Private phone identity and enrollment
+
+`private_ble_identity.py` uses HA's released `bluetooth-data-tools` RPA resolver.
+Keys remain in memory during setup and enter a private HA Store only after a
+fresh, real receiver packet matches. Approval IDs are random opaque UUIDs,
+independent of the IRK and advertiser MAC. `device_tracker.py` attaches HA's
+native private-device coordinator to the Plumage-owned device; no separate
+private-BLE configuration entry or custom away timer is created. Existing native
+iBeacon devices, approvals and calibrations are preserved.
+
+`phone_enrollment.py` runs an HA-user-bound, expiring enrollment session against
+one configured capable enroller. Nonretained commands and SealedBox results bind
+to receiver identity, fresh capability token, process boot and session IDs.
+Capability reports, retained packets and bond completion cannot create presence.
+Only a fresh resolved broadcast enables final approval. The optional receiver
+helper uses standard BlueZ and a bounded exclusive lease, restoring the passive
+collector after success, cancellation, timeout or supervisor restart.
+PyNaCl/libsodium supplies key transport encryption; it is not a new BLE stack.

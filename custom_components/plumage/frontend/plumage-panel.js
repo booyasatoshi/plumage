@@ -2662,6 +2662,17 @@ class PlumagePanel extends HTMLElement {
     this._beaconStatusAt = new Map();
     this._beaconSelected = null;
     this._beaconReceiver = null;
+    this._phoneOpen = false;
+    this._phoneSetup = null;
+    this._phoneBusy = false;
+    this._phonePolling = false;
+    this._phoneRequest = 0;
+    this._phoneEntryId = null;
+    this._phoneName = "iPhone";
+    this._phoneSource = null;
+    this._phoneNotice = "";
+    this._phoneEpoch = 0;
+    this._phoneStatusAt = 0;
     this._beaconIdentify = null;
     this._entryLink = () => this._followEntryLink();
     this._pointerReleased = () => {
@@ -2817,7 +2828,10 @@ class PlumagePanel extends HTMLElement {
     document.addEventListener("pointerup", this._pointerReleased, true);
     document.addEventListener("pointercancel", this._pointerReleased, true);
     window.addEventListener("blur", this._windowBlurred);
-    this._statusTimer = setInterval(() => this._pollStatus(), 2000);
+    this._statusTimer = setInterval(() => {
+      this._pollStatus();
+      this._pollPhoneSetup();
+    }, 2000);
     this._firmwareTimer = setInterval(() => {
       this._refreshFirmwareProgress();
       this._refreshBeacons();
@@ -2826,6 +2840,7 @@ class PlumagePanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._closePhoneSetup(false);
     clearInterval(this._statusTimer);
     clearInterval(this._firmwareTimer);
     document.removeEventListener("visibilitychange", this._statusVisible);
@@ -3023,6 +3038,7 @@ class PlumagePanel extends HTMLElement {
 
   _reset(keepSelection = false) {
     const t = this._current;
+    if (this._phoneOpen && this._phoneEntryId !== t?.entry_id) this._closePhoneSetup(false);
     if (this._isBeaconManager(t)) {
       this._tab = "device";
       this._draft = null;
@@ -5569,6 +5585,161 @@ class PlumagePanel extends HTMLElement {
     return `<div class="deck beacon-manager-workspace">${this._beaconsSection()}</div>`;
   }
 
+  _phoneSetupView(view) {
+    const stages = ["starting", "advertising", "pairing", "waiting_for_match", "matched", "added", "error", "expired", "cancelled"];
+    const session = view?.session;
+    return {
+      available: view?.available === true,
+      enrollers: (Array.isArray(view?.enrollers) ? view.enrollers : []).filter((item) => typeof item.source_id === "string").map((item) => ({
+        source_id: item.source_id, title: typeof item.title === "string" ? item.title : "Pairing receiver",
+        available: item.available === true, status: typeof item.status === "string" ? item.status : "unavailable",
+      })),
+      session: session && typeof session.token === "string" ? {
+        token: session.token, name: typeof session.name === "string" ? session.name : "iPhone",
+        status: stages.includes(session.status) ? session.status : "error",
+        expires_at: Number.isFinite(session.expires_at) ? session.expires_at : null,
+        last_seen: Number.isFinite(session.last_seen) ? session.last_seen : null,
+        error: typeof session.error === "string" ? session.error : null,
+        receiver: session.receiver && typeof session.receiver.source_id === "string"
+          ? { source_id: session.receiver.source_id, title: typeof session.receiver.title === "string" ? session.receiver.title : "Pairing receiver" } : null,
+        ha_devices: (Array.isArray(session.ha_devices) ? session.ha_devices : []).filter((device) => typeof device.id === "string" && device.id)
+          .map((device) => ({ id: device.id, name: typeof device.name === "string" ? device.name : "iPhone" })),
+      } : null,
+    };
+  }
+
+  _phoneSessionActive(session = this._phoneSetup?.session) {
+    return ["starting", "advertising", "pairing", "waiting_for_match", "matched"].includes(session?.status);
+  }
+
+  _openPhoneSetup() {
+    if (!this._isBeaconManager()) return;
+    if (this._phoneOpen) return;
+    this._phoneEpoch += 1;
+    this._phoneOpen = true;
+    this._phoneEntryId = this._current.entry_id;
+    this._phoneSetup = null;
+    this._phoneNotice = "";
+    this._phoneSource = null;
+    this._render();
+    this._phoneAction("status");
+  }
+
+  _cancelPhoneSession(entryId, token) {
+    if (entryId && token) this._hass?.callWS({ type: "plumage/phones", entry_id: entryId, action: "cancel", token }).catch(() => {});
+  }
+
+  _closePhoneSetup(render = true) {
+    const session = this._phoneSetup?.session;
+    if (session?.status !== "added") this._cancelPhoneSession(this._phoneEntryId, session?.token);
+    this._phoneEpoch += 1;
+    this._phoneOpen = false;
+    this._phoneSetup = null;
+    this._phoneBusy = false;
+    this._phonePolling = false;
+    this._phoneEntryId = null;
+    this._phoneName = "iPhone";
+    this._phoneSource = null;
+    this._phoneNotice = "";
+    if (render) this._render();
+  }
+
+  _pollPhoneSetup() {
+    if (!this._phoneOpen || (this._phoneSetup?.session && !this._phoneSessionActive()) || this._phoneBusy || this._phonePolling || document.hidden
+      || this._hass?.connection?.connected === false || this._current?.entry_id !== this._phoneEntryId
+      || Date.now() - this._phoneStatusAt < 1800) return;
+    this._phoneAction("status");
+  }
+
+  async _phoneAction(action) {
+    if (!this._phoneOpen || this._current?.entry_id !== this._phoneEntryId
+      || this._phoneBusy || action === "status" && this._phonePolling) return;
+    const entryId = this._phoneEntryId, epoch = this._phoneEpoch;
+    const token = this._phoneSetup?.session?.token;
+    const enrollers = (this._phoneSetup?.enrollers || []).filter((item) => item.available);
+    const enroller = enrollers.find((item) => item.source_id === this._phoneSource) || enrollers[0];
+    const name = this._phoneName.trim();
+    if (action === "start" && (!name || !this._phoneSetup?.available || !enroller)) return;
+    if (["enroll", "cancel"].includes(action) && !token) return;
+    if (action === "enroll" && this._phoneSetup.session.status !== "matched") return;
+    const request = ++this._phoneRequest;
+    if (action === "status") this._phonePolling = true;
+    else this._phoneBusy = true;
+    this._phoneNotice = "";
+    this._phoneStatusAt = Date.now();
+    if (action !== "status") this._refreshBeacons();
+    try {
+      const result = await this._hass.callWS({ type: "plumage/phones", entry_id: entryId, action,
+        ...(action === "start" ? { name, source_id: enroller.source_id } : token ? { token } : {}) });
+      const view = this._phoneSetupView(result.phone_setup);
+      if (epoch !== this._phoneEpoch || !this._phoneOpen) {
+        if (action === "start") this._cancelPhoneSession(entryId, view.session?.token);
+        return;
+      }
+      if (request !== this._phoneRequest) return;
+      this._phoneSetup = view;
+      if (action === "cancel") this._phoneSetup.session = null;
+      if (result.beacons && this._current?.entry_id === entryId) {
+        this._current.beacons = result.beacons;
+        this._beaconStatusAt.set(entryId, Date.now());
+      }
+    } catch (_) {
+      if (epoch === this._phoneEpoch && request === this._phoneRequest) this._phoneNotice = "The iPhone setup request could not be completed. Check the receiver and try again.";
+    } finally {
+      if (epoch === this._phoneEpoch) {
+        if (action === "status") this._phonePolling = false;
+        else this._phoneBusy = false;
+        if (request === this._phoneRequest) this._refreshBeacons();
+      }
+    }
+  }
+
+  _phoneSetupForm() {
+    const setup = this._phoneSetup, session = setup?.session;
+    const enrollers = (setup?.enrollers || []).filter((item) => item.available);
+    const selected = enrollers.find((item) => item.source_id === this._phoneSource) || enrollers[0];
+    const remaining = Number.isFinite(session?.expires_at) ? Math.max(0, Math.ceil(session.expires_at - Date.now() / 1000)) : null;
+    const active = this._phoneSessionActive(session);
+    const pairing = ["starting", "advertising", "pairing"].includes(session?.status);
+    const ended = active && remaining === 0;
+    const disconnected = this._hass?.connection?.connected === false;
+    const status = {
+      starting: "Starting the pairing receiver…", advertising: "Waiting for your iPhone to pair.",
+      pairing: "Pairing is in progress. Accept the pairing request on your iPhone.",
+      waiting_for_match: "Pairing accepted. Waiting for a private Bluetooth broadcast to match this phone.",
+      matched: "A fresh Bluetooth broadcast matched this phone’s private identity.", added: "iPhone added to Home Assistant.",
+      expired: "The pairing window expired. Start again when your iPhone is ready.",
+      cancelled: "Pairing cancelled.", error: "The receiver could not complete iPhone pairing.",
+    };
+    const button = (action, label, disabled = false) => `<button class="btn ghost" data-act="phone-action" data-phone-action="${action}"${disabled || this._phoneBusy ? " disabled" : ""}>${label}</button>`;
+    return `<div class="phone-setup"><div class="beacon-heading"><h3>Add iPhone</h3><button class="btn text" data-act="phone-close">${session?.status === "added" ? "Done" : "Close"}</button></div>
+      <p class="muted small">Pair your own iPhone once to recognize its private Bluetooth identity across address changes. No Apple account, key entry or additional integration is needed.</p>
+      ${this._phoneNotice ? `<p class="badtext small" role="status">${esc(this._phoneNotice)}</p>` : ""}
+      ${!session ? `${!setup ? '<p class="muted small">Checking pairing receivers…</p>' : ""}
+        <div class="phone-setup-fields"><label class="field"><span>Phone name</span><input type="text" maxlength="64" value="${esc(this._phoneName)}" data-input="phone-name" autocomplete="off"></label>
+        ${enrollers.length > 1 ? `<label class="field"><span>Pairing receiver</span><select class="pick wide" data-input="phone-source">${enrollers.map((item) => `<option value="${esc(item.source_id)}"${item === selected ? " selected" : ""}>${esc(item.title)}</option>`).join("")}</select></label>` : ""}</div>
+        ${selected ? `<p class="muted small">Pairing receiver: ${esc(selected.title)}. The pairing window lasts 120 seconds.</p>` : setup ? '<p class="muted small">A pairing-capable receiver is required. Passive Bluetooth listeners can receive this phone after enrollment, but cannot pair it.</p>' : ""}
+        <div class="actions">${button("start", "Start pairing", !setup?.available || !selected || !this._phoneName.trim() || disconnected)}${setup && !selected ? button("status", "Check receiver availability", disconnected) : ""}</div>`
+        : `<p class="small" role="status">${esc(ended ? "The setup window ended. Waiting for the receiver’s final status." : status[session.status] || status.error)}</p>
+          ${session.error ? `<p class="badtext small">${esc(session.error)}</p>` : ""}
+          ${active ? `${pairing ? '<p class="small">On your iPhone, open <strong>Settings → Bluetooth</strong>, tap <strong>Plumage iPhone</strong>, and accept the system pairing request.</p>' : '<p class="small">Pairing completed. Keep the phone near a listening receiver while Plumage waits for a fresh matching broadcast.</p>'}
+            ${session.receiver?.title ? `<p class="muted small">Pairing receiver: ${esc(session.receiver.title)}.</p>` : ""}
+            ${remaining !== null ? `<p class="muted small">${pairing ? "Pairing" : "Recognition"} window: ${remaining}s remaining.</p>` : ""}
+            ${disconnected ? '<p class="muted small">Home Assistant is disconnected. The receiver’s pairing window closes automatically.</p>' : ""}` : ""}
+          ${session.status === "matched" ? `<div class="actions">${button("enroll", "Add to Home Assistant", ended || disconnected)}${button("cancel", "Cancel")}</div>`
+            : active ? `<div class="actions">${button("cancel", "Cancel pairing")}</div>`
+            : session.status !== "added" ? `<div class="actions">${button("cancel", "Start again")}</div>` : ""}
+          ${session.status === "added" ? session.ha_devices?.length ? `<div class="actions">${session.ha_devices.map((device) => `<a class="btn ghost" href="/config/devices/device/${esc(device.id)}" data-act="nav" data-href="/config/devices/device/${esc(device.id)}">Open Home Assistant device</a>`).join("")}</div>` : '<p class="muted small">Waiting for Home Assistant device details.</p>' : ""}`}
+      <p class="muted small">Matching observations from any Plumage receiver update the same Home Assistant device. Locked phones may broadcast irregularly, so reception is not guaranteed to be continuous. No recent observation does not prove the phone has left.</p></div>`;
+  }
+
+  _phoneIdentityDetails(candidate) {
+    const identity = candidate.private_identity || {};
+    const status = identity.status === "matched" ? "A recent broadcast matched this phone’s stable private identity."
+      : identity.status === "key_unavailable" ? "The private recognition key is unavailable." : "Waiting for a fresh Bluetooth observation.";
+    return `<p class="small">${esc(status)}</p>${Number.isInteger(identity.rotation_count) && identity.rotation_count >= 0 ? `<p class="muted small">Recognized address changes: ${identity.rotation_count}.</p>` : ""}<p class="muted small">Locked phones may broadcast irregularly. These observations do not guarantee continuous presence or prove that an unobserved phone has left.</p>`;
+  }
+
   _selectedBeaconReceiver(receivers) {
     const selected = receivers.find((receiver) => receiver.source_id === this._beaconReceiver)
       || receivers.find((receiver) => receiver.coverage) || receivers.find((receiver) => receiver.can_command) || receivers[0];
@@ -5602,6 +5773,7 @@ class PlumagePanel extends HTMLElement {
     const busy = this._beaconBusy;
     const reasons = {
       physical_sensors: "Native Bluetooth temperature sensors currently own the radio.",
+      enrollment: "This receiver is temporarily paused for iPhone pairing.",
       matter_commissioning: "The radio is temporarily paused for Matter commissioning.",
       boot_opt_in_required: "This Nest needs the beacon receiver enabled in its firmware startup configuration.",
       unsupported_hardware: "This hardware does not support the beacon receiver.",
@@ -5642,10 +5814,12 @@ class PlumagePanel extends HTMLElement {
     const nearby = candidates.filter((candidate) => !approvedKeys.has(candidate.key) && !candidate.approved);
     const row = (candidate) => {
       const identity = candidate.identity;
+      const phone = candidate.kind === "private_ble";
       const devices = candidate.ha_devices || [];
       const summary = this._beaconPickerSummary(candidate, snapshotAge, snapshotStale);
       const title = summary.name;
-      const details = identity ? `${identity.uuid} · ${identity.major} / ${identity.minor}`
+      const details = phone ? "Stable private identity: matching is performed without displaying the phone’s secret key."
+        : identity ? `${identity.uuid} · ${identity.major} / ${identity.minor}`
         : `${candidate.address || candidate.key?.replace(/^observed:/, "") || "Address not reported"} · advertised address only; identity may change`;
       const companies = (candidate.companies || []).map((company) => `${company.name} (0x${Number(company.id).toString(16).padStart(4, "0")})`).join(", ");
       const telemetry = this._beaconTelemetry(candidate, b, snapshotAge, snapshotStale);
@@ -5661,10 +5835,11 @@ class PlumagePanel extends HTMLElement {
         ring_entity_unavailable: "The Home Assistant tag-ring action is currently unavailable.",
         no_connectable_receiver: "A connectable Home Assistant Bluetooth adapter or proxy must be in range. Nest and Google Wifi receivers listen only.",
       };
-      const ringReason = ringReasons[candidate.ring?.reason] || "Tag sound requires an available, supported Home Assistant tag-ring action.";
+      const ringReason = phone && candidate.ring?.reason === "no_ha_ring_action" ? "No Home Assistant ring control is configured for this phone."
+        : ringReasons[candidate.ring?.reason] || "Tag sound requires an available, supported Home Assistant tag-ring action.";
       const ring = `${candidate.ring?.supported === true ? action("ring", "Make tag ring", candidate.key, candidate.ring.available === true) : ""}${candidate.ring?.available !== true ? `<span class="muted small">${esc(ringReason)}</span>` : ""}`;
       return `<div class="beacon-pick-item"><div class="beacon-pick-main"><button class="beacon-pick-row${selected ? " selected" : ""}" data-act="beacon-select" data-key="${esc(candidate.key)}" aria-expanded="${selected}"><span class="beacon-pick-name"><strong>${esc(title)}</strong><small>${esc(summary.kind)} · ${esc(summary.shortId)}</small></span>${cell("Last seen", summary.seen)}${cell("Strongest receiver", summary.receiver)}${cell("RSSI", summary.rssi)}${cell("Distance estimate", summary.distance, "", summary.distanceReceiver)}<ha-icon icon="mdi:chevron-${selected ? "up" : "down"}"></ha-icon></button>${!candidate.approved ? `<div class="beacon-pick-actions">${approve}</div>` : ""}</div>
-        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}${candidate.approved ? this._beaconCalibration(candidate, snapshotAge, snapshotStale) : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : action("ignore", "Ignore for now", candidate.key)}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
+        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity && !phone ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}${phone ? this._phoneIdentityDetails(candidate) : ""}${candidate.approved ? this._beaconCalibration(candidate, snapshotAge, snapshotStale) : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : action("ignore", "Ignore for now", candidate.key)}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
     };
     const recognized = nearby.filter(isTag);
     const other = [...nearby.filter((candidate) => !isTag(candidate)), ...advanced.filter((candidate) => !approvedKeys.has(candidate.key))];
@@ -5674,7 +5849,7 @@ class PlumagePanel extends HTMLElement {
     const oldSettings = this.shadowRoot?.querySelector("[data-beacon-reception]");
     const settingsOpen = oldSettings?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id && oldSettings.open;
     return `<section class="card pad beacon-workspace" data-beacons-section data-entry="${esc(entry?.entry_id || "")}">
-      <div class="beacon-heading"><h2>Bluetooth beacons</h2></div>
+      <div class="beacon-heading"><h2>Bluetooth beacons</h2>${manager ? '<button class="btn ghost" data-act="phone-open">Add iPhone</button>' : ""}</div>
       <p class="muted small" role="status"><strong>${esc(status)}</strong>${!manager && remaining && !snapshotStale ? ` · Discovery: ${remaining}s remaining` : ""}</p>
       ${!manager && b.reason ? `<p class="muted small">${esc(reasons[b.reason] || "Receiver prerequisite not met.")}</p>` : ""}
       ${b.backend_error ? `<p class="badtext small">${esc(b.backend_error)}</p>` : ""}
@@ -5683,6 +5858,7 @@ class PlumagePanel extends HTMLElement {
       ${!manager && b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
       ${manager ? '<p class="muted small">Manage all added tags here. Nest and other Bluetooth receivers supply observations.</p>' : ""}
       <p class="muted small">Nearby tags appear automatically while receivers listen. Add a tag using its row button, or select the row to inspect its details.</p>
+      ${manager && this._phoneOpen && this._phoneEntryId === entry.entry_id ? this._phoneSetupForm() : ""}
       ${!manager && (!b.enabled || remaining) ? `<div class="actions">${action(remaining ? "stop" : "discover", remaining ? "Stop temporary scan" : "Scan for 60 seconds", null, canControl)}</div>` : ""}
       ${notice ? `<p class="small" role="status">${esc(notice)}</p>` : ""}
       ${addedDevices.length ? `<div class="actions">${addedDevices.map((device) => `<a class="btn ghost" href="/config/devices/device/${esc(device.id)}" data-act="nav" data-href="/config/devices/device/${esc(device.id)}">Open Home Assistant device</a>`).join("")}</div>` : ""}
@@ -5719,6 +5895,7 @@ class PlumagePanel extends HTMLElement {
 
   _beaconPickerSummary(candidate, snapshotAge, snapshotStale) {
     const number = (value) => typeof value === "number" && Number.isFinite(value);
+    const phone = candidate.kind === "private_ble";
     const telemetry = candidate.telemetry || {};
     const sources = Array.isArray(candidate.sources) && candidate.sources.length ? candidate.sources : telemetry.sources || [];
     const age = number(candidate.age) ? candidate.age + snapshotAge
@@ -5732,9 +5909,9 @@ class PlumagePanel extends HTMLElement {
       || ["findmy_candidate", "airtag_candidate"].includes(candidate.candidate_kind);
     const isFindMyTag = candidate.kind === "airtag_candidate" || candidate.candidate_kind === "airtag_candidate";
     const name = candidate.ha_devices?.[0]?.name || candidate.name
-      || (candidate.kind === "ibeacon" || candidate.identity ? "Unnamed iBeacon" : isFindMyTag ? "Possible Find My tag" : isFindMy ? "Unnamed Find My device" : "Unnamed Bluetooth device");
+      || (phone ? "iPhone" : candidate.kind === "ibeacon" || candidate.identity ? "Unnamed iBeacon" : isFindMyTag ? "Possible Find My tag" : isFindMy ? "Unnamed Find My device" : "Unnamed Bluetooth device");
     const address = candidate.address || candidate.key?.split(":").slice(-6).join(":") || "";
-    const shortId = candidate.identity ? `${candidate.identity.uuid?.slice(0, 8)}… · ${candidate.identity.major}/${candidate.identity.minor}`
+    const shortId = phone ? "Stable private identity" : candidate.identity ? `${candidate.identity.uuid?.slice(0, 8)}… · ${candidate.identity.major}/${candidate.identity.minor}`
       : address ? `…${address.slice(-11)}` : "Identifier unavailable";
     const rssi = strongest?.rssi;
     const lastRssi = number(telemetry.last_rssi) ? telemetry.last_rssi : candidate.last_rssi;
@@ -5744,7 +5921,7 @@ class PlumagePanel extends HTMLElement {
     const distance = live && number(distanceM) && distanceM >= 0 && typeof method === "string" && method;
     return {
       name, shortId, live, sources,
-      kind: candidate.identity || candidate.kind === "ibeacon" ? "iBeacon" : isFindMyTag ? "Find My tag candidate" : isFindMy ? "Find My device" : "Bluetooth broadcast",
+      kind: phone ? "iPhone" : candidate.identity || candidate.kind === "ibeacon" ? "iBeacon" : isFindMyTag ? "Find My tag candidate" : isFindMy ? "Find My device" : "Bluetooth broadcast",
       seen: age !== null ? `${firmwareAge(age)} ago${live ? "" : " · old"}` : "Not detected",
       receiver: strongest?.title || "Not receiving",
       rssi: number(rssi) ? `${Math.round(rssi)} dBm` : number(lastRssi) ? `${Math.round(lastRssi)} dBm · old` : "Not available",
@@ -5759,8 +5936,12 @@ class PlumagePanel extends HTMLElement {
 
   _beaconCalibrationChoice(candidate) {
     const calibration = candidate.calibration || {};
-    const sources = Array.isArray(calibration.sources) ? calibration.sources : [];
-    const token = (source) => JSON.stringify([source.source_id, source.address, source.address_type, source.rssi_source]);
+    const privatePhone = candidate.kind === "private_ble";
+    const reported = Array.isArray(calibration.sources) ? calibration.sources : [];
+    const token = (source) => JSON.stringify(privatePhone ? [source.source_id, source.rssi_source]
+      : [source.source_id, source.address, source.address_type, source.rssi_source]);
+    const sources = privatePhone ? [...reported].sort((a, b) => Number(b.can_start) - Number(a.can_start))
+      .filter((source, index, list) => list.findIndex((other) => token(other) === token(source)) === index) : reported;
     const saved = this._beaconCalibrationInputs.get(`${this._current?.entry_id}|${candidate.key}`) || {};
     const selected = sources.find((source) => token(source) === saved.source) || sources.find((source) => source.can_start) || sources[0];
     return { calibration, sources, token, selected, reference: saved.reference ?? "1" };
@@ -5769,8 +5950,9 @@ class PlumagePanel extends HTMLElement {
   _beaconCalibration(candidate, snapshotAge, snapshotStale) {
     const { calibration, sources, token, selected, reference } = this._beaconCalibrationChoice(candidate);
     if (!candidate.calibration) return '<p class="muted small">Distance calibration is not reported by this integration.</p>';
-    const same = (item) => selected && item.source_id === selected.source_id && item.address === selected.address
-      && item.address_type === selected.address_type && item.rssi_source === selected.rssi_source;
+    const phone = candidate.kind === "private_ble";
+    const same = (item) => selected && item.source_id === selected.source_id && item.rssi_source === selected.rssi_source
+      && (phone || item.address === selected.address && item.address_type === selected.address_type);
     const captures = Array.isArray(calibration.captures) ? calibration.captures : [];
     const capture = [...captures].reverse().find(same);
     const record = [...(calibration.records || [])].reverse().find(same);
@@ -5797,12 +5979,13 @@ class PlumagePanel extends HTMLElement {
     const button = (action, label, disabled = false) => `<button class="btn ghost" data-act="beacon-calibration" data-calibration-action="${action}" data-key="${esc(candidate.key)}"${disabled || this._beaconBusy ? " disabled" : ""}>${label}</button>`;
     return `<div class="beacon-calibration"><h4>Distance calibration <span class="muted small">Optional</span></h4>
       <p class="muted small">Place the tag at a measured distance from the chosen receiver, keep it still, then record. This produces a rough, receiver-specific estimate; it is not required to add a tag.</p>
-      <div class="beacon-calibration-fields"><label class="field"><span>Receiver</span><select class="pick wide" data-input="beacon-calibration-receiver" data-key="${esc(candidate.key)}"${!sources.length || collecting ? " disabled" : ""}>${sources.length ? sources.map((source) => `<option value="${esc(token(source))}"${source === selected ? " selected" : ""}>${esc(source.title || "Receiver")} · …${esc((source.address || "").slice(-8))}${source.can_start ? "" : " · no fresh signal"}</option>`).join("") : '<option value="">Waiting for observations</option>'}</select></label>
+      <div class="beacon-calibration-fields"><label class="field"><span>Receiver</span><select class="pick wide" data-input="beacon-calibration-receiver" data-key="${esc(candidate.key)}"${!sources.length || collecting ? " disabled" : ""}>${sources.length ? sources.map((source) => `<option value="${esc(token(source))}"${source === selected ? " selected" : ""}>${esc(source.title || "Receiver")}${phone ? "" : ` · …${esc((source.address || "").slice(-8))}`}${source.can_start ? "" : " · no fresh signal"}</option>`).join("") : '<option value="">Waiting for observations</option>'}</select></label>
       <label class="field"><span>Known distance (metres)</span><input type="number" inputmode="decimal" min="${min}" max="${max}" step="0.1" value="${esc(reference)}" data-input="beacon-calibration-distance" data-key="${esc(candidate.key)}"${collecting ? " disabled" : ""}></label></div>
       <p class="muted small">Signal profile: ${esc(profile)}. Record at least ${calibration.min_samples ?? 5} samples over ${calibration.min_span_s ?? 4}s during the ${calibration.window_s ?? 12}s capture.</p>
       <p class="small" role="status">${esc(status)}</p>
       ${record?.applicable === false ? '<p class="muted small">Saved calibration is waiting for a fresh matching observation. It does not supply a current distance yet.</p>' : ""}
-      ${!selected?.can_start && !collecting ? '<p class="muted small">Wait for a fresh signal from this receiver before recording. Address changes need their own calibration.</p>' : ""}
+      ${phone ? '<p class="muted small">This calibration follows verified private identity matches at this receiver and signal profile.</p>' : ""}
+      ${!selected?.can_start && !collecting ? `<p class="muted small">Wait for a fresh signal from this receiver before recording.${phone ? "" : " Address changes need their own calibration."}</p>` : ""}
       <div class="actions">${collecting ? button("calibration_cancel", "Cancel calibration") : button("calibration_start", "Record calibration", !canStart)}${record ? button("calibration_clear", "Clear this calibration", collecting) : ""}</div>
     </div>`;
   }
@@ -5923,7 +6106,7 @@ class PlumagePanel extends HTMLElement {
       || section.querySelector(":active") || this._userEventDepth
       || (section.contains(this._interactionControl) && this._picking())) return;
     const active = section.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
-    if (active?.dataset.input === "beacon-calibration-distance") return;
+    if (["beacon-calibration-distance", "phone-name"].includes(active?.dataset.input)) return;
     const focus = active ? { action: active.dataset.beaconAction, key: active.dataset.key, href: active.dataset.href,
       input: active.dataset.input, act: active.dataset.act, summary: active.tagName === "SUMMARY"
         ? active.parentElement?.hasAttribute("data-beacon-reception") ? "[data-beacon-reception]>summary" : "[data-beacon-other]>summary" : null } : null;
@@ -5948,7 +6131,12 @@ class PlumagePanel extends HTMLElement {
     if (action === "calibration_start" && (!selected.can_start || !Number.isFinite(referenceM)
       || referenceM < (calibration.reference_min_m ?? 0.1) || referenceM > (calibration.reference_max_m ?? 30))) return;
     this._beaconCalibrationInputs.set(`${this._current?.entry_id}|${key}`, { source: token(selected), reference });
-    this._beaconAction(action, key, { source_id: selected.source_id, address: selected.address, address_type: selected.address_type,
+    let scope = selected;
+    if (candidate.kind === "private_ble" && ["calibration_clear", "calibration_cancel"].includes(action)) {
+      const records = action === "calibration_clear" ? calibration.records : calibration.captures;
+      scope = [...(records || [])].reverse().find((item) => item.source_id === selected.source_id && item.rssi_source === selected.rssi_source) || selected;
+    }
+    this._beaconAction(action, key, { source_id: selected.source_id, address: scope.address, address_type: scope.address_type,
       ...(action === "calibration_start" ? { reference_m: referenceM } : {}) });
   }
 
@@ -6473,6 +6661,15 @@ class PlumagePanel extends HTMLElement {
         this._beaconSelected = this._beaconSelected === el.dataset.key ? null : el.dataset.key;
         this._render();
         return;
+      case "phone-open":
+        this._openPhoneSetup();
+        return;
+      case "phone-close":
+        this._closePhoneSetup();
+        return;
+      case "phone-action":
+        this._phoneAction(el.dataset.phoneAction);
+        return;
       case "beacon-identify-open":
         this._beaconIdentify ||= {};
         this._render();
@@ -6919,6 +7116,17 @@ class PlumagePanel extends HTMLElement {
     const el = e.target;
     const what = el.dataset?.input;
     if (!what) return;
+    if (what === "phone-name") {
+      this._phoneName = el.value;
+      const button = el.closest(".phone-setup")?.querySelector('[data-phone-action="start"]');
+      if (button) button.disabled = this._phoneBusy || !this._phoneName.trim() || !this._phoneSetup?.available
+        || !(this._phoneSetup.enrollers || []).some((item) => item.available) || this._hass?.connection?.connected === false;
+      return;
+    }
+    if (what === "phone-source") {
+      this._phoneSource = el.value;
+      return;
+    }
     if (what === "beacon-receiver") {
       this._beaconReceiver = el.value;
       this._render();
@@ -7727,13 +7935,16 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .beacon-calibration-fields .field{min-width:0}
 .beacon-calibration-fields select,.beacon-calibration-fields input{max-width:100%;box-sizing:border-box}
 .beacon-calibration>.actions{flex-wrap:wrap}
+.phone-setup{border:1px solid var(--fl-line);border-radius:14px;padding:16px;margin:16px 0;background:var(--fl-field)}
+.phone-setup-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.phone-setup .actions{flex-wrap:wrap}
 .beacon-ring{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
 .beacon-receiver-settings{margin-top:18px}
 .beacon-receiver-settings>.actions{margin-top:14px}
 .beacon-identify-results{display:flex;flex-direction:column;margin:14px 0;border-top:1px solid var(--fl-line)}
 .beacon-identify-result{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px 8px;border:0;border-bottom:1px solid var(--fl-line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .beacon-identify-result>span{font-size:12px;color:var(--fl-muted)}
-@media(max-width:760px){.beacon-pick-row{position:relative;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 10px}.beacon-pick-name{grid-column:1/-1;padding-right:25px}.beacon-pick-row>ha-icon{position:absolute;right:10px;top:12px}.beacon-pick-detail{padding:16px}.beacon-calibration-fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.beacon-pick-row{position:relative;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 10px}.beacon-pick-name{grid-column:1/-1;padding-right:25px}.beacon-pick-row>ha-icon{position:absolute;right:10px;top:12px}.beacon-pick-detail{padding:16px}.beacon-calibration-fields,.phone-setup-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.beacon-row{flex-direction:column}.beacon-row>.actions{justify-content:flex-start}.beacon-facts{grid-template-columns:minmax(0,1fr)}}
 .device-section{display:flex;flex-direction:column;gap:14px;margin-top:8px;padding-top:18px;border-top:1px solid var(--fl-line)}
 .device-section h3{font-size:16px;margin:0}.device-section p{margin:0;line-height:1.55}
