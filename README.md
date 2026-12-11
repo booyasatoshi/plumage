@@ -89,6 +89,16 @@ coverage. Older devices retain explicit unknown states. Google account
 association stays unchecked, and a socket snapshot does not establish traffic
 volume, destination ownership or firewall enforcement.
 
+The Device tab also offers capability-gated **Bluetooth beacons** discovery and
+explicit iBeacon approval. Approved packets enter Home Assistant's existing
+[iBeacon Tracker](https://www.home-assistant.io/integrations/ibeacon/), which owns
+the devices, presence state and RSSI entities. Plumage uses Home Assistant's
+Bluetooth receiver API and `ibeacon-ble` parser rather than another tracker.
+Unselected broadcasts remain temporary. AirTag / Find My identity is unresolved
+and cannot be enrolled as a stable tag in this slice; no room or location
+estimation is included. See [Bluetooth beacons](docs/PLUMAGE.md#bluetooth-beacons)
+for requirements and identity limits.
+
 | Entity or card | What the Nest can show or do |
 | --- | --- |
 | Lights and light groups | On/off, supported brightness, white temperature and color controls; a group can contain its member lights |

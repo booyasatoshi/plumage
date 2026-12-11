@@ -1,0 +1,409 @@
+"""Narrow adapter regressions using HA's real GAP/iBeacon/scanner libraries.
+
+Run this file directly with Python to avoid the repository's broad HA pytest
+harness. Synthetic advertisements are in-memory fixtures, never transmitted.
+Only storage, dependency installation, registry lookup and HA registration I/O
+are substituted. Packet decoding and core iBeacon identity handling are real.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import struct
+import sys
+from types import ModuleType, SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+from uuid import UUID
+
+import habluetooth
+from habluetooth import BluetoothManager, set_manager
+from habluetooth.central_manager import CentralBluetoothManager
+import homeassistant
+import homeassistant.components as ha_components
+from home_assistant_bluetooth import BluetoothServiceInfo, BluetoothServiceInfoBleak
+
+_HA_MODULES_BEFORE = set(sys.modules)
+_MISSING = object()
+_HA_COMPONENTS_BEFORE = {
+    name: getattr(ha_components, name, _MISSING) for name in ("bluetooth", "mqtt", "ibeacon")
+}
+
+
+def _isolate_ha_io():
+    """Keep integration loaders from enumerating USB or opening MQTT in this test."""
+    name = "homeassistant.components.bluetooth"
+    if name not in sys.modules:
+        module = ModuleType(name)
+        module.__path__ = [str(Path(homeassistant.__file__).parent / "components" / "bluetooth")]
+        for attr in ("BaseHaRemoteScanner", "BluetoothScanningMode",
+                     "FALLBACK_MAXIMUM_STALE_ADVERTISEMENT_SECONDS"):
+            setattr(module, attr, getattr(habluetooth, attr))
+        module.BluetoothServiceInfo = BluetoothServiceInfo
+        module.BluetoothServiceInfoBleak = BluetoothServiceInfoBleak
+        for attr in ("async_remote_scanner_enabled", "async_register_scanner",
+                     "async_track_unavailable"):
+            setattr(module, attr, Mock())
+        sys.modules[name] = module
+        from homeassistant.components.bluetooth.models import BluetoothChange
+        module.BluetoothChange = BluetoothChange
+    name = "homeassistant.components.mqtt"
+    if name not in sys.modules:
+        module = ModuleType(name)
+        module.async_subscribe = AsyncMock()
+        module.async_publish = AsyncMock()
+        sys.modules[name] = module
+
+
+_isolate_ha_io()
+from homeassistant.components.ibeacon import coordinator as core_ibeacon  # noqa: E402
+
+
+def _load_adapter():
+    """Load the actual adapter without starting Plumage's unrelated platforms."""
+    name = "_plumage_beacon_adapter_contract"
+    root = Path(__file__).parents[1] / "custom_components" / "plumage"
+    package = ModuleType(name)
+    package.__path__ = [str(root)]
+    sys.modules[name] = package
+    spec = importlib.util.spec_from_file_location(f"{name}.beacons", root / "beacons.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+beacons = _load_adapter()
+# Keep the loader substitutes confined to the captured adapter/core modules.
+# Other repository tests must still be able to import the real HA integrations.
+for _module_name in tuple(sys.modules):
+    if _module_name not in _HA_MODULES_BEFORE and any(
+        _module_name == f"homeassistant.components.{name}"
+        or _module_name.startswith(f"homeassistant.components.{name}.")
+        for name in _HA_COMPONENTS_BEFORE
+    ):
+        sys.modules.pop(_module_name)
+for _name, _before in _HA_COMPONENTS_BEFORE.items():
+    if _before is _MISSING:
+        vars(ha_components).pop(_name, None)
+    else:
+        setattr(ha_components, _name, _before)
+
+BEACON_UUID = "e2c56db5-dffb-48d2-b060-d0f5a71096e0"
+BEACON_ADDRESS = "C0:00:00:00:00:01"
+BEACON_KEY = f"ibeacon:{BEACON_UUID}:7:42"
+BEACON_RAW = (
+    bytes.fromhex("0201061aff4c000215")
+    + UUID(BEACON_UUID).bytes
+    + struct.pack(">HHb", 7, 42, -59)
+)
+CAPABILITY = {
+    "ble_beacons": {
+        "schema": 1,
+        "advertisement_only": True,
+        "stable_identity": "home_assistant",
+        "rssi_source": "da14580_sdk5_estimate",
+    }
+}
+
+
+class RecordingBluetoothManager(BluetoothManager):
+    """Use the real in-memory Bluetooth pipeline without opening adapters."""
+
+    def __init__(self):
+        self.received = []
+        super().__init__()
+
+    def _discover_service_info(self, info):
+        self.received.append(info)
+
+
+class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.now = 1000.0
+        self.epoch = 1_800_000_000.0
+        self.receivers = []
+        self.devices = {}
+        self.unregisters = []
+        self.old_manager = CentralBluetoothManager.manager
+        self.bluetooth_manager = RecordingBluetoothManager()
+        set_manager(self.bluetooth_manager)
+        self.hub = SimpleNamespace(
+            entry_id="existing-core-ibeacon",
+            source="user",
+            disabled_by=None,
+            options={"allow_nameless_uuids": ["aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"]},
+            data={},
+        )
+        self.hass = SimpleNamespace(
+            data={},
+            config_entries=SimpleNamespace(
+                async_entries=Mock(return_value=[self.hub]),
+                options=SimpleNamespace(
+                    async_init=AsyncMock(return_value={"type": "create_entry"})
+                ),
+            ),
+        )
+        self.store = SimpleNamespace(
+            async_load=AsyncMock(return_value=None), async_save=AsyncMock()
+        )
+        self.patchers = [
+            patch.object(beacons, "Store", return_value=self.store),
+            patch.object(beacons, "async_get_integration_with_requirements", new=AsyncMock()),
+            patch.object(beacons, "async_call_later", return_value=Mock()),
+            patch.object(
+                beacons, "time",
+                SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.epoch + self.now),
+            ),
+            patch.object(beacons.mqtt, "async_subscribe", new=AsyncMock(return_value=Mock())),
+            patch.object(beacons.bluetooth, "async_remote_scanner_enabled", return_value=True),
+            patch.object(beacons.bluetooth, "async_register_scanner", side_effect=self.register),
+        ]
+        registry_lookup = ModuleType(f"{beacons.__package__}.config_flow")
+        registry_lookup.thermostats = lambda hass: self.devices
+        self.patchers.append(patch.dict(sys.modules, {registry_lookup.__name__: registry_lookup}))
+        for patcher in self.patchers:
+            patcher.start()
+
+    async def asyncTearDown(self):
+        for receiver in self.receivers:
+            receiver.stop()
+        self.bluetooth_manager.async_stop()
+        CentralBluetoothManager.manager = self.old_manager
+        for patcher in reversed(self.patchers):
+            patcher.stop()
+
+    def register(self, hass, scanner, **metadata):
+        unregister = Mock(wraps=self.bluetooth_manager.async_register_scanner(scanner))
+        self.unregisters.append(unregister)
+        return unregister
+
+    def message(self, value, *, retain=False):
+        return SimpleNamespace(payload=json.dumps(value), retain=retain)
+
+    def health(self, *, boot="boot-1", **changes):
+        return {
+            "schema": 1,
+            "boot_id": boot,
+            "enabled": True,
+            "prepared": True,
+            "supported": True,
+            "status": "scanning",
+            "reason": None,
+            "discovery_remaining_s": 120,
+            "rssi_source": "da14580_sdk5_estimate",
+            "published_at_ms": round((self.epoch + self.now) * 1000),
+            "command_token": "0123456789abcdef0123456789abcdef",
+            **changes,
+        }
+
+    def batch(self, *, sequence=1, boot="boot-1", **changes):
+        return {
+            "schema": 1,
+            "boot_id": boot,
+            "sequence": sequence,
+            "published_at_ms": round((self.epoch + self.now) * 1000),
+            "observations": [{
+                "address": BEACON_ADDRESS,
+                "address_type": "random",
+                "data_hex": BEACON_RAW.hex(),
+                "rssi_raw": 180,
+                "rssi_dbm": -60,
+                "age_ms": 0,
+                "samples": 1,
+            }],
+            **changes,
+        }
+
+    async def receiver(self, number=1):
+        entry = SimpleNamespace(
+            data={"serial": f"TEST-NEST-{number}"},
+            entry_id=f"plumage-entry-{number}", title=f"Receiver {number}",
+        )
+        self.devices[entry.data["serial"]] = SimpleNamespace(
+            id=f"nest-device-{number}", model="Nest Gen3",
+            connections={("mac", f"02:00:00:00:01:{number:02X}")},
+        )
+        receiver = beacons.Beacons(self.hass, entry)
+        self.receivers.append(receiver)
+        await receiver.async_start()
+        receiver.configure(CAPABILITY)
+        receiver._receive_state(self.message(self.health()))
+        self.assertIsNotNone(receiver._scanner, receiver._scanner_error)
+        return receiver
+
+    async def approved_receiver(self):
+        receiver = await self.receiver()
+        receiver._receive_batch(self.message(self.batch()))
+        await receiver.manager.async_enroll(BEACON_KEY)
+        self.bluetooth_manager.received.clear()
+        return receiver
+
+    async def test_two_receivers_share_one_approval_and_core_identity(self):
+        first, second = await self.receiver(1), await self.receiver(2)
+        first._receive_batch(self.message(self.batch()))
+        second._receive_batch(self.message(self.batch()))
+        manager = first.manager
+        self.assertIs(manager, second.manager)
+        self.assertEqual(list(manager.candidates), [BEACON_KEY])
+        self.assertEqual(len(manager.candidates[BEACON_KEY]["sources"]), 2)
+        self.assertEqual(self.bluetooth_manager.received, [])
+
+        await manager.async_enroll(BEACON_KEY)
+        self.assertEqual(list(manager.approved), [BEACON_KEY])
+        self.store.async_save.assert_awaited_once()
+        sightings = self.bluetooth_manager.async_scanner_devices_by_address(
+            BEACON_ADDRESS, False
+        )
+        self.assertEqual(len(sightings), 2)
+        self.assertEqual(
+            {sighting.scanner.source for sighting in sightings},
+            {first.source, second.source},
+        )
+        self.hass.config_entries.options.async_init.assert_awaited_once_with(
+            self.hub.entry_id,
+            data={
+                "allow_nameless_uuids": self.hub.options["allow_nameless_uuids"],
+                "new_uuid": BEACON_UUID,
+            },
+        )
+
+        entry = Mock(data={}, options={"allow_nameless_uuids": [BEACON_UUID]})
+        coordinator = core_ibeacon.IBeaconCoordinator(self.hass, entry, Mock())
+        await coordinator._ibeacon_parser.async_setup()
+        with (
+            patch.object(core_ibeacon, "async_dispatcher_send") as dispatch,
+            patch.object(core_ibeacon.bluetooth, "async_track_unavailable", return_value=Mock()),
+        ):
+            for sighting in sightings:
+                info = BluetoothServiceInfoBleak.from_device_and_advertisement_data(
+                    sighting.ble_device, sighting.advertisement,
+                    sighting.scanner.source,
+                    sighting.scanner.discovered_device_timestamps[BEACON_ADDRESS],
+                    False,
+                )
+                coordinator._async_update_ibeacon(
+                    info, beacons.bluetooth.BluetoothChange.ADVERTISEMENT
+                )
+        created = [call for call in dispatch.call_args_list
+                   if call.args[1] == core_ibeacon.SIGNAL_IBEACON_DEVICE_NEW]
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0].args[2], f"{BEACON_UUID}_7_42_{BEACON_ADDRESS}")
+        self.assertEqual(created[0].args[4].uuid, UUID(BEACON_UUID))
+
+    async def test_retained_reordered_and_old_boot_batches_do_not_refresh(self):
+        receiver = await self.approved_receiver()
+        receiver._receive_batch(self.message(self.batch(sequence=10)))
+        original_time = receiver._scanner.discovered_device_timestamps[BEACON_ADDRESS]
+        self.now += 1
+        receiver._receive_batch(self.message(self.batch(sequence=11), retain=True))
+        receiver._receive_batch(self.message(self.batch(sequence=9)))
+        receiver._receive_batch(self.message(self.batch(sequence=10)))
+        receiver._receive_batch(self.message(self.batch(sequence=12, boot="old-boot")))
+        self.assertEqual(
+            receiver._scanner.discovered_device_timestamps[BEACON_ADDRESS], original_time
+        )
+
+    async def test_broker_queue_delay_and_total_age_do_not_resurrect_presence(self):
+        receiver = await self.approved_receiver()
+        original_time = receiver._scanner.discovered_device_timestamps[BEACON_ADDRESS]
+        stale = self.batch(sequence=10)
+        self.now += 6
+        receiver._receive_batch(self.message(stale))
+        future = self.batch(sequence=11)
+        future["published_at_ms"] += 2001
+        receiver._receive_batch(self.message(future))
+        combined = self.batch(sequence=12)
+        combined["published_at_ms"] -= 3000
+        combined["observations"][0]["age_ms"] = 2001
+        receiver._receive_batch(self.message(combined))
+        self.assertEqual(
+            receiver._scanner.discovered_device_timestamps[BEACON_ADDRESS], original_time
+        )
+        fresh = self.batch(sequence=13)
+        fresh["observations"][0]["rssi_dbm"] = -61
+        receiver._receive_batch(self.message(fresh))
+        self.assertEqual(
+            receiver._scanner.get_discovered_device_advertisement_data(BEACON_ADDRESS)[1].rssi,
+            -61,
+        )
+
+    async def test_disabled_or_stale_receiver_unregisters(self):
+        receiver = await self.approved_receiver()
+        unregister = self.unregisters[-1]
+        receiver._receive_state(self.message(self.health(
+            enabled=False, status="disabled", discovery_remaining_s=0,
+        )))
+        self.assertIsNone(receiver._scanner)
+        unregister.assert_called_once()
+        receiver._receive_batch(self.message(self.batch(sequence=10)))
+        self.assertEqual(self.bluetooth_manager.received, [])
+
+        receiver._receive_state(self.message(self.health()))
+        unregister = self.unregisters[-1]
+        self.now += beacons.HEALTH_STALE_AFTER + 1
+        receiver._expired(None)
+        self.assertIsNone(receiver._scanner)
+        unregister.assert_called_once()
+
+    async def test_stale_retained_health_does_not_claim_current_coverage(self):
+        receiver = await self.receiver()
+        stale = self.health()
+        stale["published_at_ms"] -= 30_001
+        receiver._receive_state(self.message(stale, retain=True))
+        self.assertFalse(receiver.operating)
+        self.assertIsNone(receiver._scanner)
+        receiver._receive_batch(self.message(self.batch(sequence=10)))
+        self.assertEqual(self.bluetooth_manager.received, [])
+
+    async def test_boot_transition_replaces_provider_and_rejects_old_session(self):
+        receiver = await self.approved_receiver()
+        receiver._receive_batch(self.message(self.batch(sequence=20)))
+        old_scanner = receiver._scanner
+        old_unregister = self.unregisters[-1]
+        self.assertIn(BEACON_ADDRESS, old_scanner.discovered_device_timestamps)
+
+        receiver._receive_state(self.message(self.health(boot="boot-2")))
+        old_unregister.assert_called_once()
+        self.assertIsNot(receiver._scanner, old_scanner)
+        self.assertNotIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+        self.assertIsNone(receiver._sequence)
+        self.assertIsNone(receiver._last_batch_mono)
+
+        receiver._receive_state(self.message(self.health(boot="boot-1")))
+        receiver._receive_batch(self.message(self.batch(sequence=21, boot="boot-1")))
+        self.assertEqual(receiver.state["boot_id"], "boot-2")
+        self.assertNotIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+        receiver._receive_batch(self.message(self.batch(sequence=1, boot="boot-2")))
+        self.assertIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+
+    async def test_commands_require_fresh_nonretained_session_token(self):
+        receiver = await self.receiver()
+        with patch.object(beacons.mqtt, "async_publish", new=AsyncMock()) as publish:
+            await receiver.async_command(enabled=True)
+            first_payload = json.loads(publish.await_args.args[2])
+            self.assertEqual(first_payload["command_token"], self.health()["command_token"])
+            self.assertTrue(first_payload["enabled"])
+
+            receiver._receive_state(self.message(self.health(), retain=True))
+            with self.assertRaises(beacons.HomeAssistantError):
+                await receiver.async_command(enabled=True)
+            self.assertEqual(publish.await_count, 1)
+
+            self.now += beacons.HEALTH_STALE_AFTER + 1
+            with self.assertRaises(beacons.HomeAssistantError):
+                await receiver.async_command(discovery_seconds=10)
+            self.assertEqual(publish.await_count, 1)
+
+            fresh_token = "fedcba9876543210fedcba9876543210"
+            receiver._receive_state(self.message(self.health(command_token=fresh_token)))
+            await receiver.async_command(discovery_seconds=10)
+            self.assertEqual(json.loads(publish.await_args.args[2]), {
+                "command_token": fresh_token, "discovery_seconds": 10,
+            })
+
+
+if __name__ == "__main__":
+    unittest.main()

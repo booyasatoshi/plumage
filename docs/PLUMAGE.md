@@ -300,6 +300,59 @@ sensors. With no usable pairing report, the UI says the thermostat has not
 reported its pairings. It does not guess sensor membership from room names or
 nearby Bluetooth devices.
 
+## Bluetooth beacons
+
+This feature requires the schema-1 `ble_beacons` capability and a Thaw receiver
+explicitly prepared at firmware startup. It defaults to disabled. Native paired
+temperature sensors and Matter commissioning can make the receiver unavailable
+or paused; the Device tab reports that condition separately from an absent tag.
+The Bluetooth adapter and tracker APIs are verified against Home Assistant
+2026.12.1. The existing thermostat and card options are preserved.
+
+1. Open **Device → Bluetooth beacons** and choose **Discover nearby for 60 seconds**.
+2. Bring an owned supported iBeacon nearby. Recognized formats appear first;
+   other broadcasts are collapsed. Compare the reported name, company identifier,
+   UUID/major/minor and receiver RSSIs before choosing it.
+3. **Add to Home Assistant** approves that UUID/major/minor tuple, enables ongoing
+   reception on the selected Nest, and uses the existing iBeacon Tracker setup
+   and nameless-UUID options flow. Home Assistant creates its own device/entities
+   from accepted broadcasts. The editor shows a device link only after that
+   device exists in HA's registry. Rename it in Home Assistant.
+4. Enable ongoing reception on other supported Nests if desired. The same
+   approved tuple is accepted across receivers. **Stop forwarding** removes
+   Plumage's approval; HA retains its own device/history and expiry policy.
+
+Plumage registers advertisement-only Home Assistant remote scanners using each
+Nest's real reported MAC and preserves the beacon's real address and raw bytes.
+Only approved iBeacon packets enter that shared Bluetooth stream. It reuses
+`BaseHaRemoteScanner`, `bluetooth-data-tools` and HA's pinned `ibeacon-ble`
+parser; required wheels are installed through HA's normal integration dependency
+loader. Manufacturer-name lookup uses packaged data and makes no vendor request.
+This bridge forwards approved iBeacons only; it does not forward private-address
+phone advertisements. Phones with compatible resolvable private addresses use
+HA's existing
+[Private BLE Device](https://www.home-assistant.io/integrations/private_ble_device/)
+workflow with a supporting HA scanner. AirTag / Find My candidates are explicitly
+unresolved and cannot be approved as stable devices here. A company identifier
+identifies a packet format owner, not necessarily the hardware manufacturer.
+
+Home Assistant's own iBeacon identity rules apply: initial devices include the
+real advertiser MAC alongside UUID/major/minor; the existing core integration
+groups a rotating tuple after observing ten distinct addresses. Plumage does not
+fabricate a MAC, force that grouping or promise immediate stable identity for
+every rotating transmitter. HA owns presence expiry and its normal RSSI cadence.
+The Device list shows recent per-Nest RSSI estimates; this slice provides no room,
+distance or location estimate.
+
+Discovery records expire from memory after two minutes; unknown broadcasts are
+never saved as devices or retained as ambient logs. Approvals alone persist.
+Retained batches, old sequence numbers, samples older than five seconds including
+transport delay, and implausibly future timestamps are rejected. Receiver health
+expires after 30 seconds. A stopped, stale or disconnected receiver is removed
+from HA's active scanner pool; it does not refresh sightings or invent absence.
+Commands require a fresh live health report's connection-scoped token. Clock or
+session uncertainty leaves the action unavailable until a fresh report arrives.
+
 ## Device privacy and connections
 
 Thaw 1.7.0 supplies an optional schema-1 privacy report. Device shows saved
@@ -398,6 +451,9 @@ All topics below are relative to `nestlocal/<serial>`.
 | `update/progress` | Nest → HA | Actual byte counts, phase, milestone/detail and timestamps |
 | `set/update` | HA → Nest | Explicit request to the thermostat's local updater |
 | `privacy` | Nest → HA | Retained schema-1 configuration evidence and passive socket snapshot |
+| `beacons/state` | Nest → HA | Retained receiver health/configuration with schema, boot session, publication time and command session |
+| `beacons/advertisements` | Nest → HA | Nonretained schema-1 batches, at most 128 legacy advertisements; address/type, raw AD bytes, sample age and raw/estimated RSSI |
+| `set/beacons` | HA → Nest | Nonretained explicit enable/discovery request with a fresh connection-scoped token |
 | `set/configuration_applied` | HA → Nest | Capability-gated, nonretained confirmation action with a unique ID |
 
 Thaw 1.4.0 supplies card protocol 23 and controller renderer API 1. Earlier

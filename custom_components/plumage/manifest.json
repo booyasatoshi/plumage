@@ -4,8 +4,10 @@
   "after_dependencies": [
     "camera",
     "frontend",
+    "ibeacon",
     "media_player",
     "panel_custom",
+    "private_ble_device",
     "weather"
   ],
   "codeowners": [
@@ -13,6 +15,7 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "bluetooth",
     "http",
     "mqtt",
     "repairs",
@@ -25,5 +28,5 @@
   "mqtt": [
     "nestlocal/+/availability"
   ],
-  "version": "1.6.0"
+  "version": "1.7.0"
 }

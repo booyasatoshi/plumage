@@ -99,6 +99,7 @@ from .const import (
 from .feeds import Feeds
 from .firmware_update import FirmwareUpdate
 from .privacy import Privacy
+from .beacons import Beacons
 from . import configuration_chime
 from .visual_packs import VisualPacks
 
@@ -356,6 +357,7 @@ class Thermostat:
         self.visual_packs = VisualPacks(hass, entry)
         self.firmware_update = FirmwareUpdate(hass, serial)
         self.privacy = Privacy(hass, serial)
+        self.beacons = Beacons(hass, entry)
         self.capability_listeners: list[Any] = []
         self.version = ""
         self.device_state: dict[str, Any] = {}
@@ -426,6 +428,7 @@ class Thermostat:
         await self.visual_packs.async_start()
         await self.firmware_update.async_start()
         await self.privacy.async_start()
+        await self.beacons.async_start()
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
         self._unsubscribe.append(
             await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
@@ -496,6 +499,7 @@ class Thermostat:
         self.visual_packs.connected(connected)
         self.firmware_update.connected(connected)
         self.privacy.connected(connected)
+        self.beacons.connected(connected)
         if connected:
             self.hass.async_create_task(self._republish())
 
@@ -723,6 +727,7 @@ class Thermostat:
             ) if key in state
         }
         self.device_state_received = True
+        self.beacons.device_reported(self.device_state)
 
     @callback
     def _capabilities(self, message: mqtt.ReceiveMessage) -> None:
@@ -737,6 +742,7 @@ class Thermostat:
                 return
             self.visual_packs.configure(capabilities)
             self.privacy.configure(capabilities)
+            self.beacons.configure(capabilities)
             self.hass.async_create_task(configuration_chime.capabilities_received(self.hass, self.entry, self.serial, capabilities))
             # Feature flags share the roster with theme descriptions and other
             # metadata. A richer roster must not discard its supported flags.
@@ -744,6 +750,7 @@ class Thermostat:
         if capabilities is None:
             self.visual_packs.configure(None)
             self.privacy.configure(None)
+            self.beacons.configure(None)
         if capabilities != self.capabilities:
             self.capabilities = capabilities
             for listener in list(self.capability_listeners):
@@ -959,6 +966,7 @@ class Thermostat:
         self.visual_packs.stop()
         self.firmware_update.stop()
         self.privacy.stop()
+        self.beacons.stop()
         self.focus_feed.async_stop()
         if self.busy_watch is not None:
             self.busy_watch.async_stop()
