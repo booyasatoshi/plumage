@@ -370,7 +370,7 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
 @websocket_api.async_response
 async def ws_beacons(hass, connection, msg):
     """Explicit receiver commands and approvals; HA owns beacon entities."""
-    thermostat = _running(hass, connection, msg)
+    thermostat = _loaded_runtime(hass, connection, msg)
     if thermostat is None:
         return
     receiver = thermostat.beacons
@@ -718,8 +718,8 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     connection.send_result(msg["id"], {"options": options, **lifecycle})
 
 
-def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
-    """The thermostat a glance command is for, loaded; else an error sent."""
+def _loaded_runtime(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Return a loaded thermostat runtime, or send its lifecycle error."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
     running = getattr(entry, "runtime_data", None) if entry and entry.state is ConfigEntryState.LOADED else None
     if entry is None or entry.domain != DOMAIN:
@@ -732,6 +732,14 @@ def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
             else "Plumage is not loaded for this Nest. Check its integration status."
         )
         connection.send_error(msg["id"], "not_loaded", detail)
+        return None
+    return running
+
+
+def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> Any:
+    """Validate Glance settings after the shared loaded-runtime check."""
+    running = _loaded_runtime(hass, connection, msg)
+    if running is None:
         return None
     try:
         glance.SCHEMA(msg["glance"])
