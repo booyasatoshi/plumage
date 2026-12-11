@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, timedelta
+from unittest.mock import patch
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
@@ -630,9 +631,21 @@ async def test_set_up_by_hand_while_discovered(hass: HomeAssistant, mqtt_mock) -
     assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN), "the discovery goes with it"
 
 
-async def test_without_a_thermostat_there_is_nothing_to_set_up(hass: HomeAssistant, mqtt_mock) -> None:
+async def test_without_a_thermostat_a_receiver_can_still_be_added(hass: HomeAssistant, mqtt_mock) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_thermostats"
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"serial": "@ble_receiver"})
+    assert result["step_id"] == "receiver"
+    with patch("custom_components.plumage.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {
+            "name": "Office Google Wifi", "source": "02:00:00:00:02:01",
+        })
+        await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"receiver_type": "google_wifi",
+                              "receiver_id": "google_wifi_020000000201",
+                              "source": "02:00:00:00:02:01", "rssi_source": "native_hci_dbm"}
+    assert result["result"].unique_id == "ble_receiver:google_wifi_020000000201"
 
 
 async def test_a_thermostat_coming_online_is_offered(hass: HomeAssistant, mqtt_mock) -> None:

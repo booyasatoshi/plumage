@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0
+
+- Add explicit Google Wifi BLE receiver entries alongside Thaw Nests, sharing
+  the same beacon discovery, approval catalogue and native Home Assistant
+  Bluetooth/iBeacon path without thermostat controls or identities.
+- Preserve signed native HCI RSSI separately from the Nest radio estimate;
+  expose receiver source, area, last-seen and coverage metadata. Require live
+  fresh health and online availability before forwarding advertisements.
+
 ## 1.7.2
 
 - Register beacon receivers with stable opaque Plumage identifiers, independently

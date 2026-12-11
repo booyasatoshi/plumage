@@ -23,6 +23,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.requirements import async_get_integration_with_requirements
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, TOPIC_PREFIX
 
@@ -41,6 +42,44 @@ MAX_CANDIDATES = 80
 DISCOVERY_TTL = 120
 MAX_SAMPLE_AGE_MS = 5000
 HEALTH_STALE_AFTER = 30
+NEST_RSSI_SOURCE = "da14580_sdk5_estimate"
+HCI_RSSI_SOURCE = "native_hci_dbm"
+RECEIVER_TYPE = "google_wifi"
+RECEIVER_TOPIC = "ble_receivers"
+
+
+def is_receiver(entry):
+    """A receiver entry never acquires thermostat behavior."""
+    return entry.data.get("receiver_type") == RECEIVER_TYPE
+
+
+def receiver_device(hass, entry):
+    """Use the explicitly configured physical receiver, without a Nest alias."""
+    return dr.async_get(hass).async_get_device(identifiers={(DOMAIN, f"ble_receiver:{entry.data['receiver_id']}")})
+
+
+class BeaconReceiver:
+    """Receiver-only runtime: no thermostat cards, commands or platforms."""
+
+    def __init__(self, hass, entry):
+        self.hass, self.entry = hass, entry
+        self.beacons = Beacons(hass, entry)
+        self.version = ""
+
+    async def async_start(self):
+        dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=self.entry.entry_id,
+            identifiers={(DOMAIN, f"ble_receiver:{self.entry.data['receiver_id']}")},
+            connections={(dr.CONNECTION_BLUETOOTH, self.entry.data["source"])},
+            name=self.entry.title, manufacturer="Google", model="Google Wifi (Gale)",
+        )
+        self.beacons._unsubscribe.append(mqtt.async_subscribe_connection_status(self.hass, self.beacons.connected))
+        await self.beacons.async_start()
+        self.version = str((await async_get_integration(self.hass, DOMAIN)).version or "")
+
+    @callback
+    def async_stop(self):
+        self.beacons.stop()
 
 
 def _integer(value, low, high):
@@ -187,7 +226,11 @@ class BeaconManager:
                                   for company in sorted(manufacturer_data)]
         candidate["sources"][receiver.serial] = {
             "serial": receiver.serial, "title": receiver.entry.title, "address": observation["address"],
+            "source_id": receiver.source_id, "source": receiver.source,
             "rssi": observation["rssi_dbm"], "rssi_raw": observation["rssi_raw"],
+            "rssi_source": receiver.rssi_source, "last_seen": candidate["last_seen"],
+            "observed_boot_id": receiver.state.get("boot_id"),
+            "generation": receiver._generation,
             "last_seen_mono": observed_mono, "observation": observation,
         }
         self._trim()
@@ -268,8 +311,17 @@ class BeaconManager:
         result = []
         for key, candidate in self.candidates.items():
             sources = [
-                {name: value for name, value in source.items() if name not in ("observation", "last_seen_mono")}
-                | {"age": max(0, now - source["last_seen_mono"])}
+                {name: value for name, value in source.items() if name not in ("observation", "last_seen_mono", "generation")}
+                | {"age": max(0, now - source["last_seen_mono"]),
+                   "receiver_coverage": bool((receiver := self.receivers.get(source["serial"])) and receiver.operating),
+                   "coverage": bool(receiver and receiver.operating
+                                    and source.get("observed_boot_id") == receiver.state.get("boot_id")
+                                    and source.get("generation") == receiver._generation),
+                   "observation_current": bool(receiver and receiver.operating
+                                               and source.get("observed_boot_id") == receiver.state.get("boot_id")
+                                               and source.get("generation") == receiver._generation
+                                               and now - source["last_seen_mono"] <= MAX_SAMPLE_AGE_MS / 1000),
+                   "area_id": receiver.area_id if receiver else None}
                 for source in candidate["sources"].values()
                 if now - source["last_seen_mono"] < DISCOVERY_TTL
             ]
@@ -287,12 +339,15 @@ class Beacons:
 
     def __init__(self, hass, entry):
         self.hass, self.entry = hass, entry
-        self.serial = entry.data["serial"]
-        self.base = f"{TOPIC_PREFIX}/{self.serial}"
+        self.generic = is_receiver(entry)
+        self.serial = entry.data["receiver_id"] if self.generic else entry.data["serial"]
+        self.source_id = f"ble_receiver:{self.serial}" if self.generic else f"nestlocal:{self.serial}"
+        self.base = f"{RECEIVER_TOPIC if self.generic else TOPIC_PREFIX}/{self.serial}"
+        self.rssi_source = HCI_RSSI_SOURCE if self.generic else NEST_RSSI_SOURCE
         self.manager = _manager(hass)
-        # HA remote scanner sources are opaque identifiers, not radio MACs.
-        self.source = f"{DOMAIN}:{self.serial}"
-        self.supported = None
+        # HA scanner sources are opaque; pucks retain their real HCI identity.
+        self.source = entry.data["source"] if self.generic else f"{DOMAIN}:{self.serial}"
+        self.supported = True if self.generic else None
         self.state = {}
         self._state_mono = None
         self._state_retained = True
@@ -310,6 +365,7 @@ class Beacons:
         self._scanner_cleanup = []
         self._unsubscribe = []
         self._state_timeout = None
+        self._generation = 0
 
     async def async_start(self):
         await self.manager.async_load()
@@ -355,8 +411,8 @@ class Beacons:
 
     @property
     def operating(self):
-        return bool(self.supported and self._connected and self._online is not False
-                    and not self._invalid and self._state_mono is not None
+        return bool(self.supported and self._connected and self._online is True
+                    and not self._invalid and self._state_mono is not None and not self._state_retained
                     and self._state_transport_age + time.monotonic() - self._state_mono <= HEALTH_STALE_AFTER
                     and self.state.get("status") == "scanning" and self.state.get("prepared")
                     and self.state.get("supported")
@@ -373,11 +429,9 @@ class Beacons:
             return
         if self._scanner is not None or self.manager.backend_error or self.supported is not True:
             return
-        from .config_flow import thermostats
-
-        device = thermostats(self.hass).get(self.serial)
+        device = self._device()
         if device is None:
-            self._scanner_error = "Waiting for this Nest's native Home Assistant device before registering its Bluetooth receiver."
+            self._scanner_error = "Waiting for this receiver's Home Assistant device before registering its Bluetooth receiver."
             return
         source = self.source
         if not bluetooth.async_remote_scanner_enabled(self.hass, source, self.entry.entry_id):
@@ -385,10 +439,10 @@ class Beacons:
         unsubscribe = None
         try:
             mode = bluetooth.BluetoothScanningMode.PASSIVE
-            scanner = bluetooth.BaseHaRemoteScanner(source, f"Plumage {self.serial}", connectable=False,
+            scanner = bluetooth.BaseHaRemoteScanner(source, f"Plumage {self.entry.title}", connectable=False,
                                                    requested_mode=mode, current_mode=mode)
             unsubscribe = bluetooth.async_register_scanner(
-                self.hass, scanner, source_domain=DOMAIN, source_model=device.model or "Nest Thermostat",
+                self.hass, scanner, source_domain=DOMAIN, source_model=device.model or ("Google Wifi (Gale)" if self.generic else "Nest Thermostat"),
                 source_config_entry_id=self.entry.entry_id, source_device_id=device.id,
             )
             cleanup = scanner.async_setup()
@@ -403,8 +457,21 @@ class Beacons:
             self._scanner_error = "The Home Assistant Bluetooth receiver could not be registered."
             _LOGGER.warning("Beacon receiver registration unavailable (%s)", type(error).__name__)
 
+    def _device(self):
+        if self.generic:
+            return receiver_device(self.hass, self.entry)
+        from .config_flow import thermostats
+
+        return thermostats(self.hass).get(self.serial)
+
+    @property
+    def area_id(self):
+        device = self._device()
+        return getattr(device, "area_id", None) if device else None
+
     @callback
     def _stop_scanner(self):
+        self._generation += 1
         if self._scanner:
             self._scanner.scanning = False
         for cleanup in self._scanner_cleanup:
@@ -423,7 +490,8 @@ class Beacons:
         self._scanner._async_on_raw_advertisement(
             observation["address"], observation["rssi_dbm"], bytes.fromhex(observation["data_hex"]),
             {"source": self.source, "address_type": observation["address_type"],
-             "rssi_source": "da14580_sdk5_estimate"}, monotonic_time_coarse() - age,
+             "rssi_source": self.rssi_source, "source_id": self.source_id,
+             "area_id": self.area_id}, monotonic_time_coarse() - age,
         )
 
     @callback
@@ -441,7 +509,7 @@ class Beacons:
                 or any(type(state.get(key)) is not bool for key in ("enabled", "prepared", "supported"))
                 or not isinstance(state.get("status"), str) or state["status"] not in _STATUSES
                 or not (state.get("reason") is None or isinstance(state.get("reason"), str) and state["reason"] in _REASONS)
-                or state.get("rssi_source") != "da14580_sdk5_estimate"
+                or state.get("rssi_source") != self.rssi_source
                 or not isinstance(state.get("command_token"), str) or not _TOKEN.fullmatch(state["command_token"])
                 or transport_age is None
                 or not _integer(state.get("discovery_remaining_s"), 0, 120)):
@@ -460,6 +528,9 @@ class Beacons:
             self._last_batch_mono = None
             if len(self._retired_boots) > 16:
                 self._retired_boots.clear()
+        if self._command_token is not None and state["command_token"] != self._command_token:
+            self._stop_scanner()
+            self._last_batch_mono = None
         self.state = {key: state[key] for key in ("boot_id", "enabled", "prepared", "supported", "status",
                                                  "reason", "discovery_remaining_s")}
         self._state_mono, self._state_retained = time.monotonic(), message.retain
@@ -502,7 +573,7 @@ class Beacons:
                     or not _ADDRESS.fullmatch(item["address"])
                     or item.get("address_type") not in ("public", "random")
                     or not isinstance(item.get("data_hex"), str) or not _HEX.fullmatch(item["data_hex"])
-                    or not _integer(item.get("rssi_raw"), 0, 255)
+                    or not self._valid_rssi(item)
                     or not _integer(item.get("rssi_dbm"), -128, 20)
                     or not _integer(item.get("age_ms"), 0, MAX_SAMPLE_AGE_MS)
                     or item["age_ms"] + transport_age > MAX_SAMPLE_AGE_MS
@@ -517,13 +588,19 @@ class Beacons:
             except (ValueError, IndexError, KeyError, TypeError):
                 continue
 
+    def _valid_rssi(self, item):
+        raw = item.get("rssi_raw")
+        if self.rssi_source == HCI_RSSI_SOURCE:
+            return _integer(raw, -127, 20) and raw == item.get("rssi_dbm")
+        return _integer(raw, 0, 255)
+
     def require_command(self, *, prepared=False):
         if self.supported is not True:
-            raise HomeAssistantError("This Thaw firmware does not report Bluetooth beacon support.")
+            raise HomeAssistantError("This receiver does not report Bluetooth beacon support.")
         if not self.can_command:
             raise HomeAssistantError("Waiting for a fresh live receiver report before sending a command.")
         if prepared and not (self.state.get("prepared") and self.state.get("supported")):
-            raise HomeAssistantError("This Nest is not prepared for Bluetooth beacon reception.")
+            raise HomeAssistantError("This receiver is not prepared for Bluetooth beacon reception.")
 
     async def async_command(self, *, enabled=None, discovery_seconds=None):
         self.require_command()
@@ -542,14 +619,15 @@ class Beacons:
     @property
     def can_command(self):
         return bool(self.supported and self._command_token is not None and self._state_mono is not None
-                    and not self._state_retained and self._connected and self._online is not False
+                    and not self._state_retained and self._connected and self._online is True
                     and not self._invalid and self._state_transport_age + time.monotonic() - self._state_mono <= HEALTH_STALE_AFTER)
 
     def view(self):
         now = time.monotonic()
         return {
             **self.state, "supported": self.supported,
-            "source": self.source, "scanner_registered": self._scanner is not None,
+            "source": self.source, "source_id": self.source_id, "rssi_source": self.rssi_source,
+            "area_id": self.area_id, "coverage": self.operating, "scanner_registered": self._scanner is not None,
             "can_command": self.can_command,
             "backend_error": self.manager.backend_error or self._scanner_error,
             "ha_receiver_enabled": bluetooth.async_remote_scanner_enabled(self.hass, self.source, self.entry.entry_id) if self.source else None,

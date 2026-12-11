@@ -13,6 +13,7 @@ from homeassistant.helpers import selector
 from homeassistant.helpers.service_info.mqtt import MqttServiceInfo
 
 from . import cards, faces
+from .beacons import HCI_RSSI_SOURCE, RECEIVER_TYPE, _ADDRESS
 from .const import (
     CONF_ALARMS,
     CONF_ALERT_SOUND,
@@ -209,9 +210,10 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         configured = {entry.unique_id for entry in self._async_current_entries()}
         choices = {serial: _title(self.hass, serial) for serial in thermostats(self.hass) if serial not in configured}
-        if not choices:
-            return self.async_abort(reason="no_thermostats")
+        choices["@ble_receiver"] = "Add a Google Wifi Bluetooth receiver"
         if user_input is not None:
+            if user_input[CONF_SERIAL] == "@ble_receiver":
+                return await self.async_step_receiver()
             self._serial = user_input[CONF_SERIAL]
             # Chosen by hand while its discovery waits: this one goes ahead.
             await self.async_set_unique_id(self._serial, raise_on_progress=False)
@@ -225,6 +227,33 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             description_placeholders={"docs": DOCS},
+        )
+
+    async def async_step_receiver(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Explicitly enroll a physical Google Wifi receiver, not nearby tags."""
+        errors = {}
+        if user_input is not None:
+            source = user_input["source"].strip().upper()
+            title = user_input["name"].strip()[:72]
+            if not _ADDRESS.fullmatch(source) or source in ("00:00:00:00:00:00", "FF:FF:FF:FF:FF:FF"):
+                errors["source"] = "invalid_bluetooth_address"
+            elif not title:
+                errors["name"] = "name_required"
+            elif any(entry.data.get("source") == source for entry in self._async_current_entries()):
+                return self.async_abort(reason="already_configured")
+            else:
+                receiver_id = f"google_wifi_{source.replace(':', '').lower()}"
+                await self.async_set_unique_id(f"ble_receiver:{receiver_id}")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title=title, data={
+                    "receiver_type": RECEIVER_TYPE, "receiver_id": receiver_id,
+                    "source": source, "rssi_source": HCI_RSSI_SOURCE,
+                })
+        return self.async_show_form(
+            step_id="receiver", data_schema=vol.Schema({
+                vol.Required("name", default=(user_input or {}).get("name", "Google Wifi BLE")): str,
+                vol.Required("source", default=(user_input or {}).get("source", "")): str,
+            }), errors=errors,
         )
 
     async def async_step_cards(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

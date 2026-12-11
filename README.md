@@ -499,3 +499,13 @@ Plumage branding. Project artwork provenance and licenses are linked from the
 [asset index](assets/README.md). Plumage and Thaw are independent projects, not
 affiliated with or endorsed by Google or Nest. Nest and Nest Learning Thermostat
 are trademarks of Google LLC.
+
+
+### Google Wifi BLE receivers
+
+Prepared OpenWrt Google Wifi pucks can join the same beacon catalogue as Thaw
+receivers. Add the Plumage integration, choose **Add a Google Wifi Bluetooth
+receiver**, then enter its Bluetooth controller address and receiver name.
+The independent receiver has its own Home Assistant device and area; it does
+not acquire Nest screens, thermostat controls or firmware settings. See
+[the receiver contract and enrollment procedure](docs/BLE_RECEIVERS.md).

@@ -99,7 +99,7 @@ from .const import (
 from .feeds import Feeds
 from .firmware_update import FirmwareUpdate
 from .privacy import Privacy
-from .beacons import Beacons
+from .beacons import BeaconReceiver, Beacons, is_receiver
 from . import configuration_chime
 from .visual_packs import VisualPacks
 
@@ -189,7 +189,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     def running(call: ServiceCall) -> list[Thermostat]:
         """The thermostats a call is for: the devices chosen (the Nest's own,
         or its cards'), else all of them."""
-        everyone = [entry.runtime_data for entry in hass.config_entries.async_loaded_entries(DOMAIN)]
+        everyone = [entry.runtime_data for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+                    if not is_receiver(entry)]
         chosen = call.data.get("thermostat")
         if not chosen:
             return everyone
@@ -230,6 +231,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> bool:
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady("MQTT is not ready")
+    if is_receiver(entry):
+        receiver = BeaconReceiver(hass, entry)
+        await receiver.async_start()
+        entry.runtime_data = receiver
+        entry.async_on_unload(receiver.async_stop)
+        await panel.async_show(hass, receiver.version)
+        return True
     registry = er.async_get(hass)
     domains = {platform.value for platform in Platform} | {"group", "automation", "script", "scene", "sun", "zone"}
     domains.update(entity_id.partition(".")[0] for entity_id in hass.states.async_entity_ids())
@@ -254,7 +262,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> b
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> bool:
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+    if not is_receiver(entry) and not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     panel.async_hide(hass, entry)
     return True
@@ -262,6 +270,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """No more cards: the thermostat goes back to how it was."""
+    if is_receiver(entry):
+        return
     serial = entry.data[CONF_SERIAL]
     ir.async_delete_issue(hass, DOMAIN, f"outdated_{serial}")
     await mqtt.async_publish(hass, CARDS_TOPIC.format(prefix=TOPIC_PREFIX, serial=serial), "", retain=True)
