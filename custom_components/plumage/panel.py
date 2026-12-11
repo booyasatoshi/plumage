@@ -22,6 +22,7 @@ from homeassistant.helpers import entity_registry as er
 
 from . import artwork, cards, configuration_chime, faces, focus, glance
 from .config_flow import options_from, thermostats
+from .beacons import is_receiver, receiver_device
 from .const import (
     CONF_ALARMS,
     CONF_ALERT_SOUND,
@@ -315,6 +316,21 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     }
 
 
+def _receiver(hass, entry):
+    """Receiver-only editor metadata; thermostat controls never apply here."""
+    device = receiver_device(hass, entry)
+    running = getattr(entry, "runtime_data", None) if entry.state is ConfigEntryState.LOADED else None
+    return {
+        "entry_id": entry.entry_id, "title": entry.title, "receiver_only": True,
+        "receiver_id": entry.data["receiver_id"], "options": {}, "own": [], "entities": {},
+        "name": (device.name_by_user or device.name) if device else entry.title,
+        "model": device.model if device else "Google Wifi (Gale)",
+        "device_id": device.id if device else None, "mac_address": entry.data["source"],
+        "version": running.version if running else None, **_lifecycle(entry),
+        "beacons": running.beacons.view() if running else None,
+    }
+
+
 @websocket_api.websocket_command({vol.Required("type"): "plumage/thermostats"})
 @websocket_api.require_admin
 @callback
@@ -329,7 +345,10 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         {
             "thermostats": [
                 _thermostat(hass, entry) for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+                if not is_receiver(entry)
             ],
+            "receivers": [_receiver(hass, entry) for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+                          if is_receiver(entry)],
             "domains": DOMAINS,
         },
     )
@@ -349,6 +368,9 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     lifecycle = _lifecycle(entry)
     if not lifecycle["loaded"]:
         connection.send_result(msg["id"], lifecycle)
+        return
+    if is_receiver(entry):
+        connection.send_result(msg["id"], {**lifecycle, "beacons": entry.runtime_data.beacons.view()})
         return
     connection.send_result(msg["id"], {
         **lifecycle,
@@ -388,7 +410,7 @@ async def ws_beacons(hass, connection, msg):
             if action == "enroll":
                 receiver.require_command(prepared=True)
                 if receiver.source is None:
-                    raise HomeAssistantError("Waiting for this Nest's reported Bluetooth receiver identity.")
+                    raise HomeAssistantError("Waiting for this receiver's Bluetooth identity.")
                 if receiver.view()["ha_receiver_enabled"] is False:
                     raise HomeAssistantError("Enable this receiver in Home Assistant's Bluetooth integration first.")
                 await receiver.manager.async_enroll(key)
@@ -420,7 +442,7 @@ async def ws_beacons(hass, connection, msg):
 async def ws_visual_pack(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Save an explicit visual choice without treating it as acknowledged."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+    if entry is None or entry.domain != DOMAIN or is_receiver(entry) or entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
         return
     try:
@@ -460,6 +482,9 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     get = hass.states.get
     names = {k: v.strip()[:NAME_LENGTH] for k, v in msg["names"].items() if v.strip()}
     entry = hass.config_entries.async_get_entry(msg["entry_id"]) if msg.get("entry_id") else None
+    if entry is not None and is_receiver(entry):
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "This receiver has no thermostat display.")
+        return
     running = getattr(entry, "runtime_data", None) if entry and entry.state is ConfigEntryState.LOADED else None
     shown = {}
     devices = [e for e in msg["entities"] if not faces.is_ours(e)]
@@ -598,7 +623,7 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     """A thermostat's cards and wake, as the options flow would save them,
     the cards' names, and where the thermostat's own card goes."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN:
+    if entry is None or entry.domain != DOMAIN or is_receiver(entry):
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such thermostat")
         return
     own = {
@@ -740,6 +765,9 @@ def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     """Validate Glance settings after the shared loaded-runtime check."""
     running = _loaded_runtime(hass, connection, msg)
     if running is None:
+        return None
+    if is_receiver(running.entry):
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "This receiver has no thermostat display.")
         return None
     try:
         glance.SCHEMA(msg["glance"])

@@ -29,6 +29,9 @@ def _load_panel():
         modules[f"{name}.{child}"] = Mock()
     modules[f"{name}.cards"].ALARM_MODES = [("disarmed", "Disarmed")]
     modules[f"{name}.config_flow"] = SimpleNamespace(options_from=Mock(), thermostats=Mock())
+    modules[f"{name}.beacons"] = SimpleNamespace(
+        is_receiver=lambda entry: entry.data.get("receiver_type") == "google_wifi", receiver_device=Mock(),
+    )
     modules[f"{name}.feeds"] = SimpleNamespace(**{
         attr: Mock() for attr in (
             "acts_as_thermostat", "option_switch", "regulates_from_a_sensor", "role_switch", "wwn_switch"
@@ -89,6 +92,23 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
         connection.send_error.assert_not_called()
         connection.async_handle_exception.assert_not_called()
         panel.glance.SCHEMA.assert_not_called()
+
+
+    async def test_receiver_preview_is_rejected_before_thermostat_methods(self):
+        runtime = SimpleNamespace()
+        entry = SimpleNamespace(
+            data={"receiver_type": "google_wifi"}, domain="plumage", state=ConfigEntryState.LOADED,
+            runtime_data=runtime,
+        )
+        hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)),
+                               states=SimpleNamespace(get=Mock()))
+        connection = SimpleNamespace(user=SimpleNamespace(is_admin=True),
+                                     send_result=Mock(), send_error=Mock(), async_handle_exception=Mock())
+        request = {"id": 74, "type": "plumage/preview", "entry_id": "puck-fixture", "names": {}, "entities": []}
+        panel.ws_preview(hass, connection, request)
+        connection.send_error.assert_called_once()
+        self.assertIn("no thermostat display", connection.send_error.call_args.args[2])
+        connection.send_result.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -4,9 +4,9 @@
     "step": {
       "user": {
         "title": "Plumage",
-        "description": "Choose the Nest thermostat running Thaw. It has to be connected to Home Assistant over MQTT first. New to Plumage? Read [the documentation]({docs}).",
+        "description": "Choose a Nest running Thaw, or add an independent Google Wifi Bluetooth receiver. [Documentation]({docs}).",
         "data": {
-          "serial": "Thermostat"
+          "serial": "Nest or receiver"
         }
       },
       "confirm": {
@@ -22,12 +22,24 @@
         "data_description": {
           "entities": "Lights, switches, fans, other thermostats, speakers, blinds, cameras, locks, alarms, scenes and scripts. You can add or rearrange these later in Plumage."
         }
+      },
+      "receiver": {
+        "title": "Google Wifi Bluetooth receiver",
+        "description": "Enter the Bluetooth controller address reported by the prepared Google Wifi puck. Its collector must publish schema 1 on ble_receivers/google_wifi_<address without colons>. Nearby tags stay temporary until you explicitly approve an iBeacon in Plumage.",
+        "data": {
+          "name": "Receiver name",
+          "source": "Bluetooth controller address"
+        }
       }
     },
     "abort": {
-      "already_configured": "This thermostat is already set up.",
+      "already_configured": "This device is already set up.",
       "no_thermostats": "No compatible Nest was found. Connect a Nest running Thaw to Home Assistant over MQTT first.",
       "not_plumage": "This is not a compatible thermostat connected to Plumage."
+    },
+    "error": {
+      "invalid_bluetooth_address": "Enter the receiver controller address as six hexadecimal bytes separated by colons.",
+      "name_required": "Enter a receiver name."
     }
   },
   "options": {
@@ -84,7 +96,7 @@
   "issues": {
     "thermostat_outdated": {
       "title": "Update the thermostat's Plumage",
-      "description": "The Nest thermostat {serial} runs firmware with a card protocol older than this integration needs, so some of its cards may not work. Install its update from the thermostat's update entity (Settings → Updates)."
+      "description": "The Nest thermostat {serial} runs firmware with a card protocol older than this integration needs, so some of its cards may not work. Install its update from the thermostat's update entity (Settings \u2192 Updates)."
     },
     "room_sensor_unsupported": {
       "title": "The Nest can't use the room thermometer yet",
@@ -266,7 +278,7 @@
         },
         "heating": {
           "name": "Heating",
-          "description": "Days to replace (mon to sun), each a list of changes with a time (HH:MM) and a temp in °C. See the README for an example."
+          "description": "Days to replace (mon to sun), each a list of changes with a time (HH:MM) and a temp in \u00b0C. See the README for an example."
         },
         "hot_water": {
           "name": "Hot water",

@@ -153,6 +153,7 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
             patch.object(beacons, "Store", return_value=self.store),
             patch.object(beacons, "async_get_integration_with_requirements", new=AsyncMock()),
             patch.object(beacons, "async_call_later", return_value=Mock()),
+            patch.object(beacons.BeaconManager, "ha_devices", return_value=[]),
             patch.object(
                 beacons, "time",
                 SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.epoch + self.now),
@@ -230,9 +231,104 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         self.receivers.append(receiver)
         await receiver.async_start()
         receiver.configure(CAPABILITY)
+        receiver._availability(SimpleNamespace(payload="online"))
         receiver._receive_state(self.message(self.health()))
         self.assertIsNotNone(receiver._scanner, receiver._scanner_error)
         return receiver
+
+    async def google_wifi(self):
+        entry = SimpleNamespace(
+            data={"receiver_type": "google_wifi", "receiver_id": "google_wifi_020000000201",
+                  "source": "02:00:00:00:02:01", "rssi_source": "native_hci_dbm"},
+            entry_id="google-wifi-entry", title="Google Wifi BLE",
+        )
+        device = SimpleNamespace(id="google-wifi-device", model="Google Wifi (Gale)", area_id="office")
+        self.patchers.append(patch.object(beacons, "receiver_device", return_value=device))
+        self.patchers[-1].start()
+        receiver = beacons.Beacons(self.hass, entry)
+        self.receivers.append(receiver)
+        await receiver.async_start()
+        return receiver
+
+    def hci_batch(self, **changes):
+        batch = self.batch(**changes)
+        batch["observations"][0].update(rssi_raw=-83, rssi_dbm=-83)
+        return batch
+
+    async def test_heterogeneous_receivers_share_approval_preserve_native_signal(self):
+        nest, puck = await self.receiver(), await self.google_wifi()
+        puck._availability(SimpleNamespace(payload="online"))
+        puck._receive_state(self.message(self.health(rssi_source="native_hci_dbm")))
+        nest._receive_batch(self.message(self.batch()))
+        puck._receive_batch(self.message(self.hci_batch()))
+        self.assertEqual(list(puck.manager.candidates), [BEACON_KEY])
+        await puck.manager.async_enroll(BEACON_KEY)
+        self.assertEqual(list(puck.manager.approved), [BEACON_KEY])
+        self.assertEqual(len(self.bluetooth_manager.async_scanner_devices_by_address(BEACON_ADDRESS, False)), 2)
+        native = puck._scanner.get_discovered_device_advertisement_data(BEACON_ADDRESS)[1]
+        self.assertEqual(native.rssi, -83)
+        sources = puck.view()["candidates"][0]["sources"]
+        hci = next(source for source in sources if source["source"] == puck.source)
+        self.assertEqual(hci["source_id"], "ble_receiver:google_wifi_020000000201")
+        self.assertEqual((hci["rssi_raw"], hci["rssi_source"], hci["area_id"]), (-83, "native_hci_dbm", "office"))
+        self.assertTrue(hci["coverage"])
+        puck._availability(SimpleNamespace(payload="offline"))
+        hci = next(source for source in puck.view()["candidates"][0]["sources"] if source["source"] == puck.source)
+        self.assertFalse(hci["coverage"])
+        self.assertIsNone(puck._scanner)
+        self.assertTrue(nest.operating)
+        self.assertIn("last_seen", hci)
+
+    async def test_native_profile_rejects_unsigned_or_converted_rssi(self):
+        puck = await self.google_wifi()
+        puck._availability(SimpleNamespace(payload="online"))
+        puck._receive_state(self.message(self.health(rssi_source="native_hci_dbm")))
+        puck._receive_batch(self.message(self.batch()))
+        self.assertEqual(puck.manager.candidates, {})
+        wrong = self.hci_batch(sequence=2)
+        wrong["observations"][0]["rssi_dbm"] = -60
+        puck._receive_batch(self.message(wrong))
+        self.assertEqual(puck.manager.candidates, {})
+        puck._receive_batch(self.message(self.hci_batch(sequence=3)))
+        self.assertIn(BEACON_KEY, puck.manager.candidates)
+        puck._receive_state(self.message(self.health(rssi_source="da14580_sdk5_estimate")))
+        self.assertFalse(puck.operating)
+        self.assertTrue(puck.view()["invalid_report"])
+
+    async def test_fresh_retained_health_and_unknown_availability_cannot_start_scanner(self):
+        puck = await self.google_wifi()
+        health = self.health(rssi_source="native_hci_dbm")
+        puck._receive_state(self.message(health))
+        self.assertIsNone(puck._scanner)
+        self.assertFalse(puck.can_command)
+        puck._availability(SimpleNamespace(payload="online"))
+        self.assertIsNotNone(puck._scanner)
+        puck._receive_state(self.message(health, retain=True))
+        self.assertIsNone(puck._scanner)
+        puck._receive_batch(self.message(self.hci_batch()))
+        self.assertEqual(puck.manager.candidates, {})
+        puck._receive_state(self.message(health))
+        self.assertIsNotNone(puck._scanner)
+
+    async def test_receiver_runtime_registers_google_device_without_thermostat_alias(self):
+        puck = await self.google_wifi()
+        entry = puck.entry
+        created = Mock()
+        registry = SimpleNamespace(async_get_or_create=created)
+        with (
+            patch.object(beacons.dr, "async_get", return_value=registry),
+            patch.object(beacons.mqtt, "async_subscribe_connection_status", return_value=Mock(), create=True),
+            patch.object(beacons, "async_get_integration", new=AsyncMock(return_value=SimpleNamespace(version="1.8.0"))),
+        ):
+            runtime = beacons.BeaconReceiver(self.hass, entry)
+            await runtime.async_start()
+            runtime.async_stop()
+        metadata = created.call_args.kwargs
+        self.assertEqual(metadata["manufacturer"], "Google")
+        self.assertEqual(metadata["model"], "Google Wifi (Gale)")
+        self.assertEqual(metadata["identifiers"], {("plumage", "ble_receiver:google_wifi_020000000201")})
+        self.assertNotIn("serial_number", metadata)
+        self.assertEqual(runtime.version, "1.8.0")
 
     async def approved_receiver(self):
         receiver = await self.receiver()
@@ -401,6 +497,38 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
         receiver._receive_batch(self.message(self.batch(sequence=1, boot="boot-2")))
         self.assertIn(BEACON_ADDRESS, receiver._scanner.discovered_device_timestamps)
+
+    async def test_boot_health_alone_does_not_refresh_catalogue_observation(self):
+        receiver = await self.approved_receiver()
+        before = receiver.view()["candidates"][0]["sources"][0]
+        self.assertTrue(before["observation_current"])
+        self.assertEqual(before["observed_boot_id"], "boot-1")
+        receiver._receive_state(self.message(self.health(boot="boot-2")))
+        historical = receiver.view()["candidates"][0]["sources"][0]
+        self.assertTrue(historical["receiver_coverage"])
+        self.assertFalse(historical["observation_current"])
+        self.assertFalse(historical["coverage"])
+        self.assertEqual(historical["last_seen"], before["last_seen"])
+        receiver._receive_batch(self.message(self.batch(boot="boot-2")))
+        fresh = receiver.view()["candidates"][0]["sources"][0]
+        self.assertTrue(fresh["observation_current"])
+        self.assertEqual(fresh["observed_boot_id"], "boot-2")
+
+    async def test_same_boot_outage_needs_new_advertisement_for_current_source(self):
+        receiver = await self.approved_receiver()
+        before = receiver.view()["candidates"][0]["sources"][0]
+        receiver._availability(SimpleNamespace(payload="offline"))
+        receiver._availability(SimpleNamespace(payload="online"))
+        receiver._receive_state(self.message(self.health()))
+        source = receiver.view()["candidates"][0]["sources"][0]
+        self.assertTrue(source["receiver_coverage"])
+        self.assertFalse(source["observation_current"])
+        self.assertFalse(source["coverage"])
+        self.assertEqual(source["last_seen"], before["last_seen"])
+        receiver._receive_batch(self.message(self.batch(sequence=2)))
+        self.assertTrue(receiver.view()["candidates"][0]["sources"][0]["observation_current"])
+        receiver._receive_state(self.message(self.health(command_token="fedcba9876543210fedcba9876543210")))
+        self.assertFalse(receiver.view()["candidates"][0]["sources"][0]["observation_current"])
 
     async def test_commands_require_fresh_nonretained_session_token(self):
         receiver = await self.receiver()

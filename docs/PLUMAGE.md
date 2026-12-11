@@ -536,3 +536,11 @@ Plumage 1.3.0 delivers these packages and their editor; Thaw 1.4.0 supplies
 the matching on-device renderer. Firmware installation remains a separate
 explicit operation. Future content using API 1 needs only a Plumage/content
 update and explicit selection, without compiling or installing new Thaw firmware.
+
+
+## Independent Bluetooth receivers
+
+Google Wifi BLE receivers can be configured without a Nest using the same
+Plumage discovery and approval view. Their real receiver devices, signed HCI
+RSSI profile and shared native iBeacon enrollment are documented in
+[Shared BLE receivers](BLE_RECEIVERS.md).
