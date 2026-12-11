@@ -65,9 +65,10 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
                     view=Mock(return_value={"supported": True, "ha_receiver_enabled": True}),
                 )
                 entry = SimpleNamespace(
-                    domain="plumage", state=ConfigEntryState.LOADED,
+                    data={}, domain="plumage", state=ConfigEntryState.LOADED,
                     runtime_data=SimpleNamespace(beacons=receiver),
                 )
+                entry.runtime_data.entry = entry
                 tasks = []
 
                 def background(coroutine, name, **kwargs):
@@ -106,14 +107,15 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
                     connection.send_error.assert_called_once()
                     self.assertIn("Confirm", connection.send_error.call_args.args[2])
 
-    async def _dispatch(self, receiver, request):
+    async def _dispatch(self, receiver, request, *, manager_entry=False):
         tasks = []
         def background(coroutine, name, **kwargs):
             task = asyncio.create_task(coroutine, name=name)
             tasks.append(task)
             return task
-        entry = SimpleNamespace(domain="plumage", state=ConfigEntryState.LOADED,
+        entry = SimpleNamespace(data={"entry_role": "beacons"} if manager_entry else {}, domain="plumage", state=ConfigEntryState.LOADED,
                                 runtime_data=SimpleNamespace(beacons=receiver))
+        entry.runtime_data.entry = entry
         hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)),
                                async_create_background_task=background)
         connection = SimpleNamespace(user=SimpleNamespace(is_admin=True), send_result=Mock(),
@@ -124,6 +126,21 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*tasks)
         connection.async_handle_exception.assert_not_called()
         return connection
+
+    async def test_shared_manager_radio_command_requires_one_explicit_physical_source(self):
+        first = SimpleNamespace(source_id="nestlocal:first", async_command=AsyncMock())
+        second = SimpleNamespace(source_id="nestlocal:second", async_command=AsyncMock())
+        manager = SimpleNamespace(receivers={"first": first, "second": second})
+        facade = SimpleNamespace(manager=manager, async_command=AsyncMock(), view=Mock(return_value={"manager_only": True}))
+        missing = await self._dispatch(facade, {"action": "enable"}, manager_entry=True)
+        missing.send_error.assert_called_once()
+        first.async_command.assert_not_awaited()
+        second.async_command.assert_not_awaited()
+        chosen = await self._dispatch(facade, {"action": "enable", "source_id": "nestlocal:second"}, manager_entry=True)
+        second.async_command.assert_awaited_once_with(enabled=True)
+        first.async_command.assert_not_awaited()
+        facade.async_command.assert_not_awaited()
+        chosen.send_result.assert_called_once()
 
     async def test_same_add_action_uses_receiver_that_heard_tag_and_returns_actual_device(self):
         import time
@@ -177,9 +194,10 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
             async_command=AsyncMock(), view=Mock(return_value={"supported": True})
         )
         entry = SimpleNamespace(
-            domain="plumage", state=ConfigEntryState.LOADED,
+            data={}, domain="plumage", state=ConfigEntryState.LOADED,
             runtime_data=SimpleNamespace(beacons=receiver),
         )
+        entry.runtime_data.entry = entry
         tasks = []
 
         def background(coroutine, name, **kwargs):

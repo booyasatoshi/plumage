@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0
+
+- Put approved beacon devices and Plumage observation entities under one shared
+  Bluetooth beacons entry, independent of any Nest or scanner entry.
+- Migrate existing registry ownership in place, retaining device and entity IDs,
+  user names, disabled settings, approvals and saved calibration references.
+- Give the shared entry a dedicated beacon view with receiver health and controls,
+  while native iBeacon Tracker continues to own its existing presence entities.
+
 ## 1.11.0
 
 - Use the same Add to Home Assistant action for every nearby tag format, creating

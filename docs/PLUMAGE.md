@@ -302,6 +302,15 @@ nearby Bluetooth devices.
 
 ## Bluetooth beacons
 
+Approved tags are managed from one shared **Bluetooth beacons** integration entry.
+Open its settings link or choose **Bluetooth beacons** in the Plumage selector.
+The Device tab of an individual Nest also links here. Receivers supply sightings;
+no receiver owns the approved tags or their Plumage observation entities.
+Existing approvals migrate automatically without re-adding tags. Device IDs,
+entity IDs, user names, disabled flags and saved calibrations remain unchanged.
+Core iBeacon Tracker keeps its native device and presence ownership.
+
+
 This feature requires the schema-1 `ble_beacons` capability and a Thaw receiver
 explicitly prepared at firmware startup. It defaults to disabled. Native paired
 temperature sensors and Matter commissioning can make the receiver unavailable
@@ -309,7 +318,7 @@ or paused; the Device tab reports that condition separately from an absent tag.
 The Bluetooth adapter and tracker APIs are verified against Home Assistant
 2026.12.1. The existing thermostat and card options are preserved.
 
-1. Open **Device → Bluetooth beacons**. **Nearby tags** fills automatically while
+1. Open **Bluetooth beacons**. **Nearby tags** fills automatically while
    prepared receivers listen. If reception is disabled, use **Scan for 60 seconds** for a temporary
    discovery window; no approval occurs merely by opening the picker.
 2. Bring your owned tag nearby. Review its received identity and receiver

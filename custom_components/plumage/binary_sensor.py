@@ -11,11 +11,12 @@ from . import focus
 from .entity import PlumageEntity
 from .beacon_entities import async_setup_beacon_entities
 from .beacons import is_receiver
+from .beacon_service import is_beacon_manager
 
 
 async def async_setup_entry(hass: HomeAssistant, entry, add: AddEntitiesCallback) -> None:
     await async_setup_beacon_entities(hass, entry, add, "binary_sensor")
-    if is_receiver(entry):
+    if is_receiver(entry) or is_beacon_manager(entry):
         return
     add([NightGlance(entry)])
     if focus.wanted(entry):

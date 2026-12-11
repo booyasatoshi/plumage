@@ -65,6 +65,15 @@ Read-only entity cards use the information layout without inheriting control
 commands from another device type. A displayed entity's domain alone does not
 promise that all possible Home Assistant actions are supported.
 
+A singleton **Bluetooth beacons** configuration entry owns beacon observation
+platforms independently of thermostat and receiver entries. Raw approved devices
+are attached to this shared entry, and existing observation entities are migrated
+in place rather than recreated. Receiver entries own only their transport and
+health; unloading one does not unload the shared observation entities. Native
+iBeacon Tracker keeps its own registry identity and presence lifecycle, while
+Plumage observation entities on those devices belong to the shared entry.
+Approvals and known-distance references remain in the existing shared Store.
+
 Bluetooth discovery is a separate, capability-gated stream. Firmware sends
 bounded nonretained raw-advertisement batches; Plumage checks session, sequence,
 publication/sample age and receiver health. Its temporary catalogue does not

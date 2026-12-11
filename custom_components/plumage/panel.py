@@ -24,6 +24,7 @@ from homeassistant.helpers import entity_registry as er
 from . import artwork, cards, configuration_chime, faces, focus, glance
 from .config_flow import options_from, thermostats
 from .beacons import is_receiver, receiver_device
+from .beacon_service import is_beacon_manager
 from .beacon_actions import async_ring as async_ring_beacon
 from .const import (
     CONF_ALARMS,
@@ -333,6 +334,14 @@ def _receiver(hass, entry):
     }
 
 
+def _beacon_manager(hass, entry):
+    running = getattr(entry, "runtime_data", None) if entry.state is ConfigEntryState.LOADED else None
+    return {"entry_id": entry.entry_id, "title": entry.title, "name": entry.title,
+            "entry_role": "beacons", "beacon_manager": True, "receiver_only": False,
+            "options": {}, "own": [], "entities": {}, "version": running.version if running else None,
+            **_lifecycle(entry), "beacons": running.beacons.view() if running else None}
+
+
 @websocket_api.websocket_command({vol.Required("type"): "plumage/thermostats"})
 @websocket_api.require_admin
 @callback
@@ -347,10 +356,12 @@ def ws_thermostats(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         {
             "thermostats": [
                 _thermostat(hass, entry) for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
-                if not is_receiver(entry)
+                if not is_receiver(entry) and not is_beacon_manager(entry)
             ],
             "receivers": [_receiver(hass, entry) for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
                           if is_receiver(entry)],
+            "beacon_managers": [_beacon_manager(hass, entry) for entry in hass.config_entries.async_entries(DOMAIN, include_ignore=False)
+                                if is_beacon_manager(entry)],
             "domains": DOMAINS,
         },
     )
@@ -371,7 +382,7 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     if not lifecycle["loaded"]:
         connection.send_result(msg["id"], lifecycle)
         return
-    if is_receiver(entry):
+    if is_receiver(entry) or is_beacon_manager(entry):
         connection.send_result(msg["id"], {**lifecycle, "beacons": entry.runtime_data.beacons.view()})
         return
     connection.send_result(msg["id"], {
@@ -396,6 +407,19 @@ def _beacon_add_receiver(receiver, candidate):
                 and heard_by.view().get("ha_receiver_enabled") is not False):
             return heard_by
     raise HomeAssistantError("Wait for an enabled receiver to hear this tag, then choose Add to Home Assistant again.")
+
+
+def _beacon_radio_receiver(runtime, msg):
+    receiver = runtime.beacons
+    source_id = msg.get("source_id")
+    if source_id:
+        target = next((item for item in receiver.manager.receivers.values() if item.source_id == source_id), None)
+        if target is None:
+            raise HomeAssistantError("That physical receiver is not loaded.")
+        return target
+    if is_beacon_manager(runtime.entry):
+        raise HomeAssistantError("Choose a physical receiver for this radio command.")
+    return receiver
 
 
 @websocket_api.websocket_command({
@@ -423,9 +447,9 @@ async def ws_beacons(hass, connection, msg):
     receiver_command_sent = False
     try:
         if action in ("enable", "disable"):
-            await receiver.async_command(enabled=action == "enable")
+            await _beacon_radio_receiver(thermostat, msg).async_command(enabled=action == "enable")
         elif action in ("discover", "stop"):
-            await receiver.async_command(discovery_seconds=60 if action == "discover" else 0)
+            await _beacon_radio_receiver(thermostat, msg).async_command(discovery_seconds=60 if action == "discover" else 0)
         else:
             key = msg.get("key")
             if key is None:
@@ -461,10 +485,11 @@ async def ws_beacons(hass, connection, msg):
             elif action == "ring":
                 await async_ring_beacon(receiver.manager, key)
             elif action in ("enroll", "monitor"):
-                receiver.require_command(prepared=True)
-                if receiver.source is None:
+                physical = _beacon_radio_receiver(thermostat, msg)
+                physical.require_command(prepared=True)
+                if physical.source is None:
                     raise HomeAssistantError("Waiting for this receiver's Bluetooth identity.")
-                if receiver.view()["ha_receiver_enabled"] is False:
+                if physical.view()["ha_receiver_enabled"] is False:
                     raise HomeAssistantError("Enable this receiver in Home Assistant's Bluetooth integration first.")
                 if action == "monitor":
                     if not msg.get("acknowledge_identity_changes"):
@@ -474,7 +499,7 @@ async def ws_beacons(hass, connection, msg):
                     await receiver.manager.async_enroll(key)
                 approval_applied = True
                 # The Add action explicitly enables this receiver for later updates.
-                await receiver.async_command(enabled=True)
+                await physical.async_command(enabled=True)
             elif action == "ignore":
                 receiver.manager.ignore(key)
             else:
@@ -503,7 +528,7 @@ async def ws_beacons(hass, connection, msg):
 async def ws_visual_pack(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Save an explicit visual choice without treating it as acknowledged."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN or is_receiver(entry) or entry.state is not ConfigEntryState.LOADED:
+    if entry is None or entry.domain != DOMAIN or is_receiver(entry) or is_beacon_manager(entry) or entry.state is not ConfigEntryState.LOADED:
         connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
         return
     try:
@@ -543,7 +568,7 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     get = hass.states.get
     names = {k: v.strip()[:NAME_LENGTH] for k, v in msg["names"].items() if v.strip()}
     entry = hass.config_entries.async_get_entry(msg["entry_id"]) if msg.get("entry_id") else None
-    if entry is not None and is_receiver(entry):
+    if entry is not None and (is_receiver(entry) or is_beacon_manager(entry)):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "This receiver has no thermostat display.")
         return
     running = getattr(entry, "runtime_data", None) if entry and entry.state is ConfigEntryState.LOADED else None
@@ -684,7 +709,7 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
     """A thermostat's cards and wake, as the options flow would save them,
     the cards' names, and where the thermostat's own card goes."""
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN or is_receiver(entry):
+    if entry is None or entry.domain != DOMAIN or is_receiver(entry) or is_beacon_manager(entry):
         connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such thermostat")
         return
     own = {
@@ -827,7 +852,7 @@ def _running(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     running = _loaded_runtime(hass, connection, msg)
     if running is None:
         return None
-    if is_receiver(running.entry):
+    if is_receiver(running.entry) or is_beacon_manager(running.entry):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "This receiver has no thermostat display.")
         return None
     try:

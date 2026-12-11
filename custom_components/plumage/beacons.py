@@ -32,6 +32,7 @@ from .beacon_observations import Observations
 from .beacon_picker import FORMATS, LABELS, PRIORITY, distance, findmy_kind, observed_key, signal_window
 from .beacon_actions import describe as describe_ring
 from .beacon_calibration import Calibrations, WINDOW_SECONDS
+from .beacon_service import shared_entry
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -175,6 +176,37 @@ class BeaconManager:
         self._advertised_names = {}
         self.calibrations = Calibrations()
         self._calibration_timers = {}
+        self.service_entry = None
+
+    def owner_entry(self):
+        entry = self.service_entry or shared_entry(self.hass)
+        if entry is None or entry.disabled_by is not None:
+            raise HomeAssistantError("Enable the Bluetooth beacons integration entry before adding a beacon.")
+        return entry
+
+    def picker_view(self):
+        catalogue = self.catalogue(include_advanced=True)
+        advanced = [row for row in catalogue if not row["picker_visible"]]
+        rings = {row["key"]: row["ring"] for row in catalogue}
+        return {"candidates": [row for row in catalogue if row["picker_visible"]],
+                "advanced_candidates": advanced, "hidden_candidate_count": len(advanced),
+                "approved": [{"key": key, **value, "ha_devices": self.approved_devices(key),
+                              "telemetry": self.telemetry(key), "calibration": self.calibration(key),
+                              "ring": rings[key] if key in rings else describe_ring(self, key)}
+                             for key, value in self.approved.items()]}
+
+    def view(self):
+        receivers = []
+        for receiver in self.receivers.values():
+            device = receiver._device()
+            receivers.append({**receiver.health_view(), "entry_id": receiver.entry.entry_id,
+                              "title": receiver.entry.title, "name": receiver.entry.title,
+                              "generic": receiver.generic, "device_id": device.id if device else None,
+                              "model": device.model if device else None})
+        coverage = any(item["coverage"] for item in receivers)
+        return {**self.picker_view(), "manager_only": True, "supported": True,
+                "status": "receiving" if coverage else "idle", "coverage": coverage,
+                "can_command": False, "receivers": receivers}
 
     async def async_load(self):
         async with self._lock:
@@ -455,6 +487,7 @@ class BeaconManager:
         if acknowledge_identity_changes is not True:
             raise HomeAssistantError("Confirm that an advertiser address can change and does not establish a stable tag identity.")
         async with self._enrollment_lock:
+            owner = self.owner_entry()
             if key in self.approved:
                 raise HomeAssistantError("This advertiser address is already approved. Stop its existing monitor before changing its scope.")
             candidate = self.candidates.get(key)
@@ -482,7 +515,7 @@ class BeaconManager:
             registry = dr.async_get(self.hass)
             identifier = (DOMAIN, self.monitor_identifier(approval))
             if registry.async_get_device(identifiers={identifier}) is None:
-                registry.async_get_or_create(config_entry_id=current[0][0].entry.entry_id, identifiers={identifier},
+                registry.async_get_or_create(config_entry_id=owner.entry_id, identifiers={identifier},
                                              name=candidate["name"] or candidate["type_label"] or "Bluetooth beacon",
                                              model="Observed advertiser address")
             self.approved[key] = approval
@@ -491,6 +524,7 @@ class BeaconManager:
             await self._store.async_save(self._data_to_save())
 
     async def _async_enroll(self, key):
+        self.owner_entry()
         candidate = self.candidates.get(key)
         if candidate is None or candidate["kind"] != "ibeacon" or not candidate["identity"]:
             raise HomeAssistantError("Only a recognized iBeacon can be approved. Rotating broadcasts need an existing Home Assistant identity integration.")
@@ -952,11 +986,8 @@ class Beacons:
                     and not self._state_retained and self._connected and self._online is True
                     and not self._invalid and self._state_transport_age + time.monotonic() - self._state_mono <= HEALTH_STALE_AFTER)
 
-    def view(self):
+    def health_view(self):
         now = time.monotonic()
-        catalogue = self.manager.catalogue(include_advanced=True)
-        advanced = [row for row in catalogue if not row["picker_visible"]]
-        rings = {row["key"]: row["ring"] for row in catalogue}
         return {
             **self.state, "supported": self.supported,
             "source": self.source, "source_id": self.source_id, "rssi_source": self.rssi_source,
@@ -975,10 +1006,7 @@ class Beacons:
             "last_batch_age": max(0, now - self._last_batch_mono) if self._last_batch_mono is not None else None,
             "discovery_remaining_s": max(0, math.ceil(self.state.get("discovery_remaining_s", 0)
                                                        - self._state_transport_age - (now - self._state_mono))) if self._state_mono else 0,
-            "candidates": [row for row in catalogue if row["picker_visible"]],
-            "advanced_candidates": advanced, "hidden_candidate_count": len(advanced),
-            "approved": [{"key": key, **value, "ha_devices": self.manager.approved_devices(key),
-                          "telemetry": self.manager.telemetry(key), "calibration": self.manager.calibration(key),
-                          "ring": rings[key] if key in rings else describe_ring(self.manager, key)}
-                         for key, value in self.manager.approved.items()],
         }
+
+    def view(self):
+        return {**self.health_view(), **self.manager.picker_view()}

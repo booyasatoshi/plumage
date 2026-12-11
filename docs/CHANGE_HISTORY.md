@@ -6,6 +6,16 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Shared beacon ownership 1.12.0
+
+Approved beacon observations are owned by one **Bluetooth beacons** config entry.
+The shared view lists all receivers without attaching the tags to a particular
+Nest. Existing registry records move in place with device IDs, entity IDs, names,
+disabled settings, approvals and calibration references preserved. Receiver
+reloads and removal no longer own the beacon entity lifecycle. Native iBeacon
+Tracker retains its own devices and presence entities; Plumage telemetry joins
+those existing devices from the shared entry.
+
 ## Unified Add and known-distance calibration 1.11.0
 
 Every nearby-row add action is labeled **Add to Home Assistant**. Standard
