@@ -32,6 +32,8 @@ flowchart LR
 | Privacy report feed | `privacy.py` | Allowlisted configuration and passive socket evidence, receipt age and historical states |
 | Approved beacon receiver | `beacons.py` | Bounded transient discovery, explicit tuple approvals, address-monitor choices and existing HA Bluetooth/iBeacon integration APIs; no independent presence engine |
 | Beacon telemetry | `beacon_observations.py`, `beacon_entities.py`, `sensor.py`, `binary_sensor.py` | Qualified last measurements on core iBeacon devices or explicit address-monitor devices, bounded persistence and signal-change evidence; no location or motion claim |
+| Nearby picker metadata | `beacon_picker.py`, `beacons.py` | Bounded while-listening cache, exact-address grouping, format classification, signal comparison windows and existing calibrated distance model |
+| Supported tag actions | `beacon_actions.py`, `panel.py` | Match actual HA tag capabilities and dispatch an explicitly requested existing Ring button; no new BLE control stack |
 | Configuration confirmation | `configuration_chime.py` | One transient, capability-gated sound at intentional completion boundaries |
 | Glance and faces | `glance.py`, `faces.py` | Layouts, content, optional actions, conditions and preview data |
 | Timers | `focus.py` | Timer state and command integration |
@@ -83,6 +85,41 @@ a recent-observation binary sensor, without a home/away tracker or fabricated
 iBeacon packet. Different addresses are never automatically linked. A Find My
 format classification is not verified AirTag ownership or durable identity.
 No account lookup, owner key or cloud service is involved.
+
+Discovery classification reuses the existing raw AD decoder and iBeacon parser.
+Receivers populate the bounded temporary cache whenever they are already
+operating; it retains at most 80 unapproved candidates for 120 seconds. No page view starts
+a scan, enables reception or approves a device.
+The picker groups non-iBeacon traffic by actual advertiser address and address
+type rather than by packet payload, and keeps general background traffic
+separate from tracker candidates. Apple company data alone is not tracker
+identity. Find My classification checks its message structure and tracker-class
+status evidence; it does not turn Apple Continuity traffic into an owned AirTag.
+Classification and optional broadcast local name remain metadata, not proof of
+product, ownership or continuity across rotations. The narrow classification
+reference is [AirGuard's passive AirTag filter](https://github.com/seemoo-lab/AirGuard/blob/d515c534be7aac370de33e7bae0136a7b995e0cf/app/src/main/java/de/seemoo/at_tracking_detection/database/models/device/types/AirTag.kt).
+
+The compact picker ranks current receiver RSSI; persisted telemetry still uses
+the latest observation's signal and source. Signal comparison stays within one
+actual receiver and session. Its bounded temporary window is separate from the
+persisted last measurements and the qualified RF-change detector. A window
+resets after 120 seconds, 120 RSSI samples, a receiver-generation change or a
+30-second gap. Websocket output contains window aggregates rather than the
+internal sample buffers. A comparison requires fresh readings from the same
+window; it never associates a newly rotated address with the previous one.
+
+Approximate iBeacon distance comes from the existing
+[`ibeacon-ble` model](https://github.com/Bluetooth-Devices/ibeacon-ble/blob/v1.2.0/src/ibeacon_ble/__init__.py)
+and the beacon's transmitted reference power. Missing calibration produces an
+unavailable distance; general RSSI is not converted into invented meters.
+
+Tag sound uses capability reuse rather than a new GATT implementation. The
+action path resolves a genuine supported HA button from the selected address's
+device, then dispatches `button.press` only on an intentional request. HA's
+[Tile BLE Ring button](https://github.com/home-assistant/core/blob/2026.12.1/homeassistant/components/tile_ble/button.py)
+owns its key and active-connection requirements. Advertisement-only Plumage
+receivers do not become connectable proxies, and a native Nest sound is not a
+tag-ring acknowledgment. No matching supported action means unavailable.
 
 ### Beacon telemetry and native presence
 

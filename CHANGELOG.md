@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.0
+
+- Populate the nearby-tag picker automatically from receivers already listening,
+  with recognized tag formats shown first and unrelated traffic hidden.
+- Combine matching observations across packets and receivers, retain advertised
+  names and format evidence, and show compact current signal and last-seen rows.
+- Help identify a nearby tag using deliberate signal comparisons, without
+  inferring ownership or merging rotating addresses from signal similarity.
+- Show rough iBeacon distance only when advertised calibration supports the
+  existing model, and expose a tag ring action only from a supported HA control.
+
 ## 1.9.0
 
 - Make beacon discovery and approval visible with Add a beacon, Nearby

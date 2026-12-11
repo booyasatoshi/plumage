@@ -6,6 +6,22 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Beacon picker and supported tag actions 1.10.0
+
+Beacon selection groups repeated packets into compact candidates and separates
+recognized tracker formats from background broadcasts. Already-listening
+receivers populate the temporary list automatically. **Help identify my tag** compares
+recent receiver signal and recency before an explicit approval; names, company
+identifiers and similar RSSI do not join different advertiser addresses. An
+AirTag's owner-assigned name and durable identity are not inferred from its
+broadcast. Distance is unavailable without a supported calibrated model.
+
+**Make tag ring** reuses an available, supported HA device Ring button on explicit
+request. HA's Tile BLE action still needs its own configured device and an active
+connectable adapter or proxy. A passive Nest receiver, standard iBeacon or Find
+My monitor does not itself provide tag ringing. No firmware, cloud credential
+workflow or new BLE control protocol is installed.
+
 ## Beacon observations and guided enrollment 1.9.0
 
 Bluetooth beacons gains a visible **Add a beacon** entry point that guides the

@@ -32,6 +32,7 @@ def _load_panel():
     modules[f"{name}.beacons"] = SimpleNamespace(
         is_receiver=lambda entry: entry.data.get("receiver_type") == "google_wifi", receiver_device=Mock(),
     )
+    modules[f"{name}.beacon_actions"] = SimpleNamespace(async_ring=AsyncMock())
     modules[f"{name}.feeds"] = SimpleNamespace(**{
         attr: Mock() for attr in (
             "acts_as_thermostat", "option_switch", "regulates_from_a_sensor", "role_switch", "wwn_switch"

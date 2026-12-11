@@ -2659,6 +2659,8 @@ class PlumagePanel extends HTMLElement {
     this._beaconNotices = new Map();
     this._beaconStatusAt = new Map();
     this._beaconSetup = false;
+    this._beaconSelected = null;
+    this._beaconIdentify = null;
     this._entryLink = () => this._followEntryLink();
     this._pointerReleased = () => {
       // Native input dispatch can put click in a later task than pointerup.
@@ -5537,10 +5539,13 @@ class PlumagePanel extends HTMLElement {
     if (b.state_retained && b.last_batch_age == null && b.status) status = `Last reported: ${status}`;
     const notice = this._beaconNotices.get(entry?.entry_id);
     const canControl = known && b.prepared === true && b.can_command === true && !snapshotStale && !busy;
-    const canAdd = canControl && !b.backend_error && !!b.source && b.ha_receiver_enabled !== false;
-    const canMonitor = canControl && !!b.source && b.ha_receiver_enabled !== false;
+    const canAdd = !busy && !snapshotStale && !b.backend_error && !!b.source && b.ha_receiver_enabled !== false;
+    const canMonitor = !busy && !snapshotStale && !!b.source && b.ha_receiver_enabled !== false;
     const action = (command, text, key = null, enabled = true) => `<button class="btn ghost" data-act="beacon" data-beacon-action="${command}"${key ? ` data-key="${esc(key)}"` : ""}${!enabled || busy ? " disabled" : ""}>${text}</button>`;
+    const isTag = (candidate) => Object.hasOwn(candidate, "picker_visible") ? candidate.picker_visible === true
+      : ["ibeacon", "airtag_candidate"].includes(candidate.kind);
     const candidates = Array.isArray(b.candidates) ? b.candidates : [];
+    const advanced = Array.isArray(b.advanced_candidates) ? b.advanced_candidates : [];
     const approved = Array.isArray(b.approved) ? b.approved : [];
     const candidatesByKey = new Map(candidates.map((candidate) => [candidate.key, candidate]));
     const approvedKeys = new Set(approved.map((candidate) => candidate.key));
@@ -5554,7 +5559,8 @@ class PlumagePanel extends HTMLElement {
     const row = (candidate) => {
       const identity = candidate.identity;
       const devices = candidate.ha_devices || [];
-      const title = devices[0]?.name || candidate.name || candidate.type_label;
+      const summary = this._beaconPickerSummary(candidate, snapshotAge, snapshotStale);
+      const title = summary.name;
       const details = identity ? `${identity.uuid} · ${identity.major} / ${identity.minor}`
         : `${candidate.address || candidate.key?.replace(/^observed:/, "") || "Address not reported"} · advertised address only; identity may change`;
       const companies = (candidate.companies || []).map((company) => `${company.name} (0x${Number(company.id).toString(16).padStart(4, "0")})`).join(", ");
@@ -5562,14 +5568,28 @@ class PlumagePanel extends HTMLElement {
       const homeAssistant = devices.length ? devices.map((device) => `<a class="btn ghost" href="/config/devices/device/${esc(device.id)}" data-act="nav" data-href="/config/devices/device/${esc(device.id)}">Open Home Assistant device</a>`).join("")
         : candidate.approved ? `<span class="muted small">${identity ? "Approved · waiting for Home Assistant iBeacon Tracker to create its device from accepted broadcasts." : "Monitoring approved · waiting for Home Assistant device details."}</span>` : "";
       const approve = candidate.kind === "ibeacon" ? action("enroll", "Approve and add to Home Assistant", candidate.key, canAdd)
-        : action("monitor", "Approve and monitor broadcast", candidate.key, canMonitor && candidate.key?.startsWith("observed:"));
-      return `<div class="beacon-row"><div class="beacon-reading"><strong>${esc(title || "Bluetooth broadcast")}</strong><span class="sub">${esc(candidate.type_label || "Bluetooth broadcast")}${candidate.approved ? identity ? " · Forwarding approved" : " · Broadcast monitoring approved" : ""}</span><span class="sub beacon-detection">${esc(telemetry.status)}</span>${telemetry.html}<span class="sub mono">${esc(details)}</span>${companies ? `<span class="sub">Advertised company / format owner: ${esc(companies)}</span>` : ""}${!identity ? '<span class="sub">Monitoring follows this advertised address. A rotating address may stop matching; it does not identify or follow a physical AirTag. No home/away tracker is created.</span>' : ""}</div><div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : `${approve}${action("ignore", "Ignore for now", candidate.key)}`}</div></div>`;
+        : action("monitor", "Approve and monitor broadcast", candidate.key, canMonitor && summary.live && candidate.key?.startsWith("observed:"));
+      const selected = this._beaconSelected === candidate.key;
+      const cell = (label, value, extra = "") => `<span class="beacon-pick-cell ${extra}"><small>${esc(label)}</small><span>${esc(value)}</span></span>`;
+      const ringReasons = {
+        no_known_address: "No current Bluetooth address is available for a tag-ring action.",
+        no_ha_ring_action: "No Home Assistant ring control is exposed. If this is an AirTag, use Apple’s Find My app.",
+        ambiguous_address: "More than one Home Assistant tag matches this address, so no ring action can be chosen safely.",
+        ring_entity_unavailable: "The Home Assistant tag-ring action is currently unavailable.",
+        no_connectable_receiver: "A connectable Home Assistant Bluetooth adapter or proxy must be in range. Nest and Google Wifi receivers listen only.",
+      };
+      const ringReason = ringReasons[candidate.ring?.reason] || "Tag sound requires an available, supported Home Assistant tag-ring action.";
+      const ring = `${candidate.ring?.supported === true ? action("ring", "Make tag ring", candidate.key, candidate.ring.available === true) : ""}${candidate.ring?.available !== true ? `<span class="muted small">${esc(ringReason)}</span>` : ""}`;
+      return `<div class="beacon-pick-item"><button class="beacon-pick-row${selected ? " selected" : ""}" data-act="beacon-select" data-key="${esc(candidate.key)}" aria-expanded="${selected}"><span class="beacon-pick-name"><strong>${esc(title)}</strong><small>${esc(summary.kind)} · ${esc(summary.shortId)}</small></span>${cell("Last seen", summary.seen)}${cell("Strongest receiver", summary.receiver)}${cell("RSSI", summary.rssi)}${cell("Distance estimate", summary.distance)}<ha-icon icon="mdi:chevron-${selected ? "up" : "down"}"></ha-icon></button>
+        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : `${approve}${action("ignore", "Ignore for now", candidate.key)}`}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
     };
-    const recognized = nearby.filter((candidate) => candidate.kind !== "broadcast");
-    const other = nearby.filter((candidate) => candidate.kind === "broadcast");
+    const recognized = nearby.filter(isTag);
+    const other = [...nearby.filter((candidate) => !isTag(candidate)), ...advanced.filter((candidate) => !approvedKeys.has(candidate.key))];
     const oldDisclosure = this.shadowRoot?.querySelector("[data-beacon-other]");
     const otherOpen = oldDisclosure?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id
-      ? oldDisclosure.open : true;
+      ? oldDisclosure.open : false;
+    const oldSettings = this.shadowRoot?.querySelector("[data-beacon-reception]");
+    const settingsOpen = oldSettings?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id && oldSettings.open;
     return `<section class="card pad beacon-workspace" data-beacons-section data-entry="${esc(entry?.entry_id || "")}">
       <div class="beacon-heading"><h2>Bluetooth beacons</h2><button class="btn solid" data-act="beacon-setup" aria-expanded="${this._beaconSetup}" aria-controls="beacon-guide">Add a beacon</button></div>
       <p class="muted small" role="status"><strong>${esc(status)}</strong>${remaining && !snapshotStale ? ` · Discovery: ${remaining}s remaining` : ""}</p>
@@ -5578,18 +5598,18 @@ class PlumagePanel extends HTMLElement {
       ${b.report_error ? `<p class="muted small">${esc(b.report_error)}</p>` : ""}
       ${snapshotStale ? '<p class="muted small">Live updates are unavailable. Times and readings below are historical until a fresh report arrives.</p>' : ""}
       ${b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
-      <div class="actions">${action(b.enabled ? "disable" : "enable", b.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl)}${action(remaining ? "stop" : "discover", remaining ? "Stop discovery" : "Discover nearby for 60 seconds", null, canControl)}</div>
+      <p class="muted small">Nearby tags appear automatically while receivers listen. Select a row to inspect it and approve it.</p>
+      ${!b.enabled || remaining ? `<div class="actions">${action(remaining ? "stop" : "discover", remaining ? "Stop temporary scan" : "Scan for 60 seconds", null, canControl)}</div>` : ""}
       ${this._beaconSetup ? this._beaconSetupGuide(canControl, remaining) : ""}
-      <p class="muted small">Discovery lists nearby broadcasts temporarily. Ongoing reception keeps listening after discovery ends. Approve an iBeacon to forward it to Home Assistant’s iBeacon Tracker, or explicitly approve another broadcast for address-based observation sensors. Approval does not mean it is currently detected.</p>
       ${notice ? `<p class="small" role="status">${esc(notice)}</p>` : ""}
       <h3>Approved beacons (${approvedRows.length})</h3>
-      <p class="muted small">These identities are approved across your Plumage receivers. They stay listed when no receiver detects them. Approval and current detection are separate.</p>
-      ${approvedRows.length ? approvedRows.map(row).join("") : '<p class="muted small">No beacons approved yet. Choose Add a beacon, start discovery, then choose Approve and add to Home Assistant or Approve and monitor broadcast beside the result you recognize.</p>'}
-      <h3>Nearby discoveries (${nearby.length})</h3>
-      <p class="muted small">Discovery results are temporary. A nearby broadcast joins Approved beacons only after your explicit approval below.</p>
-      ${recognized.length ? recognized.map(row).join("") : '<p class="muted small">No supported candidates reported. Use Add a beacon to choose a receiver and start discovery.</p>'}
-      ${other.length ? `<details data-beacon-other${otherOpen ? " open" : ""}><summary>Other broadcasts (${other.length})</summary>${other.map(row).join("")}</details>` : ""}
-      <p class="muted small">Readings refresh automatically while this view is open. Home Assistant’s iBeacon Tracker updates presence and expires old sightings on its own schedule; its state can lag these detections. Signal changes can reflect movement, orientation or obstructions; they do not confirm motion or distance. A company identifier identifies an advertised protocol owner and does not prove who manufactured the hardware. AirTag / Find My broadcast monitoring has rotating-identity limits. Compatible phones can use Home Assistant’s <a href="/config/integrations/dashboard?add=private_ble_device" data-act="nav" data-href="/config/integrations/dashboard?add=private_ble_device">Private BLE Device</a> setup with a supporting Home Assistant scanner.</p>
+      ${approvedRows.length ? approvedRows.map(row).join("") : '<p class="muted small">Nothing approved yet. Select a nearby tag below, review its details, then approve it.</p>'}
+      <h3>Nearby tags (${recognized.length})</h3>
+      ${recognized.length ? recognized.map(row).join("") : '<p class="muted small">No likely tags heard recently. Keep a receiver listening and bring the tag closer. A temporary scan is optional when reception is disabled.</p>'}
+      <button class="btn text" data-act="beacon-identify-open">Help identify my tag</button>
+      ${this._beaconIdentify ? this._beaconIdentifyGuide([...recognized, ...approvedRows], snapshotAge, snapshotStale) : ""}
+      ${other.length || b.hidden_candidate_count ? `<details data-beacon-other${otherOpen ? " open" : ""}><summary>Advanced: other Bluetooth broadcasts (${Math.max(other.length, b.hidden_candidate_count || 0)})</summary><p class="muted small">Phones, computers and other BLE traffic are hidden from the tag picker. Format or company identifiers do not identify a particular tag.</p>${other.map(row).join("")}</details>` : ""}
+      <details class="beacon-receiver-settings" data-beacon-reception${settingsOpen ? " open" : ""}><summary>Receiver settings and detection limits</summary><div class="actions">${action(b.enabled ? "disable" : "enable", b.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl)}</div><p class="muted small">Approval is shared across Plumage receivers and does not mean a tag is currently detected. iBeacon Tracker updates its own presence on a separate schedule. RSSI and any supplied distance are estimates; signal changes can reflect movement, orientation or obstruction. Find My addresses may rotate. Tag sound requires an existing supported Home Assistant action.</p></details>
     </section>`;
   }
 
@@ -5602,14 +5622,108 @@ class PlumagePanel extends HTMLElement {
       <label class="hidden" for="beacon-receiver">Beacon receiver</label>
       <select id="beacon-receiver" class="pick" data-input="which">${receivers.map(({ entry, index }) => `<option value="${index}"${index === this._index ? " selected" : ""}>${esc(entry.name || entry.title || "Receiver")}${entry.receiver_only ? " · Bluetooth receiver" : " · Nest"}</option>`).join("")}</select>
       <p class="muted small">Choose a Nest or Google Wifi receiver near the beacon. Selecting it does not start discovery or approve anything.</p>
-      <h4>2. Discover nearby broadcasts</h4>
-      <p class="muted small">Bring the beacon near this receiver, then start a 60-second discovery. For a programmable beacon, enable its iBeacon broadcast first.</p>
-      <button class="btn solid" data-act="beacon" data-beacon-action="discover"${!canControl || remaining ? " disabled" : ""}>${remaining ? "Discovery in progress" : "Discover nearby for 60 seconds"}</button>
-      ${!canControl ? '<p class="muted small">This receiver cannot start discovery yet. Check its reported status above, or select another receiver.</p>' : ""}
+      <h4>2. Pick your nearby tag</h4>
+      <p class="muted small">Likely tags appear automatically below while any receiver is listening. Select a row to see its details. If you are unsure which is yours, choose Help identify my tag.</p>
+      ${!this._current?.beacons?.enabled || remaining ? `<button class="btn ghost" data-act="beacon" data-beacon-action="discover"${!canControl || remaining ? " disabled" : ""}>${remaining ? "Temporary scan in progress" : "Optional: scan for 60 seconds"}</button>` : ""}
       <h4>3. Review and approve</h4>
-      <p class="muted small">Review Nearby discoveries below. Choose Approve and add to Home Assistant for a recognized iBeacon, or Approve and monitor broadcast for another advertisement. Your choice adds it to Approved beacons; broadcasts require confirmation of their identity limits.</p>
-      <div class="beacon-format-note"><strong>Apple AirTag and Find My</strong><p class="small">You can monitor an observed broadcast’s current Bluetooth address after confirming the limits. If its address rotates, observations may stop matching. This does not establish ownership or follow the physical AirTag across identity changes, and it creates no home/away tracker. A company identifier or a renamed entry does not establish that a broadcast is an AirTag.</p></div>
+      <p class="muted small">The selected tag’s details contain Approve and add to Home Assistant for an iBeacon, or Approve and monitor broadcast for an observed address. Nothing is approved until you choose it.</p>
+      <p class="muted small">Possible Find My tags can be monitored by their current address. Address rotation can break continuity; this does not establish ownership or follow a physical AirTag.</p>
     </div>`;
+  }
+
+  _beaconPickerSummary(candidate, snapshotAge, snapshotStale) {
+    const number = (value) => typeof value === "number" && Number.isFinite(value);
+    const telemetry = candidate.telemetry || {};
+    const sources = Array.isArray(candidate.sources) && candidate.sources.length ? candidate.sources : telemetry.sources || [];
+    const age = number(candidate.age) ? candidate.age + snapshotAge
+      : number(telemetry.age) ? telemetry.age + snapshotAge : null;
+    const current = sources.filter((source) => !snapshotStale && number(source.age) && source.age + snapshotAge <= 5
+      && (source.current === true || source.observation_current === true) && source.receiver_coverage !== false);
+    const strongest = [...current].filter((source) => number(source.rssi)).sort((a, b) => b.rssi - a.rssi)[0];
+    const live = !snapshotStale && age !== null && age <= 15
+      && (telemetry.measurement_live === true || !Object.hasOwn(telemetry, "measurement_live") && current.length > 0);
+    const isFindMy = ["findmy_candidate", "airtag_candidate"].includes(candidate.kind)
+      || ["findmy_candidate", "airtag_candidate"].includes(candidate.candidate_kind);
+    const isFindMyTag = candidate.kind === "airtag_candidate" || candidate.candidate_kind === "airtag_candidate";
+    const name = candidate.ha_devices?.[0]?.name || candidate.name
+      || (candidate.kind === "ibeacon" || candidate.identity ? "Unnamed iBeacon" : isFindMyTag ? "Possible Find My tag" : isFindMy ? "Unnamed Find My device" : "Unnamed Bluetooth device");
+    const address = candidate.address || candidate.key?.split(":").slice(-6).join(":") || "";
+    const shortId = candidate.identity ? `${candidate.identity.uuid?.slice(0, 8)}… · ${candidate.identity.major}/${candidate.identity.minor}`
+      : address ? `…${address.slice(-11)}` : "Identifier unavailable";
+    const rssi = strongest?.rssi;
+    const lastRssi = number(telemetry.last_rssi) ? telemetry.last_rssi : candidate.last_rssi;
+    const distance = live && number(candidate.distance_m) && candidate.distance_m >= 0
+      && typeof candidate.distance_method === "string" && candidate.distance_method;
+    return {
+      name, shortId, live, sources,
+      kind: candidate.identity || candidate.kind === "ibeacon" ? "iBeacon" : isFindMyTag ? "Find My tag candidate" : isFindMy ? "Find My device" : "Bluetooth broadcast",
+      seen: age !== null ? `${firmwareAge(age)} ago${live ? "" : " · old"}` : "Not detected",
+      receiver: strongest?.title || "Not receiving",
+      rssi: number(rssi) ? `${Math.round(rssi)} dBm` : number(lastRssi) ? `${Math.round(lastRssi)} dBm · old` : "Not available",
+      distance: distance ? candidate.distance_m === 0 || candidate.distance_below_one_m ? "<1 m · estimate" : `~${candidate.distance_m.toFixed(candidate.distance_m < 10 ? 1 : 0)} m` : "Not available",
+      distanceReason: distance ? "Rough RSSI-based library estimate, not a measured position."
+        : isFindMy ? "Find My broadcasts do not provide usable distance calibration." : "No usable distance estimate is available for this observation.",
+    };
+  }
+
+  _beaconIdentifyGuide(candidates, snapshotAge, snapshotStale) {
+    const identify = this._beaconIdentify;
+    const baseline = identify?.baseline;
+    const evidence = [];
+    const newSignals = [];
+    if (baseline) for (const candidate of candidates) {
+      const summary = this._beaconPickerSummary(candidate, snapshotAge, snapshotStale);
+      if (!summary.live) continue;
+      for (const source of summary.sources) {
+        const sourceId = source.source_id || source.entry_id || source.title;
+        const old = baseline.get(`${candidate.key}|${candidate.address_type}|${sourceId}`);
+        const latest = source.last_rssi ?? source.rssi;
+        const seen = source.last_seen;
+        const fresh = typeof latest === "number" && Number.isFinite(latest) && typeof seen === "number"
+          && typeof source.age === "number" && source.age + snapshotAge <= 5
+          && (source.current === true || source.observation_current === true) && source.receiver_coverage !== false;
+        if (fresh && typeof candidate.first_seen === "number" && candidate.first_seen >= identify.recordedAt) {
+          newSignals.push({ key: candidate.key, name: summary.name, shortId: summary.shortId,
+            receiver: source.title, rssi: latest });
+        }
+        if (!old || !source.window_id || source.window_id !== old.window || source.rssi_source !== old.profile
+          || !fresh || seen <= old.seen) continue;
+        evidence.push({ key: candidate.key, name: summary.name, shortId: summary.shortId,
+          receiver: source.title, delta: latest - old.rssi, samples: Math.max(0, (source.sample_count || 0) - old.samples) });
+      }
+    }
+    evidence.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+    const unique = evidence.filter((item, index) => evidence.findIndex((other) => other.key === item.key) === index).slice(0, 6);
+    newSignals.sort((a, b) => b.rssi - a.rssi);
+    const newUnique = newSignals.filter((item, index) => newSignals.findIndex((other) => other.key === item.key) === index).slice(0, 6);
+    return `<div class="beacon-guide"><div class="beacon-heading"><h3>Help identify my tag</h3><button class="btn text" data-act="beacon-identify-close">Close</button></div>
+      <p class="small">1. Leave your tag where it is and record a baseline. 2. Move it near then farther from a receiver, or remove and reinsert its battery yourself. Wait for fresh broadcasts, then compare.</p>
+      <div class="actions"><button class="btn ghost" data-act="beacon-identify-baseline">${baseline ? "Record a new baseline" : "Record baseline"}</button><button class="btn ghost" data-act="beacon-identify-compare"${!baseline ? " disabled" : ""}>Compare recent signals</button></div>
+      ${identify?.error ? `<p class="muted small">${esc(identify.error)}</p>` : ""}
+      ${identify?.compare ? `${unique.length ? `<h4>Changes on the same signal</h4><div class="beacon-identify-results">${unique.map((item) => `<button class="beacon-identify-result" data-act="beacon-select" data-key="${esc(item.key)}"><strong>${esc(item.name)}</strong><span>${esc(item.shortId)} · ${esc(item.receiver || "Receiver")} · ${item.delta > 0 ? "+" : ""}${item.delta.toFixed(1)} dB · ${item.samples} new samples</span></button>`).join("")}</div>` : '<p class="muted small">No comparable fresh samples on the same signal yet.</p>'}${newUnique.length ? `<h4>New signals since baseline</h4><p class="muted small">Newly observed addresses, ranked by signal strength. These are not linked to an earlier address or to your tag.</p><div class="beacon-identify-results">${newUnique.map((item) => `<button class="beacon-identify-result" data-act="beacon-select" data-key="${esc(item.key)}"><strong>${esc(item.name)}</strong><span>New observed address · ${esc(item.shortId)} · ${esc(item.receiver || "Receiver")} · ${Math.round(item.rssi)} dBm</span></button>`).join("")}</div>` : '<p class="muted small">No fresh new signals since baseline. Keep the receiver listening, wait for broadcasts, then compare again.</p>'}` : baseline ? `<p class="muted small">Baseline recorded${baseline.size ? "" : " with no initial signals"}. Make the change yourself, then choose Compare recent signals.</p>` : ""}
+      <p class="muted small">Ranked signal changes are clues, not proof of ownership or identity. Only the same advertiser, receiver and observation window are compared. New or rotated addresses stay separate. Select a result to inspect it; approval remains a separate action.</p></div>`;
+  }
+
+  _recordBeaconBaseline() {
+    const b = this._current?.beacons || {};
+    const baseline = new Map();
+    const snapshotAge = Math.max(0, (Date.now() - (this._beaconStatusAt.get(this._current?.entry_id) || 0)) / 1000);
+    const snapshotStale = snapshotAge > 30 || this._hass?.connection?.connected === false;
+    for (const candidate of [...(b.candidates || []), ...(b.approved || [])]) {
+      if (!this._beaconPickerSummary(candidate, snapshotAge, snapshotStale).live) continue;
+      const sources = candidate.sources?.length ? candidate.sources : candidate.telemetry?.sources || [];
+      for (const source of sources) {
+        const rssi = source.last_rssi ?? source.rssi;
+        const sourceId = source.source_id || source.entry_id || source.title;
+        if (!(source.current === true || source.observation_current === true) || !source.window_id
+          || typeof rssi !== "number" || typeof source.last_seen !== "number"
+          || typeof source.age !== "number" || source.age + snapshotAge > 5) continue;
+        baseline.set(`${candidate.key}|${candidate.address_type}|${sourceId}`, {
+          rssi, seen: source.last_seen, samples: source.sample_count || 0, window: source.window_id, profile: source.rssi_source,
+        });
+      }
+    }
+    this._beaconIdentify = { baseline, recordedAt: Date.now() / 1000, compare: false };
   }
 
   _rememberBeaconReports() {
@@ -5669,7 +5783,8 @@ class PlumagePanel extends HTMLElement {
       || (section.contains(this._interactionControl) && this._picking())) return;
     const active = section.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
     const focus = active ? { action: active.dataset.beaconAction, key: active.dataset.key, href: active.dataset.href,
-      input: active.dataset.input, act: active.dataset.act, summary: active.tagName === "SUMMARY" } : null;
+      input: active.dataset.input, act: active.dataset.act, summary: active.tagName === "SUMMARY"
+        ? active.parentElement?.hasAttribute("data-beacon-reception") ? "[data-beacon-reception]>summary" : "[data-beacon-other]>summary" : null } : null;
     const next = document.createElement("template");
     next.innerHTML = this._beaconsSection();
     const replacement = next.content.firstElementChild;
@@ -5678,7 +5793,7 @@ class PlumagePanel extends HTMLElement {
       : focus?.href ? [...replacement.querySelectorAll("[data-href]")].find((link) => link.dataset.href === focus.href)
       : focus?.input ? [...replacement.querySelectorAll("[data-input]")].find((control) => control.dataset.input === focus.input)
       : focus?.act ? [...replacement.querySelectorAll("[data-act]")].find((button) => button.dataset.act === focus.act)
-      : focus?.summary ? replacement.querySelector("[data-beacon-other]>summary") : null;
+      : focus?.summary ? replacement.querySelector(focus.summary) : null;
     target?.focus({ preventScroll: true });
   }
 
@@ -5692,9 +5807,10 @@ class PlumagePanel extends HTMLElement {
     try {
       const result = await this._hass.callWS({ type: "plumage/beacons", entry_id: entry.entry_id, action,
         ...(key ? { key } : {}), ...(action === "monitor" ? { acknowledge_identity_changes: true } : {}) });
-      entry.beacons = result.beacons;
+      if (result.beacons) entry.beacons = result.beacons;
       this._beaconStatusAt.set(entry.entry_id, Date.now());
-      this._beaconNotices.set(entry.entry_id, action === "enroll" ? "Approved for Home Assistant iBeacon Tracker. Its device appears after accepted broadcasts. Ongoing reception was requested."
+      this._beaconNotices.set(entry.entry_id, action === "ring" ? "Ring request sent to the tag’s Home Assistant integration."
+        : action === "enroll" ? "Approved for Home Assistant iBeacon Tracker. Its device appears after accepted broadcasts. Ongoing reception was requested."
         : action === "monitor" ? "Broadcast monitoring approved for this advertised address. It is not a physical-tag identity or home/away tracker."
         : action === "forget" ? "Approval removed."
         : action === "ignore" ? "Hidden for this discovery session." : "Request sent. The receiver’s reported status confirms when it is applied.");
@@ -6192,6 +6308,26 @@ class PlumagePanel extends HTMLElement {
       return;
     }
     switch (act) {
+      case "beacon-select":
+        this._beaconSelected = this._beaconSelected === el.dataset.key ? null : el.dataset.key;
+        this._render();
+        return;
+      case "beacon-identify-open":
+        this._beaconIdentify ||= {};
+        this._render();
+        return;
+      case "beacon-identify-close":
+        this._beaconIdentify = null;
+        this._render();
+        return;
+      case "beacon-identify-baseline":
+        this._recordBeaconBaseline();
+        this._render();
+        return;
+      case "beacon-identify-compare":
+        if (this._beaconIdentify?.baseline) this._beaconIdentify.compare = true;
+        this._render();
+        return;
       case "beacon-setup":
         this._beaconSetup = true;
         this._render();
@@ -7374,6 +7510,24 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .beacon-facts>div{display:flex;flex-direction:column;gap:3px;font-size:12px}
 .beacon-facts>div>span{color:var(--fl-muted)}
 .beacon-facts>div>strong{font-weight:500}
+.beacon-pick-item{border-top:1px solid var(--fl-line)}
+.beacon-pick-row{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(80px,.65fr) minmax(130px,1fr) minmax(85px,.6fr) minmax(105px,.75fr) 20px;align-items:center;gap:14px;width:100%;padding:13px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.beacon-pick-row:hover,.beacon-pick-row.selected{background:var(--fl-field)}
+.beacon-pick-row:focus-visible{outline:2px solid var(--fl-primary);outline-offset:-2px}
+.beacon-pick-name,.beacon-pick-cell{display:flex;flex-direction:column;gap:4px;min-width:0}
+.beacon-pick-name strong{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.beacon-pick-name small,.beacon-pick-cell small{font-size:10px;line-height:1.3;color:var(--fl-muted)}
+.beacon-pick-cell>span{font-size:12px;overflow-wrap:anywhere}
+.beacon-pick-row ha-icon{--mdc-icon-size:18px;color:var(--fl-muted)}
+.beacon-pick-detail{padding:18px 22px 20px;border-left:3px solid var(--fl-primary);margin:0 0 12px;background:var(--fl-field);border-radius:0 12px 12px 0}
+.beacon-pick-detail>.actions{flex-wrap:wrap;margin:16px 0 10px}
+.beacon-ring{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.beacon-receiver-settings{margin-top:18px}
+.beacon-receiver-settings>.actions{margin-top:14px}
+.beacon-identify-results{display:flex;flex-direction:column;margin:14px 0;border-top:1px solid var(--fl-line)}
+.beacon-identify-result{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px 8px;border:0;border-bottom:1px solid var(--fl-line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.beacon-identify-result>span{font-size:12px;color:var(--fl-muted)}
+@media(max-width:760px){.beacon-pick-row{position:relative;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 10px}.beacon-pick-name{grid-column:1/-1;padding-right:25px}.beacon-pick-row>ha-icon{position:absolute;right:10px;top:12px}.beacon-pick-detail{padding:16px}}
 @media(max-width:600px){.beacon-row{flex-direction:column}.beacon-row>.actions{justify-content:flex-start}.beacon-facts{grid-template-columns:minmax(0,1fr)}}
 .device-section{display:flex;flex-direction:column;gap:14px;margin-top:8px;padding-top:18px;border-top:1px solid var(--fl-line)}
 .device-section h3{font-size:16px;margin:0}.device-section p{margin:0;line-height:1.55}

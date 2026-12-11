@@ -90,7 +90,11 @@ association stays unchecked, and a socket snapshot does not establish traffic
 volume, destination ownership or firewall enforcement.
 
 The Device tab offers **Bluetooth beacons → Add a beacon**, with a guided
-receiver, discovery and review flow. Adding a supported standard iBeacon
+receiver, discovery and review flow. The picker groups repeated broadcasts into
+candidate rows, shows receiver signal and recency, and separates likely tracker
+formats from general background broadcasts. Listening receivers populate the
+temporary list automatically. **Help identify my tag** compares current
+observations before you select and approve a candidate. Adding a supported standard iBeacon
 explicitly approves it; nearby broadcasts are not enrolled automatically.
 Approved packets enter Home Assistant's existing
 [iBeacon Tracker](https://www.home-assistant.io/integrations/ibeacon/), which owns
@@ -111,6 +115,10 @@ A company identifier describes a format owner, not a verified product. An
 AirTag's durable identity remains unresolved: when its address rotates, the new
 address is not automatically associated with the saved monitor. No room or
 location estimator is included.
+An approximate iBeacon distance needs its transmitted calibration; other formats
+show distance as unavailable. **Make tag ring** uses an existing supported HA
+device Ring button when available. It does not make a Nest beep in place of the
+tag or add a new AirTag control protocol.
 See [Bluetooth beacons](docs/PLUMAGE.md#bluetooth-beacons) for the Add steps,
 freshness rules, native HA timing and identity limits.
 
