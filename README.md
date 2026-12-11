@@ -507,5 +507,7 @@ Prepared OpenWrt Google Wifi pucks can join the same beacon catalogue as Thaw
 receivers. Add the Plumage integration, choose **Add a Google Wifi Bluetooth
 receiver**, then enter its Bluetooth controller address and receiver name.
 The independent receiver has its own Home Assistant device and area; it does
-not acquire Nest screens, thermostat controls or firmware settings. See
+not acquire Nest screens, thermostat controls or firmware settings. A guarded
+compatibility adapter preserves native iBeacon expiry for passive sources on
+affected Home Assistant versions. See
 [the receiver contract and enrollment procedure](docs/BLE_RECEIVERS.md).

@@ -8,6 +8,7 @@ are substituted. Packet decoding and core iBeacon identity handling are real.
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 from pathlib import Path
@@ -150,6 +151,11 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
             async_load=AsyncMock(return_value=None), async_save=AsyncMock()
         )
         self.patchers = [
+            patch.object(beacons, "IBeaconCompatibility", return_value=SimpleNamespace(
+                ready=True, error=None, async_install=AsyncMock(),
+                receiver_started=Mock(), scanner_ready=Mock(), receiver_stopped=Mock(),
+                view=Mock(return_value={}),
+            )),
             patch.object(beacons, "Store", return_value=self.store),
             patch.object(beacons, "async_get_integration_with_requirements", new=AsyncMock()),
             patch.object(beacons, "async_call_later", return_value=Mock()),
@@ -329,6 +335,68 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metadata["identifiers"], {("plumage", "ble_receiver:google_wifi_020000000201")})
         self.assertNotIn("serial_number", metadata)
         self.assertEqual(runtime.version, "1.8.0")
+
+    async def test_cancelled_receiver_start_releases_partial_subscriptions_and_ownership(self):
+        entry = SimpleNamespace(
+            data={"serial": "CANCELLED-NEST"}, entry_id="cancelled-receiver", title="Cancelled receiver",
+        )
+        receiver = beacons.Beacons(self.hass, entry)
+        self.receivers.append(receiver)
+        partial_unsubscribe = Mock()
+        second_subscription = asyncio.Event()
+        subscription_calls = []
+
+        async def subscribe(hass, topic, handler):
+            subscription_calls.append(topic)
+            if len(subscription_calls) == 1:
+                return partial_unsubscribe
+            second_subscription.set()
+            await asyncio.Event().wait()
+
+        with patch.object(beacons.mqtt, "async_subscribe", new=AsyncMock(side_effect=subscribe)):
+            task = asyncio.create_task(receiver.async_start())
+            await asyncio.wait_for(second_subscription.wait(), 1)
+            self.assertIs(receiver.manager.receivers[receiver.serial], receiver)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        partial_unsubscribe.assert_called_once()
+        self.assertEqual(receiver._unsubscribe, [])
+        self.assertNotIn(receiver.serial, receiver.manager.receivers)
+        receiver.manager.compat.receiver_started.assert_called_once_with(receiver)
+        receiver.manager.compat.receiver_stopped.assert_called_once_with(receiver)
+
+    async def test_cancelled_generic_receiver_load_releases_connection_subscription(self):
+        entry = SimpleNamespace(
+            data={"receiver_type": "google_wifi", "receiver_id": "google_wifi_020000000201",
+                  "source": "02:00:00:00:02:01", "rssi_source": "native_hci_dbm"},
+            entry_id="cancelled-google-wifi", title="Google Wifi BLE",
+        )
+        runtime = beacons.BeaconReceiver(self.hass, entry)
+        self.receivers.append(runtime.beacons)
+        status_unsubscribe = Mock()
+        load_started = asyncio.Event()
+
+        async def load():
+            load_started.set()
+            await asyncio.Event().wait()
+
+        with (
+            patch.object(beacons.dr, "async_get", return_value=SimpleNamespace(async_get_or_create=Mock())),
+            patch.object(beacons.mqtt, "async_subscribe_connection_status", return_value=status_unsubscribe, create=True),
+            patch.object(runtime.beacons.manager, "async_load", new=AsyncMock(side_effect=load)),
+        ):
+            task = asyncio.create_task(runtime.async_start())
+            await asyncio.wait_for(load_started.wait(), 1)
+            self.assertEqual(runtime.beacons._unsubscribe, [status_unsubscribe])
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        status_unsubscribe.assert_called_once()
+        self.assertEqual(runtime.beacons._unsubscribe, [])
+        self.assertEqual(runtime.beacons.manager.receivers, {})
+        runtime.beacons.manager.compat.receiver_started.assert_not_called()
+        runtime.beacons.manager.compat.receiver_stopped.assert_called_once_with(runtime.beacons)
 
     async def approved_receiver(self):
         receiver = await self.receiver()

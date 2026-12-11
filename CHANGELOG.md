@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.2
+
+- Refresh native iBeacon unavailable callbacks for advertisement-only receivers
+  using a feature-guarded, scoped compatibility adapter. Identity, presence
+  signals and expiry timing remain owned by Home Assistant.
+
 ## 1.8.1
 
 - Keep cached beacon observations historical during enrollment after receiver
