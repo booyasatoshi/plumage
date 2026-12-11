@@ -310,13 +310,13 @@ The Bluetooth adapter and tracker APIs are verified against Home Assistant
 2026.12.1. The existing thermostat and card options are preserved.
 
 1. Open **Device → Bluetooth beacons**. **Nearby tags** fills automatically while
-   prepared receivers listen. **Add a beacon** explains receiver selection and
-   approval. If reception is disabled, use **Scan for 60 seconds** for a temporary
+   prepared receivers listen. If reception is disabled, use **Scan for 60 seconds** for a temporary
    discovery window; no approval occurs merely by opening the picker.
 2. Bring your owned tag nearby. Review its received identity and receiver
-   measurements before selecting it. A company identifier or familiar vendor
-   name alone does not identify your product.
-3. Choose the action for its received format:
+   measurements in its row. Open the row's details if you need more information;
+   details are optional. A company identifier or familiar vendor name alone does
+   not identify your product.
+3. Use the approval button directly on that nearby row:
    - For a recognized standard iBeacon, confirm **Approve and add to Home Assistant**. This
      approves its UUID/major/minor tuple, enables ongoing reception on the
      selected receiver, and uses the existing iBeacon Tracker setup and
@@ -333,7 +333,7 @@ The Bluetooth adapter and tracker APIs are verified against Home Assistant
 
 The **Approved beacons** list remains visible even when no recent packet has
 arrived. Nearby candidates are temporary observations, not devices already added
-to HA.
+to HA. There is no separate Add a beacon guide to complete before approving a row.
 
 ### Choosing the right broadcast
 

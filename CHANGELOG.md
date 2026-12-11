@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.1
+
+- Keep approval buttons visible beside nearby tags without opening their details.
+- Remove the redundant Add a beacon header button and guide; optional details,
+  identification help and existing approval confirmations remain available.
+
 ## 1.10.0
 
 - Populate the nearby-tag picker automatically from receivers already listening,

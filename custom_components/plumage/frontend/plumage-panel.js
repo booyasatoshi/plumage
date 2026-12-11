@@ -2658,7 +2658,6 @@ class PlumagePanel extends HTMLElement {
     this._beaconBusy = false;
     this._beaconNotices = new Map();
     this._beaconStatusAt = new Map();
-    this._beaconSetup = false;
     this._beaconSelected = null;
     this._beaconIdentify = null;
     this._entryLink = () => this._followEntryLink();
@@ -5580,8 +5579,8 @@ class PlumagePanel extends HTMLElement {
       };
       const ringReason = ringReasons[candidate.ring?.reason] || "Tag sound requires an available, supported Home Assistant tag-ring action.";
       const ring = `${candidate.ring?.supported === true ? action("ring", "Make tag ring", candidate.key, candidate.ring.available === true) : ""}${candidate.ring?.available !== true ? `<span class="muted small">${esc(ringReason)}</span>` : ""}`;
-      return `<div class="beacon-pick-item"><button class="beacon-pick-row${selected ? " selected" : ""}" data-act="beacon-select" data-key="${esc(candidate.key)}" aria-expanded="${selected}"><span class="beacon-pick-name"><strong>${esc(title)}</strong><small>${esc(summary.kind)} · ${esc(summary.shortId)}</small></span>${cell("Last seen", summary.seen)}${cell("Strongest receiver", summary.receiver)}${cell("RSSI", summary.rssi)}${cell("Distance estimate", summary.distance)}<ha-icon icon="mdi:chevron-${selected ? "up" : "down"}"></ha-icon></button>
-        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : `${approve}${action("ignore", "Ignore for now", candidate.key)}`}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
+      return `<div class="beacon-pick-item"><div class="beacon-pick-main"><button class="beacon-pick-row${selected ? " selected" : ""}" data-act="beacon-select" data-key="${esc(candidate.key)}" aria-expanded="${selected}"><span class="beacon-pick-name"><strong>${esc(title)}</strong><small>${esc(summary.kind)} · ${esc(summary.shortId)}</small></span>${cell("Last seen", summary.seen)}${cell("Strongest receiver", summary.receiver)}${cell("RSSI", summary.rssi)}${cell("Distance estimate", summary.distance)}<ha-icon icon="mdi:chevron-${selected ? "up" : "down"}"></ha-icon></button>${!candidate.approved ? `<div class="beacon-pick-actions">${approve}</div>` : ""}</div>
+        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : action("ignore", "Ignore for now", candidate.key)}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
     };
     const recognized = nearby.filter(isTag);
     const other = [...nearby.filter((candidate) => !isTag(candidate)), ...advanced.filter((candidate) => !approvedKeys.has(candidate.key))];
@@ -5591,19 +5590,18 @@ class PlumagePanel extends HTMLElement {
     const oldSettings = this.shadowRoot?.querySelector("[data-beacon-reception]");
     const settingsOpen = oldSettings?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id && oldSettings.open;
     return `<section class="card pad beacon-workspace" data-beacons-section data-entry="${esc(entry?.entry_id || "")}">
-      <div class="beacon-heading"><h2>Bluetooth beacons</h2><button class="btn solid" data-act="beacon-setup" aria-expanded="${this._beaconSetup}" aria-controls="beacon-guide">Add a beacon</button></div>
+      <div class="beacon-heading"><h2>Bluetooth beacons</h2></div>
       <p class="muted small" role="status"><strong>${esc(status)}</strong>${remaining && !snapshotStale ? ` · Discovery: ${remaining}s remaining` : ""}</p>
       ${b.reason ? `<p class="muted small">${esc(reasons[b.reason] || "Receiver prerequisite not met.")}</p>` : ""}
       ${b.backend_error ? `<p class="badtext small">${esc(b.backend_error)}</p>` : ""}
       ${b.report_error ? `<p class="muted small">${esc(b.report_error)}</p>` : ""}
       ${snapshotStale ? '<p class="muted small">Live updates are unavailable. Times and readings below are historical until a fresh report arrives.</p>' : ""}
       ${b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
-      <p class="muted small">Nearby tags appear automatically while receivers listen. Select a row to inspect it and approve it.</p>
+      <p class="muted small">Nearby tags appear automatically while receivers listen. Approve a tag using its row button, or select the row to inspect its details.</p>
       ${!b.enabled || remaining ? `<div class="actions">${action(remaining ? "stop" : "discover", remaining ? "Stop temporary scan" : "Scan for 60 seconds", null, canControl)}</div>` : ""}
-      ${this._beaconSetup ? this._beaconSetupGuide(canControl, remaining) : ""}
       ${notice ? `<p class="small" role="status">${esc(notice)}</p>` : ""}
       <h3>Approved beacons (${approvedRows.length})</h3>
-      ${approvedRows.length ? approvedRows.map(row).join("") : '<p class="muted small">Nothing approved yet. Select a nearby tag below, review its details, then approve it.</p>'}
+      ${approvedRows.length ? approvedRows.map(row).join("") : '<p class="muted small">Nothing approved yet. Choose the approval button beside a nearby tag below.</p>'}
       <h3>Nearby tags (${recognized.length})</h3>
       ${recognized.length ? recognized.map(row).join("") : '<p class="muted small">No likely tags heard recently. Keep a receiver listening and bring the tag closer. A temporary scan is optional when reception is disabled.</p>'}
       <button class="btn text" data-act="beacon-identify-open">Help identify my tag</button>
@@ -5611,24 +5609,6 @@ class PlumagePanel extends HTMLElement {
       ${other.length || b.hidden_candidate_count ? `<details data-beacon-other${otherOpen ? " open" : ""}><summary>Advanced: other Bluetooth broadcasts (${Math.max(other.length, b.hidden_candidate_count || 0)})</summary><p class="muted small">Phones, computers and other BLE traffic are hidden from the tag picker. Format or company identifiers do not identify a particular tag.</p>${other.map(row).join("")}</details>` : ""}
       <details class="beacon-receiver-settings" data-beacon-reception${settingsOpen ? " open" : ""}><summary>Receiver settings and detection limits</summary><div class="actions">${action(b.enabled ? "disable" : "enable", b.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl)}</div><p class="muted small">Approval is shared across Plumage receivers and does not mean a tag is currently detected. iBeacon Tracker updates its own presence on a separate schedule. RSSI and any supplied distance are estimates; signal changes can reflect movement, orientation or obstruction. Find My addresses may rotate. Tag sound requires an existing supported Home Assistant action.</p></details>
     </section>`;
-  }
-
-  _beaconSetupGuide(canControl, remaining) {
-    const receivers = (this._thermostats || []).map((entry, index) => ({ entry, index }))
-      .filter(({ entry }) => entry.beacons || entry.receiver_only || entry.entry_id === this._current?.entry_id);
-    return `<div id="beacon-guide" class="beacon-guide" aria-label="Add a beacon guide">
-      <div class="beacon-heading"><h3>Add a beacon</h3><button class="btn text" data-act="beacon-setup-close">Close guide</button></div>
-      <h4>1. Choose a receiver</h4>
-      <label class="hidden" for="beacon-receiver">Beacon receiver</label>
-      <select id="beacon-receiver" class="pick" data-input="which">${receivers.map(({ entry, index }) => `<option value="${index}"${index === this._index ? " selected" : ""}>${esc(entry.name || entry.title || "Receiver")}${entry.receiver_only ? " · Bluetooth receiver" : " · Nest"}</option>`).join("")}</select>
-      <p class="muted small">Choose a Nest or Google Wifi receiver near the beacon. Selecting it does not start discovery or approve anything.</p>
-      <h4>2. Pick your nearby tag</h4>
-      <p class="muted small">Likely tags appear automatically below while any receiver is listening. Select a row to see its details. If you are unsure which is yours, choose Help identify my tag.</p>
-      ${!this._current?.beacons?.enabled || remaining ? `<button class="btn ghost" data-act="beacon" data-beacon-action="discover"${!canControl || remaining ? " disabled" : ""}>${remaining ? "Temporary scan in progress" : "Optional: scan for 60 seconds"}</button>` : ""}
-      <h4>3. Review and approve</h4>
-      <p class="muted small">The selected tag’s details contain Approve and add to Home Assistant for an iBeacon, or Approve and monitor broadcast for an observed address. Nothing is approved until you choose it.</p>
-      <p class="muted small">Possible Find My tags can be monitored by their current address. Address rotation can break continuity; this does not establish ownership or follow a physical AirTag.</p>
-    </div>`;
   }
 
   _beaconPickerSummary(candidate, snapshotAge, snapshotStale) {
@@ -6326,14 +6306,6 @@ class PlumagePanel extends HTMLElement {
         return;
       case "beacon-identify-compare":
         if (this._beaconIdentify?.baseline) this._beaconIdentify.compare = true;
-        this._render();
-        return;
-      case "beacon-setup":
-        this._beaconSetup = true;
-        this._render();
-        return;
-      case "beacon-setup-close":
-        this._beaconSetup = false;
         this._render();
         return;
       case "beacon":
@@ -7511,7 +7483,10 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .beacon-facts>div>span{color:var(--fl-muted)}
 .beacon-facts>div>strong{font-weight:500}
 .beacon-pick-item{border-top:1px solid var(--fl-line)}
-.beacon-pick-row{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(80px,.65fr) minmax(130px,1fr) minmax(85px,.6fr) minmax(105px,.75fr) 20px;align-items:center;gap:14px;width:100%;padding:13px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.beacon-pick-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.beacon-pick-actions{display:flex;align-items:center;padding:8px 10px;margin-left:auto}
+.beacon-pick-actions>.btn{white-space:normal;text-align:center}
+.beacon-pick-row{display:grid;grid-template-columns:minmax(170px,1.5fr) minmax(80px,.65fr) minmax(130px,1fr) minmax(85px,.6fr) minmax(105px,.75fr) 20px;align-items:center;gap:14px;flex:1 1 660px;min-width:0;width:auto;padding:13px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .beacon-pick-row:hover,.beacon-pick-row.selected{background:var(--fl-field)}
 .beacon-pick-row:focus-visible{outline:2px solid var(--fl-primary);outline-offset:-2px}
 .beacon-pick-name,.beacon-pick-cell{display:flex;flex-direction:column;gap:4px;min-width:0}
