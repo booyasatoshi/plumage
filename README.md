@@ -89,15 +89,30 @@ coverage. Older devices retain explicit unknown states. Google account
 association stays unchecked, and a socket snapshot does not establish traffic
 volume, destination ownership or firewall enforcement.
 
-The Device tab also offers capability-gated **Bluetooth beacons** discovery and
-explicit iBeacon approval. Approved packets enter Home Assistant's existing
+The Device tab offers **Bluetooth beacons → Add a beacon**, with a guided
+receiver, discovery and review flow. Adding a supported standard iBeacon
+explicitly approves it; nearby broadcasts are not enrolled automatically.
+Approved packets enter Home Assistant's existing
 [iBeacon Tracker](https://www.home-assistant.io/integrations/ibeacon/), which owns
-the devices, presence state and RSSI entities. Plumage uses Home Assistant's
-Bluetooth receiver API and `ibeacon-ble` parser rather than another tracker.
-Unselected broadcasts remain temporary. AirTag / Find My identity is unresolved
-and cannot be enrolled as a stable tag in this slice; no room or location
-estimation is included. See [Bluetooth beacons](docs/PLUMAGE.md#bluetooth-beacons)
-for requirements and identity limits.
+the devices, presence state and native RSSI entities. Plumage attaches recent
+signal, last-seen and receiver measurements to those existing devices, with a
+qualified **Signal change** indicator. Its latest receiver is the one that most
+recently heard the tag, not necessarily the strongest or nearest receiver.
+Signal changes can have many causes and do not establish movement or location.
+Native HA sensor refresh and away timing remain unchanged. Restored measurements
+are marked historical until new accepted packets arrive.
+
+Plumage reuses Home Assistant's Bluetooth receiver API and `ibeacon-ble` parser.
+Unselected broadcasts remain temporary. For a Find My or other non-iBeacon
+broadcast, **Approve and monitor broadcast** creates an explicitly approved,
+address-specific observation device with last measurements and a current
+observation indicator. This is separate from HA's iBeacon presence tracker.
+A company identifier describes a format owner, not a verified product. An
+AirTag's durable identity remains unresolved: when its address rotates, the new
+address is not automatically associated with the saved monitor. No room or
+location estimator is included.
+See [Bluetooth beacons](docs/PLUMAGE.md#bluetooth-beacons) for the Add steps,
+freshness rules, native HA timing and identity limits.
 
 | Entity or card | What the Nest can show or do |
 | --- | --- |

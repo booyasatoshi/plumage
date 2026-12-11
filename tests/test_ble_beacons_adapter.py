@@ -148,7 +148,7 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
             ),
         )
         self.store = SimpleNamespace(
-            async_load=AsyncMock(return_value=None), async_save=AsyncMock()
+            async_load=AsyncMock(return_value=None), async_save=AsyncMock(), async_delay_save=Mock()
         )
         self.patchers = [
             patch.object(beacons, "IBeaconCompatibility", return_value=SimpleNamespace(
@@ -404,6 +404,52 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         await receiver.manager.async_enroll(BEACON_KEY)
         self.bluetooth_manager.received.clear()
         return receiver
+
+    async def test_explicit_monitor_requires_exact_fresh_scope_and_never_forwards(self):
+        receiver = await self.receiver()
+        batch = self.batch()
+        batch["observations"][0]["data_hex"] = "02010607ff4c0012021000"
+        receiver._receive_batch(self.message(batch))
+        key = f"observed:{BEACON_ADDRESS}"
+        manager = receiver.manager
+        registry = SimpleNamespace(async_get_device=Mock(return_value=None), async_get_or_create=Mock())
+        receiver.forward = Mock()
+        with patch.object(beacons.dr, "async_get", return_value=registry):
+            with self.assertRaises(beacons.HomeAssistantError):
+                await manager.async_monitor(key)
+            manager.candidates[key]["address_type"] = "public"
+            with self.assertRaises(beacons.HomeAssistantError):
+                await manager.async_monitor(key, acknowledge_identity_changes=True)
+            registry.async_get_or_create.assert_not_called()
+            manager.candidates[key]["address_type"] = "random"
+            await manager.async_monitor(key, acknowledge_identity_changes=True)
+            approval = dict(manager.approved[key])
+            self.assertEqual(approval["identity_scope"], "advertiser_address")
+            self.assertIsNone(approval["identity"])
+            self.assertNotIn("connections", registry.async_get_or_create.call_args.kwargs)
+            with self.assertRaises(beacons.HomeAssistantError):
+                await manager.async_monitor(key, acknowledge_identity_changes=True)
+            self.assertEqual(manager.approved[key], approval)
+            registry.async_get_or_create.assert_called_once()
+            self.hass.config_entries.options.async_init.assert_not_awaited()
+            receiver._receive_batch(self.message(self.batch(sequence=2, observations=batch["observations"])))
+            receiver.forward.assert_not_called()
+            batch["observations"][0]["address_type"] = "public"
+            receiver._receive_batch(self.message(self.batch(sequence=3, observations=batch["observations"])))
+            self.assertEqual(manager.candidates[key]["address_type"], "random")
+            self.assertEqual(manager.approved[key], approval)
+
+    async def test_core_fixed_mac_siblings_keep_separate_observation_targets(self):
+        receiver = await self.approved_receiver()
+        stem = f"{BEACON_UUID}_7_42"
+        other = "C0:00:00:00:00:02"
+        first = SimpleNamespace(id="first", identifiers={("ibeacon", f"{stem}_{BEACON_ADDRESS}")})
+        second = SimpleNamespace(id="second", identifiers={("ibeacon", f"{stem}_{other}")})
+        registry = SimpleNamespace(devices={"first": first, "second": second})
+        with patch.object(beacons.dr, "async_get", return_value=registry):
+            targets = receiver.manager.telemetry_devices()
+        self.assertEqual([(device.id, address) for _key, device, address in targets],
+                         [("first", BEACON_ADDRESS), ("second", other)])
 
     async def test_missing_network_mac_uses_stable_opaque_receiver_source(self):
         receiver = await self.receiver(with_mac=False)

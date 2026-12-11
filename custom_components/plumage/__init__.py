@@ -236,6 +236,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> b
         await receiver.async_start()
         entry.runtime_data = receiver
         entry.async_on_unload(receiver.async_stop)
+        await hass.config_entries.async_forward_entry_setups(entry, ["sensor", "binary_sensor"])
         await panel.async_show(hass, receiver.version)
         return True
     registry = er.async_get(hass)
@@ -262,7 +263,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> b
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: PlumageConfigEntry) -> bool:
-    if not is_receiver(entry) and not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+    platforms = ["sensor", "binary_sensor"] if is_receiver(entry) else PLATFORMS
+    if not await hass.config_entries.async_unload_platforms(entry, platforms):
         return False
     panel.async_hide(hass, entry)
     return True

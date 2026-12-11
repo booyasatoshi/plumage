@@ -2657,6 +2657,8 @@ class PlumagePanel extends HTMLElement {
     this._firmwarePollErrors = new Map();
     this._beaconBusy = false;
     this._beaconNotices = new Map();
+    this._beaconStatusAt = new Map();
+    this._beaconSetup = false;
     this._entryLink = () => this._followEntryLink();
     this._pointerReleased = () => {
       // Native input dispatch can put click in a later task than pointerup.
@@ -2799,7 +2801,10 @@ class PlumagePanel extends HTMLElement {
     document.addEventListener("pointercancel", this._pointerReleased, true);
     window.addEventListener("blur", this._windowBlurred);
     this._statusTimer = setInterval(() => this._pollStatus(), 2000);
-    this._firmwareTimer = setInterval(() => this._refreshFirmwareProgress(), 1000);
+    this._firmwareTimer = setInterval(() => {
+      this._refreshFirmwareProgress();
+      this._refreshBeacons();
+    }, 1000);
     this._pollStatus();
   }
 
@@ -2823,17 +2828,39 @@ class PlumagePanel extends HTMLElement {
     this._themeRequests.clear();
   }
 
-  _followEntryLink() {
+  async _followEntryLink() {
     const requested = new URLSearchParams(window.location.search).get("entry");
     const index = this._thermostats?.findIndex((item) => item.entry_id === requested) ?? -1;
-    if (index < 0 || index === this._index) return;
+    if (index < 0) return;
+    if (index === this._index) {
+      if (this._beaconLink(true)) {
+        this._render();
+        this._scrollToBeacons();
+      }
+      return;
+    }
     if (this._dirty && !confirm("Leave this Nest's unsaved changes?")) return;
     this._index = index;
     this._gpreview = null;
     this._gkey = "";
     this._reset();
-    this._refresh();
+    const beacons = this._beaconLink(true);
+    await this._refresh();
+    if (beacons) this._scrollToBeacons();
     if (this._tab === "display") this._glanceRefresh();
+  }
+
+  _beaconLink(force = false) {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("tab") !== "device" || query.get("section") !== "beacons") return false;
+    if (!force && this._beaconLinkSeen === window.location.search) return false;
+    this._beaconLinkSeen = window.location.search;
+    this._tab = "device";
+    return true;
+  }
+
+  _scrollToBeacons() {
+    requestAnimationFrame(() => this.shadowRoot.querySelector("[data-beacons-section]")?.scrollIntoView({ block: "start" }));
   }
 
   _themeEntity() {
@@ -2948,6 +2975,7 @@ class PlumagePanel extends HTMLElement {
     try {
       const result = await this._hass.callWS({ type: "plumage/thermostats" });
       this._thermostats = [...(result.thermostats || []), ...(result.receivers || [])];
+      this._rememberBeaconReports();
       this._domains = result.domains;
       if (!keepSelection) {
         const requested = new URLSearchParams(window.location.search).get("entry");
@@ -2956,7 +2984,9 @@ class PlumagePanel extends HTMLElement {
       }
       if (this._index >= this._thermostats.length) this._index = 0;
       this._reset(keepSelection);
+      const beacons = this._beaconLink();
       await this._refresh();
+      if (beacons) this._scrollToBeacons();
       if (this._tab === "display") await this._glanceRefresh();
     } catch (err) {
       this._error = err?.message || String(err);
@@ -3226,6 +3256,7 @@ class PlumagePanel extends HTMLElement {
       }
       if (Object.hasOwn(status, "beacons")) {
         current.beacons = status.beacons;
+        this._beaconStatusAt.set(entryId, Date.now());
         this._refreshBeacons();
       }
       this._firmwarePollErrors.delete(entryId);
@@ -3253,6 +3284,7 @@ class PlumagePanel extends HTMLElement {
       const wasLoaded = this._current?.loaded;
       if (result.thermostats?.length || result.receivers?.length) {
         this._thermostats = [...(result.thermostats || []), ...(result.receivers || [])];
+        this._rememberBeaconReports();
         const selected = this._thermostats.findIndex((item) => item.entry_id === entryId);
         if (selected >= 0) this._index = selected;
       }
@@ -5485,7 +5517,9 @@ class PlumagePanel extends HTMLElement {
     const entry = this._current;
     const b = entry?.beacons || {};
     const known = b.supported === true;
-    const remaining = b.discovery_remaining_s || 0;
+    const snapshotAge = Math.max(0, (Date.now() - (this._beaconStatusAt.get(entry?.entry_id) || 0)) / 1000);
+    const snapshotStale = snapshotAge > 30 || this._hass?.connection?.connected === false;
+    const remaining = Math.max(0, Math.ceil((b.discovery_remaining_s || 0) - snapshotAge));
     const busy = this._beaconBusy;
     const reasons = {
       physical_sensors: "Native Bluetooth temperature sensors currently own the radio.",
@@ -5497,46 +5531,133 @@ class PlumagePanel extends HTMLElement {
       radio_error: "The receiver reported a radio error.",
     };
     let status = !known ? b.supported === false ? "Firmware support unavailable" : "Waiting for firmware capability report"
-      : b.state_stale ? "Receiver status is stale" : b.online === false || b.broker_connected === false ? "Receiver offline"
+      : snapshotStale || b.state_stale ? "Receiver status is stale" : b.online === false || b.broker_connected === false ? "Receiver offline"
       : b.invalid_report ? "Waiting for a fresh valid receiver report"
-      : b.status ? ({ disabled: "Reception disabled", starting: "Receiver starting", scanning: "Receiving Bluetooth advertisements", paused: "Reception paused", unavailable: "Receiver unavailable" })[b.status] || "Status not reported" : "Waiting for receiver status";
+      : b.status ? ({ disabled: "Reception disabled", starting: "Receiver starting", scanning: "Receiver listening", paused: "Reception paused", unavailable: "Receiver unavailable" })[b.status] || "Status not reported" : "Waiting for receiver status";
     if (b.state_retained && b.last_batch_age == null && b.status) status = `Last reported: ${status}`;
     const notice = this._beaconNotices.get(entry?.entry_id);
-    const canControl = known && b.prepared === true && b.can_command === true && !busy;
+    const canControl = known && b.prepared === true && b.can_command === true && !snapshotStale && !busy;
     const canAdd = canControl && !b.backend_error && !!b.source && b.ha_receiver_enabled !== false;
+    const canMonitor = canControl && !!b.source && b.ha_receiver_enabled !== false;
     const action = (command, text, key = null, enabled = true) => `<button class="btn ghost" data-act="beacon" data-beacon-action="${command}"${key ? ` data-key="${esc(key)}"` : ""}${!enabled || busy ? " disabled" : ""}>${text}</button>`;
     const candidates = Array.isArray(b.candidates) ? b.candidates : [];
     const approved = Array.isArray(b.approved) ? b.approved : [];
-    const candidateKeys = new Set(candidates.map((candidate) => candidate.key));
-    const rows = [...candidates, ...approved.filter((candidate) => !candidateKeys.has(candidate.key)).map((candidate) => ({ ...candidate, approved: true, kind: "ibeacon", type_label: "iBeacon", sources: [] }))];
+    const candidatesByKey = new Map(candidates.map((candidate) => [candidate.key, candidate]));
+    const approvedKeys = new Set(approved.map((candidate) => candidate.key));
+    const approvedRows = approved.map((candidate) => {
+      const saved = { sources: [], ...candidate, ...(candidatesByKey.get(candidate.key) || {}), approved: true };
+      saved.kind ||= saved.identity ? "ibeacon" : "broadcast";
+      saved.type_label ||= saved.kind === "ibeacon" ? "iBeacon" : "Observed Bluetooth broadcast";
+      return saved;
+    });
+    const nearby = candidates.filter((candidate) => !approvedKeys.has(candidate.key) && !candidate.approved);
     const row = (candidate) => {
       const identity = candidate.identity;
       const devices = candidate.ha_devices || [];
       const title = devices[0]?.name || candidate.name || candidate.type_label;
-      const details = identity ? `${identity.uuid} · ${identity.major} / ${identity.minor}` : "Identity unresolved · cannot enroll this format";
+      const details = identity ? `${identity.uuid} · ${identity.major} / ${identity.minor}`
+        : `${candidate.address || candidate.key?.replace(/^observed:/, "") || "Address not reported"} · advertised address only; identity may change`;
       const companies = (candidate.companies || []).map((company) => `${company.name} (0x${Number(company.id).toString(16).padStart(4, "0")})`).join(", ");
-      const sources = (candidate.sources || []).map((source) => `${source.title}: ${source.rssi} dBm · ${firmwareAge(source.age)} ago${source.receiver_coverage === false ? " · receiver coverage unavailable" : source.observation_current === false ? " · historical observation" : ""}`).join(" · ");
+      const telemetry = this._beaconTelemetry(candidate, b, snapshotAge, snapshotStale);
       const homeAssistant = devices.length ? devices.map((device) => `<a class="btn ghost" href="/config/devices/device/${esc(device.id)}" data-act="nav" data-href="/config/devices/device/${esc(device.id)}">Open Home Assistant device</a>`).join("")
-        : candidate.approved ? '<span class="muted small">Approved · waiting for Home Assistant iBeacon Tracker to create its device from accepted broadcasts.</span>' : "";
-      return `<div class="beacon-row"><div><strong>${esc(title || "Bluetooth broadcast")}</strong><span class="sub">${esc(candidate.type_label || "iBeacon")}${candidate.approved ? " · Approved" : ""}</span><span class="sub mono">${esc(details)}</span>${companies ? `<span class="sub">Advertised company / format owner: ${esc(companies)}</span>` : ""}<span class="sub">${esc(sources || "No recent observation from an enabled receiver")}</span></div><div class="actions">${homeAssistant}${candidate.approved ? action("forget", "Stop forwarding", candidate.key) : `${candidate.kind === "ibeacon" ? action("enroll", "Add to Home Assistant", candidate.key, canAdd) : ""}${action("ignore", "Ignore for now", candidate.key)}`}</div></div>`;
+        : candidate.approved ? `<span class="muted small">${identity ? "Approved · waiting for Home Assistant iBeacon Tracker to create its device from accepted broadcasts." : "Monitoring approved · waiting for Home Assistant device details."}</span>` : "";
+      const approve = candidate.kind === "ibeacon" ? action("enroll", "Approve and add to Home Assistant", candidate.key, canAdd)
+        : action("monitor", "Approve and monitor broadcast", candidate.key, canMonitor && candidate.key?.startsWith("observed:"));
+      return `<div class="beacon-row"><div class="beacon-reading"><strong>${esc(title || "Bluetooth broadcast")}</strong><span class="sub">${esc(candidate.type_label || "Bluetooth broadcast")}${candidate.approved ? identity ? " · Forwarding approved" : " · Broadcast monitoring approved" : ""}</span><span class="sub beacon-detection">${esc(telemetry.status)}</span>${telemetry.html}<span class="sub mono">${esc(details)}</span>${companies ? `<span class="sub">Advertised company / format owner: ${esc(companies)}</span>` : ""}${!identity ? '<span class="sub">Monitoring follows this advertised address. A rotating address may stop matching; it does not identify or follow a physical AirTag. No home/away tracker is created.</span>' : ""}</div><div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : `${approve}${action("ignore", "Ignore for now", candidate.key)}`}</div></div>`;
     };
-    const recognized = rows.filter((candidate) => candidate.kind !== "broadcast");
-    const other = rows.filter((candidate) => candidate.kind === "broadcast");
+    const recognized = nearby.filter((candidate) => candidate.kind !== "broadcast");
+    const other = nearby.filter((candidate) => candidate.kind === "broadcast");
     const oldDisclosure = this.shadowRoot?.querySelector("[data-beacon-other]");
-    const otherOpen = oldDisclosure?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id && oldDisclosure.open;
+    const otherOpen = oldDisclosure?.closest("[data-beacons-section]")?.dataset.entry === entry?.entry_id
+      ? oldDisclosure.open : true;
     return `<section class="card pad beacon-workspace" data-beacons-section data-entry="${esc(entry?.entry_id || "")}">
-      <h2>Bluetooth beacons</h2><p class="muted small" role="status"><strong>${esc(status)}</strong>${remaining ? ` · Discovery: ${remaining}s remaining` : ""}</p>
+      <div class="beacon-heading"><h2>Bluetooth beacons</h2><button class="btn solid" data-act="beacon-setup" aria-expanded="${this._beaconSetup}" aria-controls="beacon-guide">Add a beacon</button></div>
+      <p class="muted small" role="status"><strong>${esc(status)}</strong>${remaining && !snapshotStale ? ` · Discovery: ${remaining}s remaining` : ""}</p>
       ${b.reason ? `<p class="muted small">${esc(reasons[b.reason] || "Receiver prerequisite not met.")}</p>` : ""}
       ${b.backend_error ? `<p class="badtext small">${esc(b.backend_error)}</p>` : ""}
       ${b.report_error ? `<p class="muted small">${esc(b.report_error)}</p>` : ""}
+      ${snapshotStale ? '<p class="muted small">Live updates are unavailable. Times and readings below are historical until a fresh report arrives.</p>' : ""}
       ${b.ha_receiver_enabled === false ? '<p class="muted small">This receiver is disabled in Home Assistant’s Bluetooth integration. Enable it there to forward approved beacons.</p>' : ""}
       <div class="actions">${action(b.enabled ? "disable" : "enable", b.enabled ? "Disable ongoing reception" : "Enable ongoing reception", null, canControl)}${action(remaining ? "stop" : "discover", remaining ? "Stop discovery" : "Discover nearby for 60 seconds", null, canControl)}</div>
-      <p class="muted small">Only approved iBeacons are forwarded to Home Assistant’s existing iBeacon Tracker. Adding a beacon also enables ongoing reception on this receiver. Other nearby broadcasts remain temporary and create no Home Assistant device. RSSI retains its receiver-specific measurement profile; this release provides no room or location estimate.</p>
+      ${this._beaconSetup ? this._beaconSetupGuide(canControl, remaining) : ""}
+      <p class="muted small">Discovery lists nearby broadcasts temporarily. Ongoing reception keeps listening after discovery ends. Approve an iBeacon to forward it to Home Assistant’s iBeacon Tracker, or explicitly approve another broadcast for address-based observation sensors. Approval does not mean it is currently detected.</p>
       ${notice ? `<p class="small" role="status">${esc(notice)}</p>` : ""}
-      ${recognized.length ? recognized.map(row).join("") : '<p class="muted small">Start discovery, then bring a supported iBeacon nearby. No recognized candidates reported yet.</p>'}
+      <h3>Approved beacons (${approvedRows.length})</h3>
+      <p class="muted small">These identities are approved across your Plumage receivers. They stay listed when no receiver detects them. Approval and current detection are separate.</p>
+      ${approvedRows.length ? approvedRows.map(row).join("") : '<p class="muted small">No beacons approved yet. Choose Add a beacon, start discovery, then choose Approve and add to Home Assistant or Approve and monitor broadcast beside the result you recognize.</p>'}
+      <h3>Nearby discoveries (${nearby.length})</h3>
+      <p class="muted small">Discovery results are temporary. A nearby broadcast joins Approved beacons only after your explicit approval below.</p>
+      ${recognized.length ? recognized.map(row).join("") : '<p class="muted small">No supported candidates reported. Use Add a beacon to choose a receiver and start discovery.</p>'}
       ${other.length ? `<details data-beacon-other${otherOpen ? " open" : ""}><summary>Other broadcasts (${other.length})</summary>${other.map(row).join("")}</details>` : ""}
-      <p class="muted small">A company identifier identifies an advertised protocol owner and does not prove who manufactured the hardware. AirTag / Find My candidates have unresolved rotating identity and cannot be enrolled here. Private-address phone broadcasts are not forwarded by this iBeacon-only bridge. Compatible phones can use Home Assistant’s <a href="/config/integrations/dashboard?add=private_ble_device" data-act="nav" data-href="/config/integrations/dashboard?add=private_ble_device">Private BLE Device</a> setup with a supporting Home Assistant scanner. iBeacon Tracker retains its own identity, availability and removal behavior.</p>
+      <p class="muted small">Readings refresh automatically while this view is open. Home Assistant’s iBeacon Tracker updates presence and expires old sightings on its own schedule; its state can lag these detections. Signal changes can reflect movement, orientation or obstructions; they do not confirm motion or distance. A company identifier identifies an advertised protocol owner and does not prove who manufactured the hardware. AirTag / Find My broadcast monitoring has rotating-identity limits. Compatible phones can use Home Assistant’s <a href="/config/integrations/dashboard?add=private_ble_device" data-act="nav" data-href="/config/integrations/dashboard?add=private_ble_device">Private BLE Device</a> setup with a supporting Home Assistant scanner.</p>
     </section>`;
+  }
+
+  _beaconSetupGuide(canControl, remaining) {
+    const receivers = (this._thermostats || []).map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.beacons || entry.receiver_only || entry.entry_id === this._current?.entry_id);
+    return `<div id="beacon-guide" class="beacon-guide" aria-label="Add a beacon guide">
+      <div class="beacon-heading"><h3>Add a beacon</h3><button class="btn text" data-act="beacon-setup-close">Close guide</button></div>
+      <h4>1. Choose a receiver</h4>
+      <label class="hidden" for="beacon-receiver">Beacon receiver</label>
+      <select id="beacon-receiver" class="pick" data-input="which">${receivers.map(({ entry, index }) => `<option value="${index}"${index === this._index ? " selected" : ""}>${esc(entry.name || entry.title || "Receiver")}${entry.receiver_only ? " · Bluetooth receiver" : " · Nest"}</option>`).join("")}</select>
+      <p class="muted small">Choose a Nest or Google Wifi receiver near the beacon. Selecting it does not start discovery or approve anything.</p>
+      <h4>2. Discover nearby broadcasts</h4>
+      <p class="muted small">Bring the beacon near this receiver, then start a 60-second discovery. For a programmable beacon, enable its iBeacon broadcast first.</p>
+      <button class="btn solid" data-act="beacon" data-beacon-action="discover"${!canControl || remaining ? " disabled" : ""}>${remaining ? "Discovery in progress" : "Discover nearby for 60 seconds"}</button>
+      ${!canControl ? '<p class="muted small">This receiver cannot start discovery yet. Check its reported status above, or select another receiver.</p>' : ""}
+      <h4>3. Review and approve</h4>
+      <p class="muted small">Review Nearby discoveries below. Choose Approve and add to Home Assistant for a recognized iBeacon, or Approve and monitor broadcast for another advertisement. Your choice adds it to Approved beacons; broadcasts require confirmation of their identity limits.</p>
+      <div class="beacon-format-note"><strong>Apple AirTag and Find My</strong><p class="small">You can monitor an observed broadcast’s current Bluetooth address after confirming the limits. If its address rotates, observations may stop matching. This does not establish ownership or follow the physical AirTag across identity changes, and it creates no home/away tracker. A company identifier or a renamed entry does not establish that a broadcast is an AirTag.</p></div>
+    </div>`;
+  }
+
+  _rememberBeaconReports() {
+    const at = Date.now();
+    for (const entry of this._thermostats || [])
+      if (entry.beacons) this._beaconStatusAt.set(entry.entry_id, at);
+  }
+
+  _beaconTelemetry(candidate, receiver, snapshotAge, snapshotStale) {
+    const telemetry = candidate.telemetry || {};
+    const finite = (value) => typeof value === "number" && Number.isFinite(value);
+    const stamp = (value) => finite(value) && value >= 1577836800 && value <= Date.now() / 1000 + 5
+      ? new Date(value * 1000).toLocaleString() : null;
+    const ttl = finite(telemetry.max_sample_age_s) ? telemetry.max_sample_age_s
+      : finite(receiver.max_sample_age_s) ? receiver.max_sample_age_s : 15;
+    const sources = Array.isArray(telemetry.sources) ? telemetry.sources : candidate.sources || [];
+    const latest = [...sources].filter((source) => finite(source.age)).sort((a, b) => a.age - b.age)[0];
+    const lastSeen = Object.hasOwn(telemetry, "last_seen") ? telemetry.last_seen : candidate.last_seen;
+    const age = finite(telemetry.age) ? telemetry.age + snapshotAge
+      : finite(candidate.age) ? candidate.age + snapshotAge : finite(latest?.age) ? latest.age + snapshotAge : null;
+    const rssi = Object.hasOwn(telemetry, "last_rssi") ? telemetry.last_rssi : latest?.rssi;
+    const smoothed = telemetry.last_smoothed_rssi;
+    const reportedLive = Object.hasOwn(telemetry, "measurement_live") ? telemetry.measurement_live === true : null;
+    const liveSources = sources.filter((source) => reportedLive !== false && !snapshotStale && finite(source.age) && source.age + snapshotAge <= ttl
+      && (source.current === true || source.observation_current === true) && source.receiver_coverage !== false);
+    const live = !snapshotStale && age !== null && age <= ttl
+      && (reportedLive === true || reportedLive === null && liveSources.length > 0);
+    const detected = stamp(lastSeen);
+    const status = live ? "Detected recently" : snapshotStale ? "Historical readings · live updates unavailable"
+      : detected ? telemetry.coverage === false ? "Last detection · receiver coverage unavailable" : "No recent detection"
+      : "No detection recorded";
+    const lastReceiver = telemetry.last_receiver?.title || latest?.title;
+    const signal = finite(rssi) ? `${Math.round(rssi)} dBm${finite(smoothed) ? ` · smoothed ${Math.round(smoothed)} dBm` : ""}` : "Not reported";
+    const lastDetected = detected ? `${detected}${age !== null ? ` · ${firmwareAge(age)} ago` : ""}` : "No saved detection";
+    const receivedBy = liveSources.map((source) => source.title).filter(Boolean);
+    if (live && !receivedBy.length && lastReceiver) receivedBy.push(lastReceiver);
+    const change = telemetry.signal_change || {};
+    const changeFresh = finite(change.expires_at) ? change.expires_at > Date.now() / 1000 : snapshotAge <= 5;
+    const changed = live && changeFresh && change.state === "detected" && change.active === true;
+    const changeText = changed ? `Radio signal changed${finite(change.delta_db) ? ` · ${Math.abs(change.delta_db).toFixed(1)} dB` : ""} · possible movement`
+      : live && change.state === "steady" ? "No recent signal change" : "Signal change unknown";
+    const details = sources.map((source) => {
+      const sourceAge = finite(source.age) ? source.age + snapshotAge : null;
+      const current = liveSources.includes(source);
+      return `${source.title || "Receiver"}: ${finite(source.rssi) ? `${Math.round(source.rssi)} dBm` : "signal not reported"}${sourceAge !== null ? ` · ${firmwareAge(sourceAge)} ago` : ""} · ${current ? "recent detection" : "historical"}`;
+    }).join("; ");
+    const field = (label, value) => `<div><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`;
+    return { status, html: `<div class="beacon-facts">${field("Last detected", lastDetected)}${field("Latest signal", signal)}${field("Last receiver", lastReceiver || "Not reported")}${field("Recent receivers", receivedBy.join(", ") || "No fresh detection")}</div><span class="sub">${esc(changeText)}</span>${details ? `<span class="sub">${esc(details)}</span>` : ""}` };
   }
 
   _refreshBeacons() {
@@ -5544,15 +5665,19 @@ class PlumagePanel extends HTMLElement {
     const section = this.shadowRoot?.querySelector("[data-beacons-section]");
     if (!section || section.dataset.entry !== this._current?.entry_id) return;
     if ((section.contains(this._pointerOrigin) && Date.now() < this._pointerUntil)
-      || section.querySelector(":active") || this._userEventDepth) return;
+      || section.querySelector(":active") || this._userEventDepth
+      || (section.contains(this._interactionControl) && this._picking())) return;
     const active = section.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
-    const focus = active ? { action: active.dataset.beaconAction, key: active.dataset.key, href: active.dataset.href, summary: active.tagName === "SUMMARY" } : null;
+    const focus = active ? { action: active.dataset.beaconAction, key: active.dataset.key, href: active.dataset.href,
+      input: active.dataset.input, act: active.dataset.act, summary: active.tagName === "SUMMARY" } : null;
     const next = document.createElement("template");
     next.innerHTML = this._beaconsSection();
     const replacement = next.content.firstElementChild;
     section.replaceWith(replacement);
     const target = focus?.action ? [...replacement.querySelectorAll('[data-act="beacon"]')].find((button) => button.dataset.beaconAction === focus.action && button.dataset.key === focus.key)
       : focus?.href ? [...replacement.querySelectorAll("[data-href]")].find((link) => link.dataset.href === focus.href)
+      : focus?.input ? [...replacement.querySelectorAll("[data-input]")].find((control) => control.dataset.input === focus.input)
+      : focus?.act ? [...replacement.querySelectorAll("[data-act]")].find((button) => button.dataset.act === focus.act)
       : focus?.summary ? replacement.querySelector("[data-beacon-other]>summary") : null;
     target?.focus({ preventScroll: true });
   }
@@ -5560,14 +5685,18 @@ class PlumagePanel extends HTMLElement {
   async _beaconAction(action, key) {
     const entry = this._current;
     if (!entry || this._beaconBusy) return;
+    if (action === "monitor" && !confirm("Approve and monitor this broadcast?\n\nThis observes its current advertised Bluetooth address. A changing address or rotating Find My identity may stop matching. It does not identify or follow a physical AirTag and creates no home/away tracker.")) return;
     this._beaconBusy = true;
     this._beaconNotices.set(entry.entry_id, "Sending request…");
     this._refreshBeacons();
     try {
-      const result = await this._hass.callWS({ type: "plumage/beacons", entry_id: entry.entry_id, action, ...(key ? { key } : {}) });
+      const result = await this._hass.callWS({ type: "plumage/beacons", entry_id: entry.entry_id, action,
+        ...(key ? { key } : {}), ...(action === "monitor" ? { acknowledge_identity_changes: true } : {}) });
       entry.beacons = result.beacons;
+      this._beaconStatusAt.set(entry.entry_id, Date.now());
       this._beaconNotices.set(entry.entry_id, action === "enroll" ? "Approved for Home Assistant iBeacon Tracker. Its device appears after accepted broadcasts. Ongoing reception was requested."
-        : action === "forget" ? "Forwarding stopped. Home Assistant retains its own existing device and history."
+        : action === "monitor" ? "Broadcast monitoring approved for this advertised address. It is not a physical-tag identity or home/away tracker."
+        : action === "forget" ? "Approval removed."
         : action === "ignore" ? "Hidden for this discovery session." : "Request sent. The receiver’s reported status confirms when it is applied.");
     } catch (error) {
       this._beaconNotices.set(entry.entry_id, error?.message || String(error));
@@ -6063,6 +6192,14 @@ class PlumagePanel extends HTMLElement {
       return;
     }
     switch (act) {
+      case "beacon-setup":
+        this._beaconSetup = true;
+        this._render();
+        return;
+      case "beacon-setup-close":
+        this._beaconSetup = false;
+        this._render();
+        return;
       case "beacon":
         this._beaconAction(el.dataset.beaconAction, el.dataset.key);
         return;
@@ -7224,6 +7361,20 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .device-workspace>.beacon-workspace{grid-column:1/-1}
 .beacon-row{display:flex;justify-content:space-between;gap:18px;align-items:start;padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .beacon-row>.actions{justify-content:flex-end;flex-wrap:wrap}
+.beacon-reading{flex:1;min-width:0}
+.beacon-detection{font-weight:600}
+.beacon-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.beacon-heading>h2,.beacon-heading>h3{margin:0}
+.beacon-guide{margin:18px 0;padding:18px;border:1px solid var(--fl-line);border-radius:14px;background:var(--fl-field)}
+.beacon-guide h4{margin:18px 0 8px}
+.beacon-guide .pick{max-width:100%;width:360px}
+.beacon-format-note{padding:14px;margin-top:18px;border-left:3px solid var(--fl-primary)}
+.beacon-format-note p{margin-bottom:0}
+.beacon-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;margin:12px 0}
+.beacon-facts>div{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.beacon-facts>div>span{color:var(--fl-muted)}
+.beacon-facts>div>strong{font-weight:500}
+@media(max-width:600px){.beacon-row{flex-direction:column}.beacon-row>.actions{justify-content:flex-start}.beacon-facts{grid-template-columns:minmax(0,1fr)}}
 .device-section{display:flex;flex-direction:column;gap:14px;margin-top:8px;padding-top:18px;border-top:1px solid var(--fl-line)}
 .device-section h3{font-size:16px;margin:0}.device-section p{margin:0;line-height:1.55}
 @media(max-width:1250px){.deck.cards-workspace{grid-template-columns:minmax(250px,.9fr) minmax(320px,1.1fr)}.cards-workspace>.list{grid-column:1;grid-row:1}.cards-workspace>.detail{grid-column:1;grid-row:2}.cards-workspace>.stage{grid-column:2;grid-row:1 / span 2}}

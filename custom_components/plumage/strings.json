@@ -46,7 +46,7 @@
     "step": {
       "init": {
         "title": "Plumage settings",
-        "description": "Configure {name} in [Plumage settings]({panel}). Cards, Display, Notifications and Device are together in one editor. Home Assistant device pages keep entity controls and automation access. Your existing settings are preserved."
+        "description": "Open [Plumage settings]({panel}) to configure {name}. To discover, approve and manage Bluetooth beacons, open [Add and approve beacons]({beacons}). The shared approved list applies across enabled receivers. Cards, Display, Notifications and Device remain together in the sidebar panel. Your existing settings are preserved."
       }
     }
   },

@@ -54,6 +54,57 @@ panel = _load_panel()
 
 
 class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
+    async def test_broadcast_monitor_requires_explicit_identity_acknowledgement(self):
+        for acknowledged in (False, True):
+            with self.subTest(acknowledged=acknowledged):
+                manager = SimpleNamespace(async_monitor=AsyncMock(), async_enroll=AsyncMock())
+                receiver = SimpleNamespace(
+                    source="plumage:receiver-fixture", require_command=Mock(),
+                    async_command=AsyncMock(), manager=manager,
+                    view=Mock(return_value={"supported": True, "ha_receiver_enabled": True}),
+                )
+                entry = SimpleNamespace(
+                    domain="plumage", state=ConfigEntryState.LOADED,
+                    runtime_data=SimpleNamespace(beacons=receiver),
+                )
+                tasks = []
+
+                def background(coroutine, name, **kwargs):
+                    task = asyncio.create_task(coroutine, name=name)
+                    tasks.append(task)
+                    return task
+
+                hass = SimpleNamespace(
+                    config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)),
+                    async_create_background_task=background,
+                )
+                connection = SimpleNamespace(
+                    user=SimpleNamespace(is_admin=True), send_result=Mock(),
+                    send_error=Mock(), async_handle_exception=Mock(),
+                )
+                request = panel.ws_beacons._ws_schema({
+                    "id": 75, "type": "plumage/beacons", "entry_id": "receiver-fixture",
+                    "action": "monitor", "key": "observed:C0:00:00:00:00:01",
+                    "acknowledge_identity_changes": acknowledged,
+                })
+                panel.ws_beacons(hass, connection, request)
+                await asyncio.gather(*tasks)
+                manager.async_enroll.assert_not_awaited()
+                connection.async_handle_exception.assert_not_called()
+                if acknowledged:
+                    manager.async_monitor.assert_awaited_once_with(
+                        "observed:C0:00:00:00:00:01", acknowledge_identity_changes=True
+                    )
+                    receiver.async_command.assert_awaited_once_with(enabled=True)
+                    connection.send_result.assert_called_once()
+                    connection.send_error.assert_not_called()
+                else:
+                    manager.async_monitor.assert_not_awaited()
+                    receiver.async_command.assert_not_awaited()
+                    connection.send_result.assert_not_called()
+                    connection.send_error.assert_called_once()
+                    self.assertIn("Confirm", connection.send_error.call_args.args[2])
+
     async def test_discover_dispatch_without_glance(self):
         receiver = SimpleNamespace(
             async_command=AsyncMock(), view=Mock(return_value={"supported": True})
