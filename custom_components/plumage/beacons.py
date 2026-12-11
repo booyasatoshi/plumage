@@ -26,6 +26,7 @@ from homeassistant.requirements import async_get_integration_with_requirements
 from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, TOPIC_PREFIX
+from .ibeacon_compat import IBeaconCompatibility
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -74,8 +75,12 @@ class BeaconReceiver:
             name=self.entry.title, manufacturer="Google", model="Google Wifi (Gale)",
         )
         self.beacons._unsubscribe.append(mqtt.async_subscribe_connection_status(self.hass, self.beacons.connected))
-        await self.beacons.async_start()
-        self.version = str((await async_get_integration(self.hass, DOMAIN)).version or "")
+        try:
+            await self.beacons.async_start()
+            self.version = str((await async_get_integration(self.hass, DOMAIN)).version or "")
+        except (Exception, asyncio.CancelledError):
+            self.beacons.stop()
+            raise
 
     @callback
     def async_stop(self):
@@ -149,6 +154,7 @@ class BeaconManager:
         self._parser = None
         self._parse_advertisement = None
         self.backend_error = None
+        self.compat = IBeaconCompatibility(hass)
 
     async def async_load(self):
         async with self._lock:
@@ -167,6 +173,9 @@ class BeaconManager:
                 self._parse_advertisement = parse_advertisement_data_bytes
                 self._parser = iBeaconParser()
                 await self._parser.async_setup()
+                await self.compat.async_install()
+                if self.compat.error:
+                    self.backend_error = self.compat.error
             except Exception as error:
                 self.backend_error = "Home Assistant's Bluetooth beacon support could not be loaded."
                 _LOGGER.warning("Beacon support unavailable (%s)", type(error).__name__)
@@ -243,8 +252,10 @@ class BeaconManager:
         candidate = self.candidates.get(key)
         if candidate is None or candidate["kind"] != "ibeacon" or not candidate["identity"]:
             raise HomeAssistantError("Only a recognized iBeacon can be approved. Rotating broadcasts need an existing Home Assistant identity integration.")
-        if self.backend_error:
-            raise HomeAssistantError(self.backend_error)
+        if self.backend_error or self.compat.error:
+            raise HomeAssistantError(self.backend_error or self.compat.error)
+        if not self.compat.ready:
+            raise HomeAssistantError("Waiting for Home Assistant to refresh its native iBeacon callbacks.")
         await self._ensure_ibeacon(candidate["identity"]["uuid"])
         self.approved[key] = {"identity": candidate["identity"], "name": candidate["name"], "approved_at": time.time()}
         await self._store.async_save({"approved": self.approved})
@@ -371,12 +382,17 @@ class Beacons:
 
     async def async_start(self):
         await self.manager.async_load()
-        self.manager.receivers[self.serial] = self
-        for suffix, handler in (("beacons/state", self._receive_state),
-                                ("beacons/advertisements", self._receive_batch),
-                                ("availability", self._availability)):
-            self._unsubscribe.append(await mqtt.async_subscribe(self.hass, f"{self.base}/{suffix}", handler))
-        self._ensure_scanner()
+        try:
+            self.manager.receivers[self.serial] = self
+            self.manager.compat.receiver_started(self)
+            for suffix, handler in (("beacons/state", self._receive_state),
+                                    ("beacons/advertisements", self._receive_batch),
+                                    ("availability", self._availability)):
+                self._unsubscribe.append(await mqtt.async_subscribe(self.hass, f"{self.base}/{suffix}", handler))
+            self._ensure_scanner()
+        except (Exception, asyncio.CancelledError):
+            self.stop()
+            raise
 
     @callback
     def stop(self):
@@ -389,6 +405,7 @@ class Beacons:
         self._stop_scanner()
         if self.manager.receivers.get(self.serial) is self:
             self.manager.receivers.pop(self.serial)
+        self.manager.compat.receiver_stopped(self)
 
     @callback
     def configure(self, capabilities):
@@ -452,6 +469,7 @@ class Beacons:
             self._scanner_cleanup = [cleanup, unsubscribe]
             self._scanner_error = None
             scanner.scanning = self.operating
+            self.manager.compat.scanner_ready(self)
         except Exception as error:
             if unsubscribe:
                 unsubscribe()
@@ -484,7 +502,7 @@ class Beacons:
     @callback
     def forward(self, observation, observed_mono):
         self._ensure_scanner()
-        if self._scanner is None or not self.operating:
+        if self._scanner is None or not self.operating or not self.manager.compat.ready:
             return
         from bluetooth_data_tools import monotonic_time_coarse
 
@@ -631,7 +649,10 @@ class Beacons:
             "source": self.source, "source_id": self.source_id, "rssi_source": self.rssi_source,
             "area_id": self.area_id, "coverage": self.operating, "scanner_registered": self._scanner is not None,
             "can_command": self.can_command,
-            "backend_error": self.manager.backend_error or self._scanner_error,
+            "backend_error": self.manager.backend_error or self.manager.compat.error or self._scanner_error
+                             or ("Waiting for Home Assistant to refresh its native iBeacon callbacks."
+                                 if not self.manager.compat.ready else None),
+            "native_expiry_compat": self.manager.compat.view(),
             "ha_receiver_enabled": bluetooth.async_remote_scanner_enabled(self.hass, self.source, self.entry.entry_id) if self.source else None,
             "broker_connected": self._connected, "online": self._online,
             "invalid_report": self._invalid, "state_retained": self._state_retained,

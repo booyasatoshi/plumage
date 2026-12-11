@@ -79,6 +79,46 @@ No room estimation, triangulation, pairing, private-key work or automatic
 identity merging is performed. Future receivers can reuse this shared manager
 and the native Bluetooth ingress with an explicit hardware/profile adapter.
 
+## Native expiry compatibility
+
+Plumage 1.8.2 includes a temporary compatibility adapter for the native iBeacon
+callback shape validated with Home Assistant 2026.12.1. That fixed-address
+consumer accepts advertisements from every scanner but omits the Bluetooth
+unavailable API's `connectable` argument, whose default is true. An
+advertisement-only receiver therefore needs that consumer to register its
+unchanged native callback with `connectable=False`.
+
+Plumage inspects the native registration method and public API signature off the
+event loop. For the recognized affected implementation it replaces only the
+`bluetooth` module reference inside the iBeacon coordinator with a delegating
+proxy. The global Bluetooth module and public functions remain unchanged. The
+proxy changes only the omitted unavailable-registration default; explicit
+arguments and every other attribute retain their native behavior. A corrected
+native implementation is left alone. An unrecognized implementation pauses
+native forwarding with a visible error while thermostat operation and temporary
+discovery continue.
+
+After Home Assistant is running, the first ready receiver schedules one targeted
+reload of the existing iBeacon entry through Home Assistant's supported API.
+This rebuilds previously registered callbacks while preserving entry IDs,
+options, approvals and native entity identities. Forwarding waits for that reload
+to finish. Other Plumage receiver entries share the same compatibility owner and
+do not each trigger a reload. The beacon status includes `native_expiry_compat`
+with applied, ready, pending and completed-reload information. Removing the last
+Plumage receiver restores the original scoped reference and refreshes the native
+entry; shutdown restores the reference without starting another reload.
+
+No additional tag-expiry timer or fallback interval is installed. Native
+fixed-address iBeacon disappearance follows Home Assistant Bluetooth's learned
+advertising interval, or its 900-second fallback when no interval is known,
+checked on a 300-second sweep. A remote scanner's own stale advertisement cache
+normally clears after 195 seconds plus its next 30-second check; clearing that
+cache and expiring native presence are separate steps. The iBeacon integration's
+180-second timeout applies to rotating-address groups, not every fixed-address
+beacon. Receiver-specific `observation_current` still expires after five seconds
+and becomes false immediately after known coverage loss, independently of the
+native device tracker's presence policy.
+
 ## Rollback
 
 Stop or disable the collector first, then remove only its receiver integration
