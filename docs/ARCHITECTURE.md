@@ -90,6 +90,10 @@ Discovery classification reuses the existing raw AD decoder and iBeacon parser.
 Receivers populate the bounded temporary cache whenever they are already
 operating; it retains at most 80 unapproved candidates for 120 seconds. No page view starts
 a scan, enables reception or approves a device.
+The Nearby rows expose their approval actions directly. Optional row expansion
+shows identity and telemetry details; no separate Add a beacon guide gates the
+approval path. Broadcast monitoring retains its explicit identity-limit
+confirmation before any approval is saved.
 The picker groups non-iBeacon traffic by actual advertiser address and address
 type rather than by packet payload, and keeps general background traffic
 separate from tracker candidates. Apple company data alone is not tracker

@@ -6,6 +6,13 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Direct nearby-row approval 1.10.1
+
+Nearby rows show **Approve and add to Home Assistant** or **Approve and monitor
+broadcast** directly. Expanding details is optional, and the separate Add a
+beacon guide is removed. Explicit broadcast-monitor confirmation, discovery
+filters, address scope and supported tag-ring limits are preserved.
+
 ## Beacon picker and supported tag actions 1.10.0
 
 Beacon selection groups repeated packets into compact candidates and separates

@@ -89,9 +89,10 @@ coverage. Older devices retain explicit unknown states. Google account
 association stays unchecked, and a socket snapshot does not establish traffic
 volume, destination ownership or firewall enforcement.
 
-The Device tab offers **Bluetooth beacons → Add a beacon**, with a guided
-receiver, discovery and review flow. The picker groups repeated broadcasts into
-candidate rows, shows receiver signal and recency, and separates likely tracker
+Open **Device → Bluetooth beacons** to see **Nearby tags** while receivers
+listen. Each nearby row has its own approval button; opening the row's details
+is optional. The picker groups repeated broadcasts into candidate rows, shows
+receiver signal and recency, and separates likely tracker
 formats from general background broadcasts. Listening receivers populate the
 temporary list automatically. **Help identify my tag** compares current
 observations before you select and approve a candidate. Adding a supported standard iBeacon
