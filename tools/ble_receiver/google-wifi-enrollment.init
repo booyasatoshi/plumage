@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+
+START=97
+STOP=8
+USE_PROCD=1
+
+start_service() {
+    [ -r /etc/google-wifi-beacons.json ] || return 1
+    [ -r /etc/google-wifi-enrollment.prepared.json ] || return 1
+    procd_open_instance
+    procd_set_param env PYTHONPATH=/opt/google-wifi-beacons/runtime PYTHONDONTWRITEBYTECODE=1
+    procd_set_param command /usr/bin/python3 /opt/google-wifi-beacons/enrollment_supervisor.py --config /etc/google-wifi-beacons.json
+    procd_set_param respawn 3600 5 5
+    procd_set_param stdout 0
+    procd_set_param stderr 0
+    procd_set_param term_timeout 12
+    procd_close_instance
+}
