@@ -64,7 +64,9 @@ fallback scenes still use their existing browser approximation.
 ## Cards, controls and information
 
 Use the Cards tab to select entities, reorder them, rename cards for the Nest,
-and preview an open card. With Thaw 1.7.1, press once to select a primary
+and preview an open card. The desktop editor places screen order on the left,
+the selected screen settings in the middle and the Nest preview on the right.
+With Thaw 1.7.1, press once to select a primary
 control, turn to adjust and press again to finish; long press opens optional
 actions. The thermostat's own card can occupy its own position;
 settings and features follow the capabilities advertised by the installed build.
@@ -73,7 +75,8 @@ The sidebar is the main editor for each Nest. **Cards** chooses controls and
 their behavior. **Display** brings together the screen shown at wake, far/near
 presence, the Glance layout, weather sources and screen power. **Notifications**
 previews alerts. **Device** shows heating status, native settings, identity and
-updates. The integration's Configure action links to this same editor; the
+updates. Native Settings are grouped with device identity, and the heating
+temperature source is grouped with heating and cooling. The integration's Configure action links to this same editor; the
 physical MQTT device remains available for Home Assistant automations and
 advanced heating or diagnostic entities.
 

@@ -29,13 +29,13 @@ The six reference palettes are listed below; native fallback choices depend on t
 
 | Pack | ID | Version | Definition |
 | --- | --- | --- | --- |
-| Aurora | `aurora` | 1.2.0 | [JSON](../custom_components/plumage/frontend/visual-packs/aurora.json) |
-| Cobalt | `cobalt` | 1.2.0 | [JSON](../custom_components/plumage/frontend/visual-packs/cobalt.json) |
-| Ember | `ember` | 1.2.0 | [JSON](../custom_components/plumage/frontend/visual-packs/ember.json) |
-| Juniper | `juniper` | 1.2.0 | [JSON](../custom_components/plumage/frontend/visual-packs/juniper.json) |
-| Nest | `nest` | 1.2.0 | [JSON](../custom_components/plumage/frontend/visual-packs/nest.json) |
-| Porcelain | `porcelain` | 1.2.0 | [JSON](../custom_components/plumage/frontend/visual-packs/porcelain.json) |
-| Studio Orbit | `studio-orbit` | 1.2.1 | [JSON](../custom_components/plumage/frontend/visual-packs/studio-orbit.json) |
+| Aurora | `aurora` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/aurora.json) |
+| Cobalt | `cobalt` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/cobalt.json) |
+| Ember | `ember` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/ember.json) |
+| Juniper | `juniper` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/juniper.json) |
+| Nest | `nest` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/nest.json) |
+| Porcelain | `porcelain` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/porcelain.json) |
+| Studio Orbit | `studio-orbit` | 1.2.2 | [JSON](../custom_components/plumage/frontend/visual-packs/studio-orbit.json) |
 
 Porcelain’s stable ID is `plumage`; its visible label and MQTT option remain `Porcelain`. [Machine-readable palettes and gradients](../custom_components/plumage/frontend/themes/catalog.json) are extracted from the panel source.
 

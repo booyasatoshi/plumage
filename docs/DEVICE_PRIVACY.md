@@ -6,7 +6,11 @@ privacy evidence visible rather than interpreting missing reports as safety.
 
 ## What the Device card reports
 
-Thaw 1.7.0 supplies the optional schema-1 privacy capability. Plumage reads its
+Thaw 1.7.0 supplies the optional schema-1 privacy capability. Thaw 1.8.0 adds
+optional kernel-readiness, local socket endpoint and TCP listener evidence
+without changing the schema number. Missing additions on older firmware remain
+unknown or Not reported; they do not become zero, disabled or unsupported.
+Plumage reads its
 report over local MQTT and keeps configuration evidence separate from passive
 socket observations. Older firmware shows Not reported instead of invented
 results. Capability support and an actual received report are separate states.
@@ -22,6 +26,8 @@ results. Capability support and an actual received report are separate states.
 | Socket observations | A bounded passive snapshot, its source, sample time and coverage |
 | Google account association | Not checked |
 | Firewall enforcement | Not measured |
+| Netfilter kernel support | Checked running-kernel configuration, independently of firewall rules |
+| Local socket endpoints and TCP listeners | Separate bounded observations when reported by Thaw 1.8.0 or later |
 
 A saved credential presence report contains no credential values, hashes, user
 account identifiers or account-session tokens. Presence does not establish that
@@ -33,6 +39,95 @@ completed, how many bytes passed, who owns the destination or what data was
 sent. The report also cannot establish firewall allow/deny outcomes or that a
 quiet moment represents zero network activity. Process attribution uses fixed
 labels and is best effort; unknown ownership stays unknown.
+
+## Reading the configuration details
+
+**Vendor-name blocking** is an expandable summary. Its table lists only the
+sanitized names present in the received report, with separate evidence for the
+IPv4 `0.0.0.0` and IPv6 `::` sink entries. Found means that mapping was read
+from `/etc/hosts`; Not found means the checked file lacked it; Unknown means
+the evidence was not available. A conflicting mapping means the same name also
+had a non-sink address. The report does not include that address or identify
+which family conflicted. Complete coverage requires sink entries for all seven
+names with no conflicts. None of these results is an effective connection-deny
+verdict, and the sink addresses are not destination IP block lists.
+
+The audited seven-name scope is `frontdoor.nest.com`, `home.nest.com`,
+`www.nest.com`, `time.nest.com`, `tvd.nest.com`, `clients3.google.com` and
+`embeddedassistant.googleapis.com`. The UI does not fill in missing rows from
+this documented list. **Vendor-name blocking requested** instead reads the
+saved setup option. It can differ from current host-file evidence; neither
+field measures device or router firewall enforcement.
+
+**Native registration** is the configured service-discovery destination used
+by the native thermostat. **Thaw service origin** is the advertised service
+address. **Thaw configured listener** is a configured server endpoint, not a
+measurement that the socket is listening. A literal loopback address refers to
+the Nest itself. A hostname alone does not establish its resolved route.
+The sanitized destination contains only scheme, host and port; URL paths,
+userinfo and query strings are omitted.
+
+An HTTPS endpoint ending in `:443` does not identify Google or establish
+traffic direction. The optional peer table shows the local endpoint on the
+Nest separately from the peer. The optional listener table shows TCP listening
+sockets separately. For example, Thaw can listen on `127.0.0.1:443`, while the
+native thermostat has a client socket with another local port and
+`127.0.0.1:443` as its peer. Process labels remain best-effort name matches.
+Neither a listener nor a wildcard address establishes LAN or internet
+reachability. The report does not enumerate UDP listeners.
+
+**Google account association** remains `not_checked`. Device ID and secret
+presence do not identify a Google user account, and the report contains no
+Google account ID. The privacy feature performs no account lookup or
+authentication check.
+
+**Netfilter kernel support** is read from the running kernel's bounded
+`/proc/config.gz` and cached once per monitoring session. A checked disabled
+`CONFIG_NETFILTER` reports that Netfilter device rules are unsupported by that
+kernel. Enabled or module support does not establish that rules exist or work;
+the rules are not inspected. An unreadable or missing kernel configuration
+leaves support unknown. IPv6 kernel support is reported independently. Effective
+firewall enforcement remains Not measured and router policy remains Not
+checked because it is not visible from this device. This disclosure does not
+offer an internet-blocking control.
+
+Three time configurations are distinct:
+
+- **Thaw SNTP server** is Thaw's own configured time endpoint.
+- **System time client (ntpd)** reads `server` and `pool` entries from
+  `/etc/ntp.conf`.
+- **Network manager (connmand) fallback time** reads `FallbackTimeservers`
+  from the `[General]` section of `/etc/connman/main.conf`.
+
+Each stock time source has its own read status. Missing means the file was not
+found, unreadable means the read failed without a reported detailed cause,
+malformed means the supported parser could not interpret it, and too large
+means the report bound was exceeded. None means time synchronization is
+disabled. A checked file with no matching entries differs from an unreadable
+file. DHCP-supplied servers, current runtime server selection, whether a client
+is running and successful time requests are outside this report.
+
+**Connectivity-check URL scans** inspect recognized NUL-terminated Google and
+Cloudflare URL strings in the native thermostat and network-manager binaries.
+Each scan has its own source, status and timestamp, and is cached once per
+monitoring session. The recognized URLs are
+`http://clients3.google.com/generate_204` and
+`http://cp.cloudflare.com/generate_204`. Finding a string does not establish
+that a request was executed, data was sent or a response arrived. Not finding
+one does not rule out other code paths or checks.
+
+**Thaw release metadata server** is separate from an installation's package
+server. The standard metadata URL is
+`https://api.github.com/repos/booyasatoshi/thaw/releases/latest`; the report
+retains its origin, not the path. Package selection and redirects can use
+different endpoints, and a signed package may be delivered by local Home
+Assistant. The privacy report does not contain package URLs or download
+history. Home Assistant's own internet requests also remain separate from
+requests originating on the Nest.
+
+The host table, nested disclosures, focus and table scroll positions are kept
+when the Device card refreshes. A privacy refresh waits for a pointer gesture
+to finish before replacing its target.
 
 ## Report age and observation coverage
 
@@ -51,8 +146,11 @@ The passive source reads the current Linux network namespace's TCP/UDP tables
 for both address families. The tables and process attribution are sampled
 sequentially, rather than as one atomic packet capture. Coverage exposes
 missing tables, denied reads, malformed rows, scan bounds and truncation.
-Plumage displays at most 32 validated peers and explicitly reports additional
-omitted entries. Missing coverage cannot be interpreted as an empty result.
+Plumage displays at most 32 validated peers and, when supplied, 32 validated TCP
+listeners. It reports device scan limits, listener omissions and additional
+entries omitted by the consumer. Shared process-attribution counts cover both
+peer and listener rows. Missing optional counters remain unknown. Missing
+coverage cannot be interpreted as an empty result.
 
 Configuration and observations have different lifetimes. Native settings and
 host-file checks are sampled again; recognized connectivity URLs in native

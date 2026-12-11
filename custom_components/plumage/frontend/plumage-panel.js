@@ -4101,7 +4101,7 @@ class PlumagePanel extends HTMLElement {
   _cardsTab() {
     const order = this._draft.order;
     const rows = order.map((id, i) => this._row(i, id)).join("");
-    return `<div class="deck">
+    return `<div class="deck cards-workspace">
       <section class="card list" aria-label="Screens order">
         <div class="head"><h2>Screens order</h2><span class="muted small">${order.length} cards · drag to reorder</span></div>
         <div class="rows">${rows}</div>
@@ -4112,8 +4112,8 @@ class PlumagePanel extends HTMLElement {
           <p class="muted small">Applies to dimmable light cards on this Nest. Save to apply.</p>
         </div>
       </section>
-      ${this._previewSection()}
       ${this._detail()}
+      ${this._previewSection()}
     </div>`;
   }
 
@@ -4558,8 +4558,8 @@ class PlumagePanel extends HTMLElement {
       (d.pin_new || d.pin_again) && d.pin_new.length >= 4 && d.pin_again.length >= d.pin_new.length
         ? this._pinWrong()
         : "";
-    return `<section class="card pad">
-      <h2>Settings on the Nest</h2>
+    return `<div class="device-section device-settings">
+      <h3>Settings on the Nest</h3>
       <p class="muted small">The Settings card always comes last. From it, and from the Nest's own dial, its own menus are a press away: its mode, its temperature, its network.</p>
       <div class="kv"><span>Show the Settings card<span class="sub">${d.show_settings ? "Last among the cards" : "Hidden: this Nest is set up from Home Assistant only"}</span></span>${this._switch("showsettings", d.show_settings, "Show the Settings card")}</div>
       <div class="kv"><span>PIN<span class="sub">${kept ? "Set: Settings and the Nest's own menus ask for it" : d.pin_remove ? "Removed when you save" : "None: anyone can open Settings"}</span></span>
@@ -4575,7 +4575,7 @@ class PlumagePanel extends HTMLElement {
       ${wrong ? `<p class="badtext small">${esc(wrong)}</p>` : ""}
       <p class="muted small">4 to 8 digits, entered on the ring. Five wrong tries lock it for five minutes. It keeps guests out of the Nest's menus, nothing more: it reaches the Nest over your MQTT broker as a salted hash, and Home Assistant doesn't keep the PIN itself.</p>
       ${old ? `<div class="banner warn inline">These controls need newer thermostat firmware (Device tab).</div>` : ""}
-    </section>`;
+    </div>`;
   }
 
   // An alarm's settings: its modes on the ring, each named as on the Nest,
@@ -5436,8 +5436,8 @@ class PlumagePanel extends HTMLElement {
           : `${t.protocol} · needs ${t.needs}`;
     const updateRow = this._firmwareUpdateRow();
     const device = t.device_id ? `/config/devices/device/${t.device_id}` : null;
-    return `<div class="cols">
-      <section class="card pad">
+    return `<div class="cols device-workspace">
+      <section class="card pad device-identity">
         <h2>${esc(this._thermostatName())}</h2>
         ${this._nameField("devname")}
         <div class="kv"><span class="muted">Serial</span><span>${esc(t.serial)}</span></div>
@@ -5454,11 +5454,10 @@ class PlumagePanel extends HTMLElement {
           ${device ? `<a class="btn ghost" href="${device}" data-act="nav" data-href="${device}">Advanced Home Assistant entities</a>` : ""}
           <a class="btn ghost" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Integration status</a>
         </div>
+        ${this._settingsSection()}
       </section>
       ${this._role()}
       ${this._privacySection()}
-      ${this._settingsSection()}
-      ${this._roomTemperatureSection()}
     </div>`;
   }
 
@@ -5473,6 +5472,17 @@ class PlumagePanel extends HTMLElement {
     return `${destination.scheme || "network"}://${host}${Number.isInteger(destination.port) ? `:${destination.port}` : ""}`;
   }
 
+  _privacyStatus(value) {
+    const labels = {
+      checked: "Checked", missing: "Source or required entry not found", unreadable: "Source could not be read · cause not reported",
+      malformed: "Source format could not be interpreted", too_large: "Source exceeds the report limit",
+      disabled: "Disabled in configuration", not_configured: "Not configured", not_reported: "Not reported",
+      not_measured: "Not measured", unsupported: "Not supported", no_permission: "Permission denied",
+      not_found: "Not found", unavailable: "Unavailable", unknown: "Not reported",
+    };
+    return labels[value] || "Not reported";
+  }
+
   _privacySection() {
     const entry = this._current;
     const report = entry?.privacy;
@@ -5482,6 +5492,8 @@ class PlumagePanel extends HTMLElement {
     const routing = configuration.native_routing || {};
     const blocking = configuration.blocking || {};
     const hosts = blocking.hosts || {};
+    const firewall = blocking.firewall || {};
+    const kernel = firewall.kernel || {};
     const destinations = configuration.destinations || {};
     const observation = report?.observation || {};
     const reported = report?.reported === true;
@@ -5500,93 +5512,157 @@ class PlumagePanel extends HTMLElement {
     const credentialSummary = id === "present" && secret === "present" ? "Device ID and secret present"
       : id === "present" || secret === "present" ? "Some device credentials present"
         : credentials.status === "checked" && id === "absent" && secret === "absent" ? "Not found in checked settings" : "Not reported";
-    const routes = [routing.registration, routing.daemon_origin, routing.daemon_listen];
-    const localRoutes = routes.filter((route) => route?.status === "checked" && route.route === "loopback").length;
-    const routeSummary = routes.some((route) => route?.route === "non_loopback") ? "Nonlocal destination reported"
-      : localRoutes === 3 ? "Local on this Nest" : localRoutes ? "Partly reported · local route found" : "Not reported";
-    const hostSummary = hosts.status !== "checked" ? "Not reported"
-      : hosts.ipv4_complete === true && hosts.ipv6_complete === true ? "Seven vendor names · IPv4 and IPv6"
-        : hosts.ipv4_complete === true || hosts.ipv6_complete === true ? "Partly configured" : "Complete entries not found";
+    const registration = routing.registration || {};
+    const routeSummary = registration.status !== "checked" ? this._privacyStatus(registration.status)
+      : registration.route === "loopback" ? "Configured to this Nest (loopback)"
+        : registration.route === "non_loopback" ? "Non-loopback address configured" : "Destination reported · route unknown";
+    const hostSummary = hosts.status !== "checked" ? this._privacyStatus(hosts.status)
+      : hosts.ipv4_complete === true && hosts.ipv6_complete === true ? "Seven names · IPv4 and IPv6 sink entries"
+        : hosts.ipv4_complete === true || hosts.ipv6_complete === true ? "Partial sink-entry coverage"
+          : hosts.ipv4_complete === false && hosts.ipv6_complete === false ? "Complete sink-entry coverage not found" : "Coverage not reported";
     const hasSnapshot = ["sampled", "observed_snapshot", "partial"].includes(observation.status) && Array.isArray(observation.connections);
     const connections = hasSnapshot ? observation.connections.slice(0, 32) : [];
+    const hasListeners = hasSnapshot && Array.isArray(observation.listeners);
+    const listeners = hasListeners ? observation.listeners.slice(0, 32) : [];
     const snapshotSummary = hasSnapshot ? `${connections.length} socket${connections.length === 1 ? "" : "s"} in ${observation.status === "partial" ? "partial " : ""}snapshot` : "Not measured";
     const row = (label, value) => `<div class="kv"><span>${esc(label)}</span><span class="privacy-value">${esc(value)}</span></div>`;
-    const rows = [
-      ["Native service route", routeSummary], ["Stored device credentials", credentialSummary],
-      ["Google account association", "Not checked"], ["Vendor-name blocking", hostSummary],
-      ["Whole-device firewall", "Not measured"], ["Connection snapshot", snapshotSummary],
-    ];
-    const previous = this.shadowRoot?.querySelector("[data-privacy-details]");
-    const expanded = previous?.dataset.entry === entry?.entry_id && previous.open;
+    const previous = this.shadowRoot?.querySelector("[data-privacy-section]");
+    const disclosureState = new Map(previous?.dataset.entry === entry?.entry_id
+      ? [...previous.querySelectorAll("details[data-privacy-disclosure]")].map((element) => [element.dataset.privacyDisclosure, element.open]) : []);
+    const open = (key) => disclosureState.get(key) ? " open" : "";
+    const found = (value) => value === true ? "Found" : value === false ? "Not found" : "Unknown";
+    const complete = (value) => value === true ? "All seven · no conflicting mapping found" : value === false ? "Incomplete or conflicting" : "Unknown";
+    const endpoint = (value) => value?.status === "checked" ? this._privacyDestination(value.destination) : this._privacyStatus(value?.status);
+    const socketEndpoint = (address, port) => typeof address === "string" && Number.isInteger(port)
+      ? `${address.includes(":") ? `[${address}]` : address}:${port}` : "Not reported";
+    const kernelFlag = (value) => kernel.status !== "checked" ? "Unknown"
+      : ({ enabled: "Enabled in kernel", module: "Module support configured", disabled: "Disabled in kernel" })[value] || "Unknown";
+    const kernelSummary = kernel.status === "checked" ? kernelFlag(kernel.netfilter) : this._privacyStatus(kernel.status);
+    const ruleReason = ({ kernel_netfilter_disabled: "Netfilter device rules unsupported · disabled in this kernel",
+      rules_not_inspected: "Rules not inspected", kernel_support_unknown: "Kernel support unknown · rules not inspected" })[firewall.device_rules_reason] || "Not checked";
     const names = { native: "Native thermostat", nlclient: "Native thermostat", thaw: "Thaw", nestlocal: "Thaw", connmand: "Network manager", ntpd: "Time client", other: "Other process", unknown: "Not attributed", unattributed: "Not attributed" };
     const scopes = { loopback: "This Nest", private: "Private network", link_local: "Local link", public: "Public address", multicast: "Multicast", unspecified: "Unspecified", unknown: "Scope unknown" };
     const words = (value) => String(value || "Unknown").slice(0, 80).replaceAll("_", " ");
     const requested = blocking.requested?.block_cloud;
-    const table = connections.length ? `<div class="privacy-table-wrap"><table class="privacy-table"><thead><tr><th>Socket peer</th><th>State</th><th>Process</th></tr></thead><tbody>${connections.map((connection) => {
-      const address = String(connection.destination_ip || "Unknown");
-      const peer = `${address.includes(":") ? `[${address}]` : address}:${connection.destination_port ?? "?"}`;
+    const hostEntries = Array.isArray(hosts.entries) ? hosts.entries.slice(0, 7) : [];
+    const hostTable = hostEntries.length ? `<div class="privacy-table-wrap" data-privacy-scroll="hosts"><table class="privacy-table privacy-host-table"><thead><tr><th>Exact reported name</th><th>IPv4 sink<br>0.0.0.0</th><th>IPv6 sink<br>::</th><th>Conflicting mapping</th></tr></thead><tbody>${hostEntries.map((item) => {
+      const checked = hosts.status === "checked";
+      return `<tr><td class="mono">${esc(item.host)}</td><td>${esc(found(checked ? item.ipv4_sink : null))}</td><td>${esc(found(checked ? item.ipv6_sink : null))}</td><td>${esc(checked && item.conflict === true ? "Found" : checked && item.conflict === false ? "None found" : "Unknown")}</td></tr>`;
+    }).join("")}</tbody></table></div>` : `<p class="muted small">No per-name evidence was reported. The seven-name list has not been inferred.</p>`;
+    const table = connections.length ? `<div class="privacy-table-wrap" data-privacy-scroll="connections"><table class="privacy-table"><thead><tr><th>Local endpoint on Nest</th><th>Socket peer</th><th>State</th><th>Process</th></tr></thead><tbody>${connections.map((connection) => {
+      const peer = socketEndpoint(connection.destination_ip, connection.destination_port);
+      const local = socketEndpoint(connection.local_address, connection.local_port);
       const processes = (connection.process_labels || []).slice(0, 8).map((label) => names[label] || "Not attributed").join(", ") || "Not attributed";
-      return `<tr><td><span class="mono">${esc(peer)}</span><span class="sub">${esc(String(connection.protocol || "").toUpperCase())} · ${esc(scopes[connection.destination_scope] || "Scope unknown")}</span></td><td>${esc(words(connection.state))}</td><td>${esc(processes)}</td></tr>`;
+      return `<tr><td class="mono">${esc(local)}</td><td><span class="mono">${esc(peer)}</span><span class="sub">${esc(String(connection.protocol || "").toUpperCase())} · ${esc(scopes[connection.destination_scope] || "Scope unknown")}</span></td><td>${esc(words(connection.state))}</td><td>${esc(processes)}</td></tr>`;
     }).join("")}</tbody></table></div>` : `<p class="muted small">${hasSnapshot ? "No sockets are listed in this snapshot. Completed or brief connections may be missed." : "No readable connection snapshot is available."}</p>`;
+    const listenerTable = listeners.length ? `<div class="privacy-table-wrap" data-privacy-scroll="listeners"><table class="privacy-table"><thead><tr><th>Listening endpoint on Nest</th><th>State</th><th>Process</th></tr></thead><tbody>${listeners.map((listener) => {
+      const processes = (listener.process_labels || []).slice(0, 8).map((label) => names[label] || "Not attributed").join(", ") || "Not attributed";
+      return `<tr><td class="mono">${esc(socketEndpoint(listener.local_address, listener.local_port))}<span class="sub">TCP · ${esc(String(listener.family || "").toUpperCase())}</span></td><td>Listen</td><td>${esc(processes)}</td></tr>`;
+    }).join("")}</tbody></table></div>` : `<p class="muted small">${hasListeners ? "No TCP listeners are listed in this snapshot. Missing or partial coverage can hide listeners." : "TCP listener details were not reported. Older firmware does not provide them."}</p>`;
     const coverage = typeof observation.coverage === "object" && observation.coverage ? observation.coverage : {};
-    const coverageRows = coverage.tables ? Object.entries(coverage.tables).slice(0, 4).map(([name, value]) => row(`${name.toUpperCase()} table`, words(value?.status))).join("") : "";
+    const coverageRows = coverage.tables ? Object.entries(coverage.tables).slice(0, 4).map(([name, value]) => row(`${name.toUpperCase()} table`, `${words(value?.status)}${value?.unavailable_reason && value.unavailable_reason !== "unknown" ? ` · ${words(value.unavailable_reason)}` : ""}`)).join("") : "";
     const omitted = Number.isInteger(coverage.consumer_omitted_connections) ? coverage.consumer_omitted_connections : 0;
     const truncated = coverage.truncated === true || omitted > 0;
+    const omittedListeners = Number.isInteger(coverage.consumer_omitted_listeners) ? coverage.consumer_omitted_listeners : null;
+    const listenersTruncated = omittedListeners > 0 || Object.values(coverage.tables || {}).some((table) => table?.listeners_truncated === true);
+    const listenerCoverage = ["tcp", "tcp6"].map((name) => {
+      const value = coverage.tables?.[name] || {};
+      const counts = Number.isInteger(value.listener_rows_retained) && Number.isInteger(value.listener_rows_scanned)
+        ? `${value.listener_rows_retained} retained of ${value.listener_rows_scanned} seen${Number.isInteger(value.omitted_listener_rows) ? ` · ${value.omitted_listener_rows} omitted by device limit` : ""}` : "Listener counts not reported";
+      return row(`${name.toUpperCase()} listener coverage`, counts);
+    }).join("");
     const reportTime = reported ? this._privacyStamp(report.reported_at) : "Not reported";
     const sampledTime = hasSnapshot ? this._privacyStamp(observation.sampled_at) : "Not measured";
     const received = reported ? this._privacyStamp(freshness.received_at) : "Not received";
     const age = Number.isFinite(freshness.receipt_age) ? ` · received ${firmwareAge(freshness.receipt_age)} ago` : "";
-    const routesDetail = [["Registration", routing.registration], ["Service origin", routing.daemon_origin], ["Local listener", routing.daemon_listen]]
-      .map(([label, route]) => row(label, this._privacyDestination(route?.destination))).join("");
-    const checks = Object.entries(blocking.connectivity_checks || {}).slice(0, 2).map(([name, check]) => {
-      const found = check.status !== "checked" ? "Not reported"
-        : check.google_url_present && check.cloudflare_url_present ? "Google and Cloudflare URLs found"
-          : check.google_url_present ? "Google URL found" : check.cloudflare_url_present ? "Cloudflare URL found" : "No recognized URL found";
-      return row(`${name === "nlclient" ? "Native" : "Network manager"} check URL`, found)
-        + row("Binary scan recorded", this._privacyStamp(check.checked_at));
+    const routesDetail = [["Native registration destination", routing.registration], ["Thaw service origin", routing.daemon_origin], ["Thaw configured listener", routing.daemon_listen]]
+      .map(([label, value]) => row(label, endpoint(value))).join("");
+    const checks = [["Native thermostat (nlclient)", "nlclient"], ["Network manager (connmand)", "connmand"]].map(([label, name]) => {
+      const check = blocking.connectivity_checks?.[name] || {};
+      return `<h4>${esc(label)}</h4>${row("Binary source", check.source && check.source !== "unknown" ? check.source : "Not reported")}${row("Scan status", this._privacyStatus(check.status))}
+        ${row("Google check URL", found(check.status === "checked" ? check.google_url_present : null))}${row("Cloudflare check URL", found(check.status === "checked" ? check.cloudflare_url_present : null))}${row("Binary scan recorded", this._privacyStamp(check.checked_at))}`;
     }).join("");
-    const services = [["MQTT broker", destinations.mqtt], ["Thaw time server", destinations.ntp], ["Release checks", destinations.releases]]
-      .map(([label, service]) => row(label, service?.status === "disabled" ? "Disabled" : this._privacyDestination(service?.destination))).join("");
-    const stockTime = Object.entries(destinations.stock_ntp || {}).slice(0, 2)
-      .map(([name, value]) => row(`${name === "ntpd" ? "System" : "Network manager"} time servers`, (value.destinations || []).map((destination) => this._privacyDestination(destination)).join(", ") || "Not reported")).join("");
-    return `<section class="card pad privacy-connections" data-privacy-section>
+    const services = [["MQTT broker", destinations.mqtt], ["Thaw SNTP server", destinations.ntp], ["Thaw release metadata server", destinations.releases]]
+      .map(([label, service]) => row(label, endpoint(service))).join("");
+    const stockTime = [["System time client (ntpd)", "ntpd", "/etc/ntp.conf"], ["Network manager (connmand) fallback time", "connman", "/etc/connman/main.conf"]]
+      .map(([label, name, path]) => {
+        const value = destinations.stock_ntp?.[name] || {};
+        const servers = (value.destinations || []).map((destination) => this._privacyDestination(destination)).join(", ");
+        return `<h4>${esc(label)}</h4>${row("Configuration source", path)}${row("Read status", value.status === "missing" ? "Configuration file not found" : this._privacyStatus(value.status))}${row("Configured servers", value.status === "checked" ? servers || "No matching entries in checked file" : "Unknown")}`;
+      }).join("");
+    return `<section class="card pad privacy-connections" data-privacy-section data-entry="${esc(entry?.entry_id || "")}">
       <h2>Privacy and connections</h2>
       <p class="muted small" role="status"><strong>${esc(heading)}</strong>${esc(age)}</p>
-      ${rows.map(([label, value]) => row(label, value)).join("")}
-      <p class="muted small">Stored device credentials do not establish an authenticated Google account. Name blocking covers a limited list; whole-device firewall enforcement has not been measured.</p>
+      ${row("Native registration", routeSummary)}${row("Stored device credentials", credentialSummary)}${row("Google account association", "Not checked · no account ID reported")}
+      <details class="privacy-hosts" data-privacy-disclosure="hosts"${open("hosts")}>
+        <summary><span>Vendor-name blocking</span><span class="privacy-value">${esc(hostSummary)}</span></summary>
+        ${row("Host-file check", this._privacyStatus(hosts.status))}${row("IPv4 sink coverage", complete(hosts.ipv4_complete))}${row("IPv6 sink coverage", complete(hosts.ipv6_complete))}
+        ${hostTable}
+        <p class="muted small">This reports entries read from /etc/hosts. A sink entry maps that exact name to 0.0.0.0 or ::. A conflict means another non-sink address was also found; its address and family are not reported. These are resolver entries, not a list of blocked destination IPs or proof that a connection was prevented.</p>
+      </details>
+      ${row("Whole-device firewall", "Not measured")}${row("Netfilter kernel support", kernelSummary)}${row("Connection snapshot", snapshotSummary)}
+      <p class="muted small">Stored device credentials do not establish an authenticated Google account. Name blocking covers a limited list; device firewall rules and router enforcement have not been checked.</p>
       ${!reported ? `<p class="muted small">${report?.supported === false ? "This firmware does not publish privacy reports." : "Waiting for a supported privacy report from this Nest."}</p>` : ""}
-      <details data-privacy-details data-entry="${esc(entry?.entry_id || "")}" ${expanded ? "open" : ""}>
+      <details data-privacy-details data-privacy-disclosure="details"${open("details")}>
         <summary>Configuration and connection details</summary>
         <h3>Report timing</h3>${row("Device report", reportTime)}${row("Received by Home Assistant", received)}${row("Socket snapshot", sampledTime)}
-        <h3>Reported configuration</h3>${routesDetail}
-        ${row("Name blocking requested", requested === true ? "Enabled" : requested === false ? "Disabled" : "Not reported")}
-        ${row("IPv4 hosts entries", hosts.ipv4_complete === true ? "Complete" : hosts.ipv4_complete === false ? "Incomplete" : "Not reported")}
-        ${row("IPv6 hosts entries", hosts.ipv6_complete === true ? "Complete" : hosts.ipv6_complete === false ? "Incomplete" : "Not reported")}
-        ${services}${stockTime}${checks}
-        <p class="muted small">Connectivity-check URLs come from a recognized-string scan cached for this monitoring session; they do not establish a request or delivery.</p>
+        <h3>Native service configuration</h3>${routesDetail}
+        <p class="muted small">Registration is where the native thermostat is configured to discover services. Service origin is the address Thaw advertises. Listener is Thaw’s configured server address, not a measured listening socket. Loopback (127.0.0.1 or ::1) refers to this Nest. An HTTPS port of 443 does not identify Google or show who opened a connection.</p>
+        <h3>Saved credentials and account</h3>${row("Settings presence check", this._privacyStatus(credentials.status))}
+        <p class="muted small">Only presence of a device ID and device secret is reported. Their values and any Google account ID are not provided. No Google authentication or account-association lookup is performed.</p>
+        <h3>Firewall evidence</h3>${row("Effective device firewall rules", ruleReason)}${row("Router policy", "Not checked · not visible from this device")}
+        ${row("Running-kernel configuration", this._privacyStatus(kernel.status))}${row("Netfilter support", kernelFlag(kernel.netfilter))}${row("IPv6 support", kernelFlag(kernel.ipv6))}
+        <p class="muted small">Kernel support is separate from effective firewall enforcement. A reported disabled Netfilter option means Netfilter rules cannot be enforced by this kernel. Enabled or module support does not establish installed or working rules. The kernel scan is cached for the monitoring session; missing evidence stays unknown. Router enforcement is not measured.</p>
+        <h3>Requested setup option</h3>${row("Vendor-name blocking requested", blocking.requested?.status === "checked" ? requested === true ? "Enabled in setup record" : requested === false ? "Disabled in setup record" : "Unknown" : this._privacyStatus(blocking.requested?.status))}
+        <p class="muted small">This is the saved setup choice, not the present host-file contents or an effective firewall policy. Inspect Vendor-name blocking above for the separately reported host-file evidence.</p>
+        <h3>Configured Thaw destinations</h3>${services}
+        <p class="muted small">Only scheme, host and port are reported; URL paths are omitted. The release metadata server is separate from the package server used for an installation. A GitHub API destination does not establish that a package was downloaded from GitHub. A package may be served by local Home Assistant; package URLs and download history are not included here.</p>
+        <details data-privacy-disclosure="time-sources"${open("time-sources")}><summary>System and network-manager time sources</summary>${stockTime}
+          <p class="muted small">These are separate from Thaw’s own SNTP setting above. ntpd reports server/pool entries; connmand reports FallbackTimeservers in its configuration file. A missing or unreadable file does not mean time synchronization is disabled. Active clients, DHCP-supplied servers and successful time requests are not measured.</p>
+        </details>
+        <details data-privacy-disclosure="binary-scans"${open("binary-scans")}><summary>Connectivity-check URL scans</summary>${checks}
+          <p class="muted small">The recognized Google and Cloudflare connectivity-check URL strings are scanned in each binary once per monitoring session. The scan keeps its own timestamp. Finding the Cloudflare URL is configuration evidence, not evidence that a Cloudflare request ran or sent data; absence of a recognized string does not prove no other checks exist.</p>
+        </details>
         <h3>Momentary connection snapshot</h3>
-        <p class="muted small">These are socket peers seen at the sample time. A snapshot cannot establish which side opened a connection, completed traffic, byte totals, encrypted contents, Google ownership, or firewall enforcement.</p>
-        <p class="muted small">The current network namespace is sampled sequentially. Wildcard listeners and unconnected UDP sockets are excluded. Process labels are best-effort name matches, not verified identities.</p>
-        ${coverageRows}${truncated ? `<p class="muted small">This list is bounded to 32 entries and the report was truncated${omitted ? `; ${omitted} additional entries were omitted` : ""}.</p>` : ""}${table}
+        <p class="muted small">These are socket peers seen at the sample time. A snapshot cannot establish which side opened a connection, completed traffic, byte totals, encrypted contents, Google ownership, or firewall enforcement. A peer ending in :443 is not a measured local listener and does not identify its operator.</p>
+        <p class="muted small">The current network namespace is sampled sequentially. Unconnected UDP sockets are excluded. Process labels are best-effort name matches, not verified identities. The local endpoint is this Nest’s side of a peer socket; it is not a listening socket.</p>
+        ${coverageRows}${truncated ? `<p class="muted small">Snapshot coverage is truncated or bounded. This peer list shows at most 32 entries${omitted ? `; ${omitted} additional peer entries were omitted by Plumage` : ""}.</p>` : ""}${table}
+        <details data-privacy-disclosure="listeners"${open("listeners")}><summary>TCP listening sockets on this Nest</summary>
+          <p class="muted small">Listeners are reported separately from peer sockets. A Thaw listener at loopback port 443 serves local HTTPS; a native client can have its own local port and that listener as its peer. Port 443 alone identifies neither the process nor Google. A wildcard or interface listener does not establish LAN or internet reachability; firewall and router policy are not measured. UDP listeners are not included.</p>
+          ${listenerCoverage}${listenersTruncated ? `<p class="muted small">Listener coverage was truncated; at most 32 are shown${omittedListeners ? ` and ${omittedListeners} additional listeners were omitted by Plumage` : ""}.</p>` : ""}${listenerTable}
+        </details>
       </details>
-      <a class="btn ghost" href="https://github.com/booyasatoshi/plumage/blob/main/docs/DEVICE_PRIVACY.md" target="_blank" rel="noopener">Privacy details</a>
+      <a class="btn ghost" data-privacy-focus="documentation" href="https://github.com/booyasatoshi/plumage/blob/main/docs/DEVICE_PRIVACY.md" target="_blank" rel="noopener">Privacy details</a>
     </section>`;
   }
 
   _refreshPrivacy() {
     if (!this.isConnected || document.hidden || this._tab !== "device") return;
     const section = this.shadowRoot?.querySelector("[data-privacy-section]");
-    if (!section) return;
+    if (!section || section.dataset.entry !== this._current?.entry_id) return;
+    // Share the existing pointer gesture window, scoped to this card. A poll
+    // must not replace a disclosure between pointerdown and its resulting click.
+    if ((section.contains(this._pointerOrigin) && Date.now() < this._pointerUntil)
+      || section.querySelector(":active") || this._userEventDepth) return;
     const markup = this._privacySection();
     if (section._privacyMarkup === markup) return;
-    const scrollTop = section.querySelector(".privacy-table-wrap")?.scrollTop || 0;
+    const active = this.shadowRoot.activeElement;
+    const focusedDisclosure = section.contains(active) && active?.tagName === "SUMMARY" ? active.parentElement.dataset.privacyDisclosure : null;
+    const focusedLink = section.contains(active) ? active?.dataset.privacyFocus : null;
+    const scroll = new Map([...section.querySelectorAll("[data-privacy-scroll]")].map((element) => [element.dataset.privacyScroll, [element.scrollTop, element.scrollLeft]]));
     const next = document.createElement("template");
     next.innerHTML = markup;
     const replacement = next.content.firstElementChild;
     replacement._privacyMarkup = markup;
     section.replaceWith(replacement);
-    const table = replacement.querySelector(".privacy-table-wrap");
-    if (table) table.scrollTop = scrollTop;
+    for (const element of replacement.querySelectorAll("[data-privacy-scroll]")) {
+      const position = scroll.get(element.dataset.privacyScroll);
+      if (position) { element.scrollTop = position[0]; element.scrollLeft = position[1]; }
+    }
+    const focus = focusedDisclosure
+      ? [...replacement.querySelectorAll("details[data-privacy-disclosure]")].find((element) => element.dataset.privacyDisclosure === focusedDisclosure)?.querySelector("summary")
+      : focusedLink ? [...replacement.querySelectorAll("[data-privacy-focus]")].find((element) => element.dataset.privacyFocus === focusedLink) : null;
+    focus?.focus({ preventScroll: true });
   }
 
   _pairedSensors() {
@@ -5616,7 +5692,7 @@ class PlumagePanel extends HTMLElement {
       : reported
         ? "The Nest provides its native heating controls. Whether its thermostat card is visible does not change this role."
         : "Plumage has no current report confirming the thermostat role. A missing role switch does not mean heating is disabled.";
-    return `<section class="card pad">
+    return `<section class="card pad device-heating">
         <h2>Heating and cooling</h2>
         <div class="heating-status" role="status"><strong>${heading}</strong><p class="muted small">${status}</p></div>
         <div class="kv"><span class="muted">Mode</span><span>${esc(mode ? words(mode) : "Not reported")}</span></div>
@@ -5625,6 +5701,7 @@ class PlumagePanel extends HTMLElement {
         ${!disabled ? this._heatControl() : ""}
         ${this._wwn()}
         ${t.climate ? `<button class="btn ghost" data-act="more" data-id="${esc(t.climate)}">Open thermostat controls</button>` : ""}
+        ${this._roomTemperatureSection()}
       </section>`;
   }
 
@@ -5724,14 +5801,14 @@ class PlumagePanel extends HTMLElement {
     const can = this._current.room_sensor;
     const option = this._current.room_sensor_switch;
     const optionOn = option && this._hass.states[option]?.state === "on";
-    return `<section class="card pad">
-        <h2>Heating temperature source</h2>
+    return `<div class="device-section heating-temperature-source">
+        <h3>Heating temperature source</h3>
         <p class="muted small">An optional Home Assistant room thermometer can supply the temperature the Nest regulates from. It falls back to its own sensor if readings stop.
         ${can ? "" : this._current.capabilities?.paired_sensors === true ? " This requires the external temperature option; existing paired Nest sensors remain available." : " This requires the Nest's external temperature option, which turns off its Bluetooth: real Nest Temperature Sensors stop working."}</p>
         ${option ? `<div class="kv"><span>External temperature option<span class="sub">${optionOn === can ? "Reboots the Nest when changed · applies immediately" : "Rebooting the Nest into it…"}</span></span>${this._switch("extoption", optionOn, "External temperature option")}</div>` : ""}
         ${this._entityField("room_sensor", "sensor", "Room thermometer (optional)", d.room_sensor, false, "temperature")}
         ${d.room_sensor && !can ? `<p class="badtext small">The external temperature option is off, so this Nest ignores the selected room thermometer.${option ? "" : " This firmware does not expose that option here."}</p>` : ""}
-      </section>`;
+      </div>`;
   }
 
   _saveBar() {
@@ -6846,7 +6923,7 @@ input:focus,.pick:focus{outline:none;border-bottom:2px solid var(--fl-primary)}
 .banner.bad{background:rgba(219,68,55,.14);color:var(--error-color,#db4437)}
 .cols{display:flex;flex-wrap:wrap;gap:20px;padding:24px;align-items:flex-start}
 .privacy-connections details{margin:14px 0}.privacy-connections summary{cursor:pointer;font-weight:500;line-height:1.5}.privacy-connections h3{margin:18px 0 5px}.privacy-table-wrap{overflow:auto;max-height:320px;margin:10px 0}.privacy-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}.privacy-table th,.privacy-table td{text-align:left;vertical-align:top;padding:7px;border-bottom:1px solid var(--fl-line,#d7e0e0)}.privacy-table th{position:sticky;top:0;background:var(--fl-card,#fff)}.privacy-table .mono{overflow-wrap:anywhere}.privacy-value{overflow-wrap:anywhere}.privacy-connections>.btn{margin-top:10px}
-.privacy-connections .kv{align-items:flex-start}.privacy-value{max-width:52%;text-align:right;color:var(--fl-muted);line-height:1.45}.privacy-connections p{line-height:1.55}
+.privacy-connections .kv{align-items:flex-start}.privacy-value{max-width:52%;text-align:right;color:var(--fl-muted);line-height:1.45}.privacy-connections p{line-height:1.55}.privacy-connections h4{font-size:13px;font-weight:500;margin:14px 0 4px}.privacy-connections details details{padding-left:12px;border-left:2px solid var(--fl-line,#d7e0e0)}.privacy-hosts{border-bottom:1px solid var(--fl-line,#d7e0e0);padding-bottom:10px}.privacy-hosts>summary{display:list-item}.privacy-hosts>summary>.privacy-value{float:right;font-weight:400;padding-left:12px}.privacy-hosts>summary:after{content:"";display:block;clear:both}.privacy-host-table{min-width:440px}.privacy-connections summary:focus-visible{outline:2px solid var(--primary-color,#118c90);outline-offset:4px;border-radius:3px}
 .heating-status{background:var(--fl-field);padding:14px;border-radius:14px}.heating-status p{margin-bottom:0}
 .glance>.stage{flex:0 1 380px;position:sticky;top:12px}
 .bezel{transition:transform .45s cubic-bezier(.2,.8,.2,1),filter .45s}
@@ -7015,6 +7092,18 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 @media(max-width:1050px){.display-workspace{padding-left:20px;padding-right:20px}.display-setting-row{grid-template-columns:200px minmax(0,1fr);gap:22px;padding:24px}.display-options{grid-template-columns:minmax(0,1fr)}.display-workspace .glance{grid-template-columns:280px minmax(0,1fr);gap:20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.display-workspace{padding:6px 16px 80px}.display-sections{margin-bottom:20px;gap:4px;padding:5px}.display-section{flex-basis:calc(50% - 4px);padding:10px 8px;font-size:13px;min-height:40px}.display-pane-head h2{font-size:21px}.display-setting-row{grid-template-columns:minmax(0,1fr);gap:16px;padding:22px}.display-setting-context h3{display:inline;margin-left:8px}.display-setting-context p{margin-top:10px}.display-options{grid-template-columns:repeat(2,minmax(0,1fr))}.display-setting-note{padding:16px 22px}.display-workspace .glance{grid-template-columns:minmax(0,1fr);gap:18px}.display-workspace .glance>.stage{position:static;padding:12px 12px 20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .weather-sources{padding:22px}.weather-fields{gap:18px}}
 @media(max-width:500px){.display-workspace{padding-left:12px;padding-right:12px}.display-options,.weather-fields{grid-template-columns:minmax(0,1fr)}.display-workspace .glance>.glance-editor,.display-workspace .weather-sources{padding:18px}.display-setting-row{padding:20px}.display-workspace .glance .bezel{max-width:280px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Keep screen order, its editor and the physical preview in a stable desktop order. */
+.deck.cards-workspace{display:grid;grid-template-columns:minmax(230px,.95fr) minmax(280px,1fr) minmax(320px,1fr);align-items:start}
+.cards-workspace>.list,.cards-workspace>.detail{width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.cards-workspace>.stage{min-width:0;max-width:none;width:auto;box-sizing:border-box;position:sticky;top:12px;order:0}
+.cards-workspace>.stage .bezel{width:min(100%,340px);height:auto;max-width:100%;max-height:none;aspect-ratio:1;box-sizing:border-box}
+.cards-workspace>.stage .bezel>.screen{height:auto;aspect-ratio:1}
+.cols.device-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.device-workspace>.card{min-width:0;max-width:none;width:100%;box-sizing:border-box}
+.device-section{display:flex;flex-direction:column;gap:14px;margin-top:8px;padding-top:18px;border-top:1px solid var(--fl-line)}
+.device-section h3{font-size:16px;margin:0}.device-section p{margin:0;line-height:1.55}
+@media(max-width:1250px){.deck.cards-workspace{grid-template-columns:minmax(250px,.9fr) minmax(320px,1.1fr)}.cards-workspace>.list{grid-column:1;grid-row:1}.cards-workspace>.detail{grid-column:1;grid-row:2}.cards-workspace>.stage{grid-column:2;grid-row:1 / span 2}}
+@media(max-width:900px){.deck.cards-workspace{grid-template-columns:minmax(0,1fr)}.cards-workspace>.list,.cards-workspace>.detail,.cards-workspace>.stage{grid-column:auto;grid-row:auto}.cards-workspace>.stage{position:static;order:0;width:100%}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.screen.enter .nface,.screen.enter .nicon,.screen.enter .nart{opacity:1;transform:none}}
 @media (max-width:600px){.toolbar{padding:12px 16px;gap:10px;min-height:68px}.toolbar>.muted{display:none}.toolbar .pill{font-size:10px}.tabs{padding:8px 12px}.deck,.cols{padding:10px 12px 24px;gap:18px}.list,.detail{max-width:none;border-radius:20px;padding:16px}.stage{order:-1;width:100%;padding-top:8px}.ring .small{width:140px}.bezel{max-width:78vw;max-height:78vw}.savebar{bottom:12px}}
 `;

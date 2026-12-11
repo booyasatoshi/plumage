@@ -2904,8 +2904,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "abccb3f3eef9a204c531b3038b309a57d9a2a0202b37f853b5e510a42367639c",
-      "bytes": 375478
+      "sha256": "5075b27203b654d79042c2c238f2ecd695537d459edfee8ca157c0240c9377f6",
+      "bytes": 373280
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/backgrounds/aurora.png",
@@ -3069,8 +3069,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "e14c481b4395eef997d061178723a0fb7a13cb642b7f5e81258be270a74519cd",
-      "bytes": 401346
+      "sha256": "e5283eb9cb03a109c0d4d4db210106718562aac0f7f41c2a15ce92169641f861",
+      "bytes": 399148
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/ember.json",
@@ -3087,8 +3087,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "05d50e0646c40daa6bf3d43e992c5a5a45d948b1b802d836a7abecae380828ba",
-      "bytes": 399032
+      "sha256": "c0fc767fe8d04b1b229f0a40a3d44a2037bac1fe3b14011f45cc59ec39018825",
+      "bytes": 396834
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/juniper.json",
@@ -3105,8 +3105,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "8c76c1fb474f2a9f72f9722fd45cd83c6a5150ff7921ebdf8aa0d8bebb81204c",
-      "bytes": 366281
+      "sha256": "63bd073e87af6fc9ea03ce164a7e21f2ea8ad424e94da1e50dfb437c2cc892d7",
+      "bytes": 364083
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/nest.json",
@@ -3123,8 +3123,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "e0903672c31628481e17f52d11b4a09d5e9feeeaf1882e4c88290aaa0b133fcd",
-      "bytes": 322131
+      "sha256": "4f51826df276f3f3c02b1c620cbfdfb730dc8d93122be156c9e9b6e051372a13",
+      "bytes": 319933
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/porcelain.json",
@@ -3141,8 +3141,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "a740175322e6d75e863390db8cceeca561e53f4350a69d3ae010137d6d3967b6",
-      "bytes": 326453
+      "sha256": "3298593931e8bab2f37e4879cdacc881d4a9216918e2beba242f7e381c303329",
+      "bytes": 324255
     },
     {
       "path": "custom_components/plumage/frontend/visual-packs/studio-orbit.json",
@@ -3159,8 +3159,8 @@
           "custom_components/plumage/frontend/symbols/Apache-2.0.txt"
         ]
       },
-      "sha256": "5ca647f6d35e1ea8cd1354fbab64917049a8003177993ac4afc7880bce7da9f4",
-      "bytes": 558455
+      "sha256": "2eb63a47cf366b229afba92bb2e748559b3fbd9fd6711fcd4a89c112f8d8dbcf",
+      "bytes": 554986
     }
   ],
   "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"
