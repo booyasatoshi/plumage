@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.1
+
+- Restore Bluetooth beacon commands by checking the loaded thermostat runtime
+  independently of Glance-only settings validation.
+
 ## 1.7.0
 
 - Discover nearby Bluetooth broadcasts on supported, explicitly prepared Thaw

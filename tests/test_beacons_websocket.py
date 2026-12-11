@@ -1,0 +1,95 @@
+"""Regression for the real decorated beacon WS command without Glance data.
+
+The panel source and Home Assistant's websocket decorators/schema are real.
+Unrelated preview modules and runtime I/O are substituted; no broker is used.
+This file can run directly without the repository's broader pytest harness.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+from pathlib import Path
+import sys
+from types import ModuleType, SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+from homeassistant.config_entries import ConfigEntryState
+
+
+def _load_panel():
+    name = "_plumage_beacon_websocket_contract"
+    root = Path(__file__).parents[1] / "custom_components" / "plumage"
+    package = ModuleType(name)
+    package.__path__ = [str(root)]
+    sys.modules[name] = package
+    modules = {}
+    for child in ("artwork", "cards", "configuration_chime", "faces", "focus", "glance"):
+        modules[f"{name}.{child}"] = Mock()
+    modules[f"{name}.cards"].ALARM_MODES = [("disarmed", "Disarmed")]
+    modules[f"{name}.config_flow"] = SimpleNamespace(options_from=Mock(), thermostats=Mock())
+    modules[f"{name}.feeds"] = SimpleNamespace(**{
+        attr: Mock() for attr in (
+            "acts_as_thermostat", "option_switch", "regulates_from_a_sensor", "role_switch", "wwn_switch"
+        )
+    })
+    # These are sidebar-rendering imports, not part of the websocket command.
+    for child in ("frontend", "panel_custom"):
+        key = f"homeassistant.components.{child}"
+        if key not in sys.modules:
+            modules[key] = ModuleType(key)
+    spec = importlib.util.spec_from_file_location(f"{name}.panel", root / "panel.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    with patch.dict(sys.modules, modules):
+        spec.loader.exec_module(module)
+    return module
+
+
+panel = _load_panel()
+
+
+class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
+    async def test_discover_dispatch_without_glance(self):
+        receiver = SimpleNamespace(
+            async_command=AsyncMock(), view=Mock(return_value={"supported": True})
+        )
+        entry = SimpleNamespace(
+            domain="plumage", state=ConfigEntryState.LOADED,
+            runtime_data=SimpleNamespace(beacons=receiver),
+        )
+        tasks = []
+
+        def background(coroutine, name, **kwargs):
+            task = asyncio.create_task(coroutine, name=name)
+            tasks.append(task)
+            return task
+
+        hass = SimpleNamespace(
+            config_entries=SimpleNamespace(async_get_entry=Mock(return_value=entry)),
+            async_create_background_task=background,
+        )
+        connection = SimpleNamespace(
+            user=SimpleNamespace(is_admin=True),
+            send_result=Mock(), send_error=Mock(), async_handle_exception=Mock(),
+        )
+        request = panel.ws_beacons._ws_schema({
+            "id": 73, "type": "plumage/beacons",
+            "entry_id": "dining-fixture", "action": "discover",
+        })
+        self.assertNotIn("glance", request)
+        panel.ws_beacons(hass, connection, request)
+        await asyncio.gather(*tasks)
+
+        receiver.async_command.assert_awaited_once_with(discovery_seconds=60)
+        connection.send_result.assert_called_once_with(
+            73, {"beacons": {"supported": True}, "command_sent": True}
+        )
+        connection.send_error.assert_not_called()
+        connection.async_handle_exception.assert_not_called()
+        panel.glance.SCHEMA.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
