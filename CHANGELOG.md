@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1
+
+- Keep cached beacon observations historical during enrollment after receiver
+  coverage, boot or integration-session changes. Recreated receivers cannot
+  reuse a previous observation generation; fresh radio reports are required.
+
 ## 1.8.0
 
 - Add explicit Google Wifi BLE receiver entries alongside Thaw Nests, sharing
