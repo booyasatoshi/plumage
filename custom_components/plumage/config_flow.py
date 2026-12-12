@@ -21,6 +21,7 @@ from .const import (
     CONF_CAMERAS,
     CONF_CARD_IDLE,
     CONF_DIM_OFF,
+    CONF_DEVICE_USE,
     CONF_ENTITIES,
     CONF_FACES,
     CONF_FAR,
@@ -47,6 +48,8 @@ from .const import (
     DOCS,
     DOMAIN,
     DOMAINS,
+    DEVICE_USES,
+    DEVICE_USE_UNASSIGNED,
     FAR_GLANCE,
     FOCUS_DOMAIN,
     SOUNDS,
@@ -107,6 +110,8 @@ def options_from(
         CONF_ENTITIES: list(user_input.get(CONF_ENTITIES) or []),
         CONF_WAKE: user_input.get(CONF_WAKE, WAKE_CHOOSER),
     }
+    if user_input.get(CONF_DEVICE_USE) in DEVICE_USES:
+        options[CONF_DEVICE_USE] = user_input[CONF_DEVICE_USE]
     if isinstance(user_input.get(CONF_VISUAL_PACK), str):
         options[CONF_VISUAL_PACK] = user_input[CONF_VISUAL_PACK]
     if user_input.get(CONF_WAKE_DEVICE):
@@ -277,7 +282,7 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(
                 title=_title(self.hass, self._serial),
                 data={CONF_SERIAL: self._serial},
-                options=options_from(user_input),
+                options=options_from({CONF_DEVICE_USE: DEVICE_USE_UNASSIGNED, **user_input}),
             )
         return self.async_show_form(
             step_id="cards",

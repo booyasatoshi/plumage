@@ -47,6 +47,7 @@ from homeassistant.util import dt as dt_util
 
 from . import art, artwork, cards, faces, focus, glance, panel, schedule, virtual_ids
 from .config_flow import thermostats
+from .device_use import DeviceUse, apply_display_use, effective_use, show_own_card
 from .const import (
     ALARM_RESULT_TOPIC,
     ALERT_TOPIC,
@@ -307,6 +308,7 @@ async def _reload(hass: HomeAssistant, entry: PlumageConfigEntry) -> None:
         and entry.options.get(CONF_WEATHER_SENSORS, {}) == thermostat.feeds.weather_sensors
         and entry.options.get(CONF_OUTDOOR) == thermostat.feeds.thermometer
         and entry.options.get(CONF_ROOM_SENSOR) == thermostat.feeds.room
+        and effective_use(entry.options) == thermostat.feeds.device_use
     ):
         await thermostat.async_wake_changed()
         return
@@ -386,6 +388,7 @@ class Thermostat:
         self.version = ""
         self.device_state: dict[str, Any] = {}
         self.device_state_received = False
+        self.device_use = DeviceUse(entry)
         # Called as what it wakes to changes (the Wake to select).
         self.wake_listeners: list[Any] = []
         # The notifications shown and not yet answered, by tag, until when an
@@ -410,7 +413,7 @@ class Thermostat:
         # The glance's own sensors: the first change at once, the rest held.
         self._lines = Debouncer(hass, _LOGGER, cooldown=LINES_EVERY, immediate=True, function=self._publish)
         # The weather and a room's temperature, for the Nest itself.
-        self.feeds = Feeds(hass, serial, dict(entry.options), self._forecasts_changed)
+        self.feeds = Feeds(hass, serial, dict(entry.options), self._forecasts_changed, entry=entry)
         # Whether the Nest has the night's glance, and who's told as it turns
         # (the Night glance sensor).
         self.night = False
@@ -453,6 +456,7 @@ class Thermostat:
         await self.firmware_update.async_start()
         await self.privacy.async_start()
         await self.beacons.async_start()
+        await self.device_use.async_start(self.hass, self.serial)
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
         self._unsubscribe.append(
             await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
@@ -524,6 +528,7 @@ class Thermostat:
         self.firmware_update.connected(connected)
         self.privacy.connected(connected)
         self.beacons.connected(connected)
+        self.device_use.connected(connected)
         if connected:
             self.hass.async_create_task(self._republish())
 
@@ -621,7 +626,7 @@ class Thermostat:
         """Read bounded local files, feather once per revision, clear stale art."""
         wanted = {
             THERMOSTAT_PICTURE: self._area_photo_source()
-            if self.entry.options.get(CONF_SHOW_THERMOSTAT, True)
+            if show_own_card(self.entry.options)
             else None,
             **{entity: self._area_photo_source(entity) for entity in self.entities if entity.startswith("climate.")},
         }
@@ -767,6 +772,7 @@ class Thermostat:
             self.visual_packs.configure(capabilities)
             self.privacy.configure(capabilities)
             self.beacons.configure(capabilities)
+            self.device_use.configure(capabilities)
             self.hass.async_create_task(configuration_chime.capabilities_received(self.hass, self.entry, self.serial, capabilities))
             # Feature flags share the roster with theme descriptions and other
             # metadata. A richer roster must not discard its supported flags.
@@ -775,6 +781,7 @@ class Thermostat:
             self.visual_packs.configure(None)
             self.privacy.configure(None)
             self.beacons.configure(None)
+            self.device_use.configure(None)
         if capabilities != self.capabilities:
             self.capabilities = capabilities
             for listener in list(self.capability_listeners):
@@ -800,7 +807,7 @@ class Thermostat:
         issue = f"outdated_{self.serial}"
         if self.protocol is not None and self.protocol >= needs(
             self.entities,
-            self.entry.options.get(CONF_SHOW_THERMOSTAT, True),
+            show_own_card(self.entry.options),
             self.own_glance(),
             cards.limits_level(self.entry.options.get(CONF_LIMITS)),
             wants_lock(self.entry.options),
@@ -991,6 +998,7 @@ class Thermostat:
         self.firmware_update.stop()
         self.privacy.stop()
         self.beacons.stop()
+        self.device_use.stop()
         self.focus_feed.async_stop()
         if self.busy_watch is not None:
             self.busy_watch.async_stop()
@@ -1030,6 +1038,7 @@ class Thermostat:
             and options.get(CONF_WEATHER_SENSORS, {}) == self.feeds.weather_sensors
             and options.get(CONF_OUTDOOR) == self.feeds.thermometer
             and options.get(CONF_ROOM_SENSOR) == self.feeds.room
+            and effective_use(options) == self.feeds.device_use
         )
 
     async def _publish(self) -> None:
@@ -1108,6 +1117,8 @@ class Thermostat:
         if FAR_GLANCE in (far, near):
             shown["glance"], night = self.glance_for(options.get(CONF_GLANCE_SETTINGS))
             _pictured(shown["glance"], "battery:glance")
+        apply_display_use(shown, options)
+        self.device_use.decorate(shown, options)
         if night != self.night:
             self.night = night
             for listener in list(self.night_listeners):

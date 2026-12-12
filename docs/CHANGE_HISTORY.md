@@ -6,6 +6,16 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Explicit device use 1.15.0
+
+Plumage separates a deliberately selected Thermostat/HA controller use from the
+native equipment's reported HVAC role. Controller mode hides implicit heating
+controls and room input while preserving settings and actual native heating.
+Thaw 1.11.0 applies a durable controller display policy for detached/USB use;
+current correlated acknowledgements keep pending and applied state distinct.
+Existing beacons, private identities, person assignments and appearance packs are
+unaffected.
+
 ## Person greetings 1.14.0
 
 Approved beacon rows can link to an HA Person and opt into brief proximity

@@ -2655,6 +2655,7 @@ class PlumagePanel extends HTMLElement {
     this._firmwareSnapshots = new Map();
     this._firmwareRequests = new Map();
     this._firmwarePollErrors = new Map();
+    this._deviceUseStatusAt = new Map();
     this._beaconBusy = false;
     this._beaconNotices = new Map();
     this._beaconAddResults = new Map();
@@ -2816,7 +2817,10 @@ class PlumagePanel extends HTMLElement {
   }
 
   _panelEntries(result) {
-    return [...(result.thermostats || []), ...(result.receivers || []), ...(result.beacon_managers || [])];
+    const entries = [...(result.thermostats || []), ...(result.receivers || []), ...(result.beacon_managers || [])];
+    for (const entry of entries)
+      if (entry.device_use) this._deviceUseStatusAt.set(entry.entry_id, Date.now());
+    return entries;
   }
 
   connectedCallback() {
@@ -2836,6 +2840,7 @@ class PlumagePanel extends HTMLElement {
     this._firmwareTimer = setInterval(() => {
       this._refreshFirmwareProgress();
       this._refreshBeacons();
+      this._refreshDeviceUse();
     }, 1000);
     this._pollStatus();
   }
@@ -3064,6 +3069,8 @@ class PlumagePanel extends HTMLElement {
       card_idle: options.card_idle || 20,
       dim_off: options.dim_off !== false,
       show_thermostat: options.show_thermostat !== false,
+      device_use: ["unassigned", "thermostat", "controller"].includes(options.device_use) ? options.device_use : "unassigned",
+      device_use_set: Object.hasOwn(options, "device_use"),
       weather: options.weather || null,
       weather_sensors: { ...(options.weather_sensors || {}) },
       outdoor_temperature: options.outdoor_temperature || null,
@@ -3117,6 +3124,25 @@ class PlumagePanel extends HTMLElement {
     this._saved = this._fingerprint(this._draft);
     if (!keepSelection) this._sel = order.indexOf(THERMO);
     this._sel = Math.max(0, Math.min(this._sel, order.length - 1));
+    this._normalizeCardSelection();
+  }
+
+  _deviceUse(draft = this._draft) {
+    return ["unassigned", "thermostat", "controller"].includes(draft?.device_use) ? draft.device_use : "unassigned";
+  }
+
+  _ownCardAvailable(draft = this._draft) {
+    return this._deviceUse(draft) === "thermostat" || this._deviceUse(draft) === "unassigned" && !draft?.device_use_set;
+  }
+
+  _cardIndices(draft = this._draft) {
+    return (draft?.order || []).map((id, index) => ({ id, index }))
+      .filter(({ id }) => id !== THERMO || this._ownCardAvailable(draft)).map(({ index }) => index);
+  }
+
+  _normalizeCardSelection() {
+    const indices = this._cardIndices();
+    if (!indices.includes(this._sel)) this._sel = indices[0] ?? -1;
   }
 
   // Whether the Nest acts as a thermostat: unless its switch is off.
@@ -3127,7 +3153,7 @@ class PlumagePanel extends HTMLElement {
 
   // Whether the Nest shows its own card: it acts as a thermostat and it isn't hidden.
   _thermoShown() {
-    return this._acting() && this._draft.show_thermostat;
+    return this._ownCardAvailable() && this._acting() && this._draft.show_thermostat;
   }
 
   _entities(draft = this._draft) {
@@ -3301,6 +3327,11 @@ class PlumagePanel extends HTMLElement {
         return;
       }
       const packChanged = status.visual_packs && JSON.stringify(current.visual_packs) !== JSON.stringify(status.visual_packs);
+      const useChanged = status.device_use && Object.keys(status.device_use).some((key) => key !== "ack_age_s" && current.device_use?.[key] !== status.device_use[key]);
+      if (status.device_use) {
+        current.device_use = status.device_use;
+        this._deviceUseStatusAt.set(entryId, Date.now());
+      }
       if (status.visual_packs) current.visual_packs = status.visual_packs;
       if (Object.hasOwn(status, "firmware_update")) current.firmware_update = status.firmware_update;
       if (Object.hasOwn(status, "privacy")) {
@@ -3313,7 +3344,7 @@ class PlumagePanel extends HTMLElement {
         this._refreshBeacons();
       }
       this._firmwarePollErrors.delete(entryId);
-      if (this._acceptStatus(entryId, status) || packChanged || lifecycleChanged) this._render();
+      if (this._acceptStatus(entryId, status) || packChanged || lifecycleChanged || useChanged) this._render();
       else this._refreshFirmwareProgress();
     } catch (_) {
       this._firmwarePollErrors.set(entryId, Date.now());
@@ -3368,7 +3399,7 @@ class PlumagePanel extends HTMLElement {
       this._render();
       return;
     }
-    const climate = this._current.climate;
+    const climate = this._ownCardAvailable() ? this._current.climate : null;
     const entryId = this._current.entry_id;
     const epoch = this._statusEpoch;
     const d = this._draft;
@@ -3379,6 +3410,7 @@ class PlumagePanel extends HTMLElement {
         entities: this._entities(),
         climate: climate || null,
         entry_id: entryId,
+        ...(d.device_use_set ? { device_use: d.device_use } : {}),
         faces: this._facesOf(),
         glance: d.glance,
         weather: d.weather || null,
@@ -3430,6 +3462,7 @@ class PlumagePanel extends HTMLElement {
         card_idle: d.card_idle,
         dim_off: d.dim_off,
         show_thermostat: d.show_thermostat,
+        ...(d.device_use_set ? { device_use: d.device_use } : {}),
         weather: d.weather || null,
         weather_sensors: d.weather_sensors,
         outdoor_temperature: d.outdoor_temperature || null,
@@ -3513,7 +3546,7 @@ class PlumagePanel extends HTMLElement {
 
   _thermostatName() {
     const t = this._current;
-    return this._draft.device_name.trim() || t.default_name || t.name || "This thermostat";
+    return this._draft.device_name.trim() || t.default_name || t.name || "This Nest";
   }
 
   _icon(id) {
@@ -3733,6 +3766,11 @@ class PlumagePanel extends HTMLElement {
   }
 
   _screen(sel) {
+    if (this._draft.order[sel] == null || this._draft.order[sel] === THERMO && !this._ownCardAvailable()) {
+      const face = this._makeFace();
+      FACES.missing(face, "Home Assistant controls", "Add a card in Plumage");
+      return face.html();
+    }
     const native = () => this._nativeScreen(sel);
     const pack = this._packDefinition();
     if (!pack) {
@@ -4209,11 +4247,14 @@ class PlumagePanel extends HTMLElement {
   }
 
   _cardsTab() {
+    this._normalizeCardSelection();
     const order = this._draft.order;
-    const rows = order.map((id, i) => this._row(i, id)).join("");
+    const indices = this._cardIndices();
+    const rows = indices.map((i) => this._row(i, order[i])).join("");
     return `<div class="deck cards-workspace">
       <section class="card list" aria-label="Screens order">
-        <div class="head"><h2>Screens order</h2><span class="muted small">${order.length} cards · drag to reorder</span></div>
+        <div class="head"><h2>Screens order</h2><span class="muted small">${indices.length} cards · drag to reorder</span></div>
+        ${this._deviceUse() === "unassigned" ? '<p class="muted small">Choose Device use in the Device tab to configure this Nest as a thermostat or Home Assistant controller. <button class="btn text" data-act="tab" data-tab="device">Choose device use</button></p>' : ""}
         <div class="rows">${rows}</div>
         <button class="add" data-act="add"><ha-icon icon="mdi:plus"></ha-icon>Add a card</button>
         <p class="muted small foot"><ha-icon icon="mdi:cog"></ha-icon>Settings always comes last on the Nest.</p>
@@ -4294,22 +4335,25 @@ class PlumagePanel extends HTMLElement {
   }
 
   _previewSection() {
+    this._normalizeCardSelection();
     const previewKey = `${this._draft.order[this._sel] || "empty"}:${this._previewLook()}`;
     const entering = this._previewKey != null && this._previewKey !== previewKey;
     this._previewKey = previewKey;
-    const total = this._draft.order.length;
+    const indices = this._cardIndices();
+    const total = indices.length;
+    const selected = indices.indexOf(this._sel);
     const dots =
       total <= 16
-        ? Array.from({ length: total }, (_, i) => `<span class="dot ${i === this._sel ? "on" : ""}"></span>`).join("")
-        : `<span class="muted small">${this._sel + 1} of ${total}</span>`;
+        ? indices.map((index) => `<span class="dot ${index === this._sel ? "on" : ""}"></span>`).join("")
+        : `<span class="muted small">${selected + 1} of ${total}</span>`;
     return `<section class="stage" aria-label="As the Nest shows it">
       <span class="muted caps">Your Nest · Live preview</span>
       <div class="bezel"><div class="screen ${entering ? "enter" : ""}">${this._screen(this._sel)}</div></div>
       <div class="dots">${dots}</div>
       <div class="ring">
-        <button class="ringbtn" data-act="turn" data-by="-1" aria-label="Turn the ring left"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+        <button class="ringbtn" data-act="turn" data-by="-1" aria-label="Turn the ring left"${!total ? " disabled" : ""}><ha-icon icon="mdi:chevron-left"></ha-icon></button>
         <span class="muted small center">Explore your card order</span>
-        <button class="ringbtn" data-act="turn" data-by="1" aria-label="Turn the ring right"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+        <button class="ringbtn" data-act="turn" data-by="1" aria-label="Turn the ring right"${!total ? " disabled" : ""}><ha-icon icon="mdi:chevron-right"></ha-icon></button>
       </div>
       ${this._visualPackControls()}
       ${this._themeControls()}
@@ -4317,14 +4361,16 @@ class PlumagePanel extends HTMLElement {
   }
 
   _moves() {
-    const i = this._sel;
+    const indices = this._cardIndices();
+    const i = indices.indexOf(this._sel);
     return `<button class="btn ghost" data-act="move" data-by="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
-      <button class="btn ghost" data-act="move" data-by="1" ${i === this._draft.order.length - 1 ? "disabled" : ""} aria-label="Move down"><ha-icon icon="mdi:arrow-down"></ha-icon></button>`;
+      <button class="btn ghost" data-act="move" data-by="1" ${i === indices.length - 1 ? "disabled" : ""} aria-label="Move down"><ha-icon icon="mdi:arrow-down"></ha-icon></button>`;
   }
 
   _detail() {
     const t = this._current;
     const id = this._draft.order[this._sel];
+    if (id == null || id === THERMO && !this._ownCardAvailable()) return `<section class="card detail" aria-label="Selected card"><h2>Home Assistant controls</h2><p class="muted small">Add the lights, media, shades or other controls you want on this Nest.</p><button class="btn ghost" data-act="add">Add a card</button></section>`;
     if (id === THERMO) {
       const old = t.protocol != null && t.protocol < ANYWHERE && this._place() > 0;
       return `<section class="card detail" aria-label="Selected card">
@@ -4789,7 +4835,7 @@ class PlumagePanel extends HTMLElement {
   // The thermostat's name in Home Assistant (its device's), blank for its own.
   _nameField(key) {
     const t = this._current;
-    return `<div class="field"><label for="${key}">Thermostat's name</label>
+    return `<div class="field"><label for="${key}">Nest name</label>
       <input id="${key}" type="text" maxlength="60" placeholder="${esc(t.default_name || "Nest Thermostat")}" value="${esc(this._draft.device_name)}" data-input="devicename"></div>`;
   }
 
@@ -4827,7 +4873,8 @@ class PlumagePanel extends HTMLElement {
     const d = this._draft;
     const entities = this._entities();
     const device = entities.includes(d.wake_device) ? d.wake_device : null;
-    const chosen = device ? "card" : d.wake;
+    const preservedThermostatWake = !this._ownCardAvailable() && !device && d.wake === "thermostat";
+    const chosen = device ? "card" : preservedThermostatWake ? "chooser" : d.wake;
     const option = (k, label, sub, extra = "") => `<label class="opt ${chosen === k ? "on" : ""}">
       <input type="radio" name="wake" value="${k}" ${chosen === k ? "checked" : ""} ${k === "card" && !entities.length ? "disabled" : ""} data-input="wake">
       <span class="text"><span class="name">${esc(label)}</span><span class="sub">${esc(sub)}</span>${extra}</span></label>`;
@@ -4837,7 +4884,7 @@ class PlumagePanel extends HTMLElement {
     return `<section class="card display-wake">
       <div class="display-setting-row">
         <div class="display-setting-context"><span class="display-step">1</span><h3>When you use the Nest</h3><p class="muted small">A press or ring turn opens these controls while the screen is dark.</p></div>
-        <div class="display-options">${WAKES.map(([k, label, sub]) => option(k, label, sub)).join("")}${option("card", "One of your cards", entities.length ? "Open the selected card" : "Add a card first", chips)}</div>
+        <div class="display-options">${WAKES.filter(([k]) => k !== "thermostat" || this._ownCardAvailable()).map(([k, label, sub]) => option(k, label, sub)).join("")}${option("card", "One of your cards", entities.length ? "Open the selected card" : "Add a card first", chips)}${preservedThermostatWake ? '<p class="muted small">The card chooser is used here. Your thermostat wake preference is kept for switching back to thermostat use.</p>' : ""}</div>
       </div>
       <div class="display-setting-row">
         <div class="display-setting-context"><span class="display-step">2</span><h3>Someone across the room</h3><p class="muted small">Show the glance, open the controls selected above, or stay dark.</p></div>
@@ -5536,6 +5583,46 @@ class PlumagePanel extends HTMLElement {
     }
   }
 
+  _deviceUseFirmware() {
+    const t = this._current;
+    const use = this._deviceUse();
+    const view = t.device_use || {};
+    const saved = t.options?.device_use || "unassigned";
+    const unsaved = use !== saved || this._draft.device_use_set && !Object.hasOwn(t.options || {}, "device_use");
+    if (unsaved || use !== "controller") return "";
+    if (view.controller_supported !== true) return "Controller mode is saved in Plumage. Firmware support for suppressing the off-base warning has not been confirmed.";
+    const received = this._deviceUseStatusAt.get(t.entry_id);
+    const elapsed = Number.isFinite(received) ? Math.max(0, Date.now() - received) / 1000 : null;
+    const fresh = elapsed != null && Number.isFinite(view.ack_age_s) && view.ack_age_s >= 0 && view.ack_age_s + elapsed <= 65;
+    return t.loaded && this._hass?.connection?.connected !== false && fresh && view.ack_current === true && view.status === "applied" && view.selected === use && view.reported_use === use
+      ? "The Nest confirmed controller display mode."
+      : "Waiting for the Nest to confirm controller display mode and off-base warning handling.";
+  }
+
+  _refreshDeviceUse() {
+    const status = this.shadowRoot.querySelector(".device-use-firmware");
+    if (status && this._draft && this._current) status.textContent = this._deviceUseFirmware();
+  }
+
+  _deviceUseSection() {
+    const t = this._current;
+    const use = this._deviceUse();
+    const saved = t.options?.device_use || "unassigned";
+    const unsaved = use !== saved || this._draft.device_use_set && !Object.hasOwn(t.options || {}, "device_use");
+    const legacy = use === "unassigned" && !this._draft.device_use_set;
+    const options = [["unassigned", "Choose device use"], ["thermostat", "Thermostat"], ["controller", "Home Assistant controller"]];
+    let status = use === "controller"
+      ? "Home Assistant control cards are shown. Heating setup and the Nest’s implicit thermostat card are hidden."
+      : use === "thermostat" ? "Use this Nest’s thermostat card and heating setup, alongside your Home Assistant cards."
+        : legacy ? "Device use has not been selected. Previous screen and temperature-source behavior is retained until you choose."
+          : "Choose how you use this Nest. Its implicit thermostat card and external heating temperature source wait for that choice.";
+    if (unsaved) status += " Save to apply this choice.";
+    const firmware = this._deviceUseFirmware();
+    return `<div class="device-use"><label class="field"><span>Device use</span><select class="pick wide" data-input="device-use">${options.map(([value, label]) => `<option value="${value}"${use === value ? " selected" : ""}${value === "unassigned" ? " disabled" : ""}>${label}</option>`).join("")}</select></label>
+      <p class="small" role="status">${esc(status)}</p>${firmware ? `<p class="muted small device-use-firmware" role="status">${esc(firmware)}</p>` : ""}
+      <p class="muted small">Native heating and safety remain under the Nest’s own settings. This choice controls its display and Home Assistant configuration.</p></div>`;
+  }
+
   _thermostatTab() {
     const t = this._current;
     const protocol =
@@ -5549,15 +5636,16 @@ class PlumagePanel extends HTMLElement {
     return `<div class="cols device-workspace">
       <section class="card pad device-identity">
         <h2>${esc(this._thermostatName())}</h2>
+        ${this._deviceUseSection()}
         ${this._nameField("devname")}
         <div class="kv"><span class="muted">Serial</span><span>${esc(t.serial)}</span></div>
         <div class="kv"><span class="muted">IP address</span><span class="mono">${esc(t.ip_address || "Not reported")}</span></div>
         <div class="kv"><span class="muted">MAC address</span><span class="mono">${esc(t.mac_address || "Not reported")}</span></div>
-        <div class="kv"><span class="muted">Thaw firmware<span class="sub">Installed on the thermostat</span></span><span class="mono">${esc(this._build() || "Not reported")}</span></div>
+        <div class="kv"><span class="muted">Thaw firmware<span class="sub">Installed on this Nest</span></span><span class="mono">${esc(this._build() || "Not reported")}</span></div>
         <div class="kv"><span class="muted">Nest software<span class="sub">nlclient</span></span><span>${esc(t.sw_version || "–")}</span></div>
         <div class="kv"><span class="muted">Card protocol</span><span class="${t.protocol != null && t.protocol < t.needs ? "badtext" : ""}">${esc(protocol)}</span></div>
         <div class="kv"><span class="muted">Plumage<span class="sub">Integration and bundled editor</span></span><span>${esc(t.version || "–")}</span></div>
-        <p class="muted small">Use Plumage for cards, display and notifications. The Home Assistant device page exposes native heating controls, sensors and entities for automations and diagnostics.</p>
+        <p class="muted small">Use Plumage for cards, display and notifications. The Home Assistant device page exposes this Nest’s reported sensors and entities for automations and diagnostics.</p>
         ${this._pairedSensors()}
         ${updateRow}
         <div class="actions">
@@ -6536,6 +6624,8 @@ class PlumagePanel extends HTMLElement {
       : reported
         ? "The Nest provides its native heating controls. Whether its thermostat card is visible does not change this role."
         : "Plumage has no current report confirming the thermostat role. A missing role switch does not mean heating is disabled.";
+    if (this._deviceUse() === "controller") return "";
+    if (this._deviceUse() === "unassigned") return `<section class="card pad device-native-status"><h2>Reported native state</h2><p class="muted small">${esc(status)}</p><div class="kv"><span>Mode</span><span>${esc(mode ? words(mode) : "Not reported")}</span></div><div class="kv"><span>Current activity</span><span>${esc(action ? words(action) : "Not reported")}</span></div><p class="muted small">Choose Thermostat in Device use to configure heating. Your existing heating settings and safety protections are kept.</p></section>`;
     return `<section class="card pad device-heating">
         <h2>Heating and cooling</h2>
         <div class="heating-status" role="status"><strong>${heading}</strong><p class="muted small">${status}</p></div>
@@ -6995,13 +7085,15 @@ class PlumagePanel extends HTMLElement {
         this._sel = Number(el.dataset.i);
         break;
       case "turn": {
-        const total = d.order.length;
-        this._sel = (this._sel + Number(el.dataset.by) + total) % total;
+        const indices = this._cardIndices();
+        if (indices.length) this._sel = indices[(indices.indexOf(this._sel) + Number(el.dataset.by) + indices.length) % indices.length];
         break;
       }
-      case "move":
-        this._move(this._sel, this._sel + Number(el.dataset.by));
+      case "move": {
+        const indices = this._cardIndices();
+        this._move(this._sel, indices[indices.indexOf(this._sel) + Number(el.dataset.by)]);
         break;
+      }
       case "remove": {
         const id = d.order[this._sel];
         if (id === THERMO) return;
@@ -7279,6 +7371,14 @@ class PlumagePanel extends HTMLElement {
     const el = e.target;
     const what = el.dataset?.input;
     if (!what) return;
+    if (what === "device-use") {
+      if (e.type !== "change" || !["thermostat", "controller"].includes(el.value) || !this._draft) return;
+      this._draft.device_use = el.value;
+      this._draft.device_use_set = true;
+      this._normalizeCardSelection();
+      this._render();
+      return;
+    }
     if (what === "phone-name") {
       this._phoneName = el.value;
       const button = el.closest(".phone-setup")?.querySelector('[data-phone-action="start"]');
@@ -7686,7 +7786,8 @@ class PlumagePanel extends HTMLElement {
     if (row && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       const i = Number(row.dataset.i);
       e.preventDefault();
-      const to = i + (e.key === "ArrowUp" ? -1 : 1);
+      const indices = this._cardIndices();
+      const to = indices[indices.indexOf(i) + (e.key === "ArrowUp" ? -1 : 1)];
       if (this._move(i, to)) {
         this._render();
         this.shadowRoot.querySelector(`[data-act="select"][data-i="${to}"]`)?.focus();
@@ -7696,7 +7797,19 @@ class PlumagePanel extends HTMLElement {
 
   _move(from, to) {
     const list = this._draft.order;
-    if (from < 0 || to < 0 || from >= list.length || to >= list.length || from === to) return false;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= list.length || to >= list.length || from === to) return false;
+    if (!this._ownCardAvailable()) {
+      const indices = this._cardIndices();
+      if (!indices.includes(from) || !indices.includes(to)) return false;
+      const slot = this._place();
+      const entities = this._entities();
+      const [id] = entities.splice(indices.indexOf(from), 1);
+      entities.splice(indices.indexOf(to), 0, id);
+      list.splice(0, list.length, ...entities);
+      list.splice(Math.min(slot, list.length), 0, THERMO);
+      this._sel = list.indexOf(id);
+      return true;
+    }
     const [id] = list.splice(from, 1);
     list.splice(to, 0, id);
     if (this._sel === from) this._sel = to;
@@ -8069,6 +8182,9 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .cols.device-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .device-workspace>.card{min-width:0;max-width:none;width:100%;box-sizing:border-box}
 .device-workspace>.beacon-workspace{grid-column:1/-1}
+.device-use{display:flex;flex-direction:column;gap:10px;margin:18px 0;padding-bottom:18px;border-bottom:1px solid var(--fl-line)}
+.device-use .field{margin:0}
+.device-use select{width:100%;max-width:100%;box-sizing:border-box}
 .beacon-manager-workspace>.card{width:100%;min-width:0;box-sizing:border-box}
 .beacon-receiver-list{margin:12px 0 18px}
 .beacon-receiver-row{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(140px,1fr) minmax(100px,.7fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--fl-line);font-size:12px}

@@ -11,6 +11,12 @@ DOCS = "https://github.com/booyasatoshi/plumage/blob/main/docs/PLUMAGE.md"
 TOPIC_PREFIX = "nestlocal"
 
 CONF_SERIAL = "serial"
+# User-selected display use; never changes native heating/Heat Link settings.
+CONF_DEVICE_USE = "device_use"
+DEVICE_USE_UNASSIGNED = "unassigned"
+DEVICE_USE_THERMOSTAT = "thermostat"
+DEVICE_USE_CONTROLLER = "controller"
+DEVICE_USES = (DEVICE_USE_UNASSIGNED, DEVICE_USE_THERMOSTAT, DEVICE_USE_CONTROLLER)
 # Explicit controller visual pack selection; empty selects the native fallback.
 CONF_VISUAL_PACK = "visual_pack"
 # The devices the thermostat shows, a card each, in order.

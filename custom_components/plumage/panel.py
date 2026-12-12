@@ -26,12 +26,14 @@ from .config_flow import options_from, thermostats
 from .beacons import is_receiver, receiver_device
 from .beacon_service import is_beacon_manager
 from .beacon_actions import async_ring as async_ring_beacon
+from .device_use import DeviceUse, native_controls, show_own_card
 from .const import (
     CONF_ALARMS,
     CONF_ALERT_SOUND,
     CONF_CAMERAS,
     CONF_CARD_IDLE,
     CONF_DIM_OFF,
+    CONF_DEVICE_USE,
     CONF_ENTITIES,
     CONF_FACES,
     CONF_FAR,
@@ -57,6 +59,7 @@ from .const import (
     WEATHER_SENSOR_FIELDS,
     DOMAIN,
     DOMAINS,
+    DEVICE_USES,
     FAR_DARK,
     FAR_GLANCE,
     FAR_WAKE,
@@ -268,9 +271,10 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "default_name": device.name if device else None,
         "sw_version": device.sw_version if device else None,
         "climate": first("climate"),
-        "thermostat_picture": "@thermostat" if running and running.photo_preview() else None,
-        "thermostat_photo": running.photo_preview() if running else None,
+        "thermostat_picture": "@thermostat" if running and show_own_card(entry.options) and running.photo_preview() else None,
+        "thermostat_photo": running.photo_preview() if running and show_own_card(entry.options) else None,
         "thermostat_status": running.thermostat_status() if running else {},
+        "device_use": running.device_use.view() if running and getattr(running, "device_use", None) else DeviceUse(entry).view(),
         "update": next(
             (e.entity_id for e in own if e.domain == "update" and (e.unique_id or "").endswith("_unfr0zen")),
             first("update"),
@@ -290,13 +294,13 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "beacons": running.beacons.view() if running else None,
         # Whether it regulates from a room thermometer it's sent (nestlocal's
         # -external-temperature): only then does the room sensor do anything.
-        "room_sensor": regulates_from_a_sensor(hass, serial),
+        "room_sensor": native_controls(entry.options) and regulates_from_a_sensor(hass, serial),
         # The switch that turns that option on (and reboots the Nest), on a
         # build that has it.
-        "room_sensor_switch": option_switch(hass, serial),
+        "room_sensor_switch": option_switch(hass, serial) if native_controls(entry.options) else None,
         "needs": needs(
             entry.options.get(CONF_ENTITIES),
-            entry.options.get(CONF_SHOW_THERMOSTAT, True),
+            show_own_card(entry.options),
             FAR_GLANCE in presence(entry.options)[:2] and glance.customised(entry.options.get(CONF_GLANCE_SETTINGS)),
             cards.limits_level(entry.options.get(CONF_LIMITS)),
             wants_lock(entry.options),
@@ -431,6 +435,7 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
         "firmware_update": entry.runtime_data.firmware_update.view(),
         "privacy": entry.runtime_data.privacy.view(),
         "beacons": entry.runtime_data.beacons.view(),
+        "device_use": entry.runtime_data.device_use.view(),
     })
 
 
@@ -595,6 +600,8 @@ async def ws_visual_pack(hass: HomeAssistant, connection: websocket_api.ActiveCo
         vol.Required("entities"): [cv.entity_id],
         vol.Optional("names", default={}): {cv.entity_id: str},
         vol.Optional("climate"): vol.Any(None, cv.entity_id),
+        vol.Optional(CONF_DEVICE_USE): vol.In(DEVICE_USES),
+        vol.Optional(CONF_SHOW_THERMOSTAT): bool,
         vol.Optional(CONF_ALARMS, default={}): {cv.entity_id: dict},
         vol.Optional(CONF_CAMERAS, default={}): {cv.entity_id: dict},
         # Rooms on the dials (#26), unsaved, by climate.
@@ -622,6 +629,11 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "This receiver has no thermostat display.")
         return
     running = getattr(entry, "runtime_data", None) if entry and entry.state is ConfigEntryState.LOADED else None
+    preview_options = dict(entry.options) if entry else {}
+    if CONF_DEVICE_USE in msg:
+        preview_options[CONF_DEVICE_USE] = msg[CONF_DEVICE_USE]
+    preview_options[CONF_SHOW_THERMOSTAT] = msg.get(CONF_SHOW_THERMOSTAT, bool(msg.get("climate")))
+    own_visible = show_own_card(preview_options)
     shown = {}
     devices = [e for e in msg["entities"] if not faces.is_ours(e)]
     for entity_id in msg["entities"]:
@@ -659,7 +671,7 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     climate = get(msg["climate"]) if msg.get("climate") else None
     own_card = (
         cards.climate(climate, cards.limit_settings(msg[CONF_LIMITS]).get(OWN_LIMITS))
-        if climate is not None and climate.domain == "climate"
+        if own_visible and climate is not None and climate.domain == "climate"
         else None
     )
     if own_card is not None:
@@ -675,12 +687,12 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
             "cards": shown,
             # The Nest's own card, its ring between its limits.
             "thermostat": own_card,
-            "thermostat_picture": "@thermostat" if running and running.photo_preview() else None,
-            "thermostat_photo": running.photo_preview() if running else None,
+            "thermostat_picture": "@thermostat" if own_visible and running and running.photo_preview() else None,
+            "thermostat_photo": running.photo_preview() if own_visible and running else None,
             # The Nest's own card's rooms, as the Nest gets them (thermostat_rooms).
             "thermostat_rooms": cards.rooms(
                 cards.room_settings(msg[CONF_ROOMS]).get(OWN_LIMITS), get, hass.config.units.temperature_unit
-            ),
+            ) if own_visible else [],
         },
     )
 
@@ -717,6 +729,7 @@ def _face_preview(
         vol.Optional(CONF_CARD_IDLE): vol.All(int, vol.Range(min=5, max=600)),
         vol.Optional(CONF_DIM_OFF): bool,
         vol.Optional(CONF_SHOW_THERMOSTAT): bool,
+        vol.Optional(CONF_DEVICE_USE): vol.In(DEVICE_USES),
         vol.Optional(CONF_WEATHER): vol.Any(None, cv.entity_id),
         vol.Optional(CONF_WEATHER_SENSORS): {vol.In(WEATHER_SENSOR_FIELDS): cv.entity_id},
         vol.Optional(CONF_OUTDOOR): vol.Any(None, cv.entity_id),
@@ -838,6 +851,7 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
             CONF_CARD_IDLE: msg.get(CONF_CARD_IDLE) or entry.options.get(CONF_CARD_IDLE),
             # An older panel doesn't send it: kept.
             CONF_DIM_OFF: msg[CONF_DIM_OFF] if CONF_DIM_OFF in msg else entry.options.get(CONF_DIM_OFF, True),
+            CONF_DEVICE_USE: msg.get(CONF_DEVICE_USE, entry.options.get(CONF_DEVICE_USE)),
             CONF_SHOW_THERMOSTAT: (
                 msg[CONF_SHOW_THERMOSTAT]
                 if CONF_SHOW_THERMOSTAT in msg

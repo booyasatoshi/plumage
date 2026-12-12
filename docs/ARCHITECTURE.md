@@ -531,3 +531,20 @@ freshness and deduplicates requests, then admits the message only through its
 silent, low-priority transient display path. User input and native safety/edit
 states win; busy messages are discarded. No BLE identity, Person catalogue or
 RSSI-to-distance model is copied into firmware.
+
+## Explicit device use
+
+`device_use.py` centralizes effective card/feed/display policy. Missing legacy
+options preserve prior publication behavior; new config entries explicitly start
+unassigned. A controller's payload excludes the implicit native thermostat and
+its media and clamps effective wake behavior without erasing stored preferences.
+Feeds gate both watcher setup and queued room-temperature sends against the
+current explicit use. Native HVAC capabilities and commands remain independent.
+
+A capability-gated retained UI enum and stable per-intent request ID travel with
+the deck. Firmware persists the use before reporting it on `ui/device_use`.
+The consumer requires a fresh nonretained, schema-valid, matching request/use
+acknowledgement with bounded boot/revision provenance before reporting applied.
+Reconnect rotates the intent ID and republishes; old retained state is metadata.
+No native acting/heating-off, Heat Link or external-temperature-option command is
+issued by changing this display-use preference.
