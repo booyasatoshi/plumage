@@ -45,13 +45,42 @@ The sidebar previews the chosen cards and their current state. The browser
 preview and physical renderer use corresponding models in different code;
 a visual preview is not a hardware behavior check.
 
-### Thermostat role and schedules
+### Device use, native heating and schedules
 
-Hiding the thermostat card is a display choice. It does not, by itself, change
-HVAC mode or the thermostat's role. The firmware capability roster determines
-whether role or alternate heating-control switches are offered. Current Thaw
-suppresses controller features it does not implement rather than implying they
-can be enabled from the sidebar.
+In **Device → Device use**, choose **Thermostat** for a Nest used to operate its
+heating equipment, or **Home Assistant controller** for a coffee-table or wall
+controller. Select **Save** to apply the choice. Plumage does not choose from the
+hardware model, a missing native switch or whether the display is on its base.
+New entries start **Unassigned**; existing entries keep their previous behavior
+until you deliberately choose, with an unassigned prompt in the panel.
+
+Controller use removes the implicit own thermostat card, thermostat-only wake
+choice, heating setup and external room-temperature publications. Saved card
+position, show/hide preference, wake choice, room sensor and limits remain stored
+for switching back. Other HA climate cards can still be added as normal controls.
+Weather, sensors, phone/beacon reception, Person assignments and greetings remain
+available independently of the display's use.
+
+This choice controls Plumage and the Thaw display. It does **not** turn native
+heating off, change wiring, toggle the native Act as a thermostat/Heat Link
+options or rewrite the equipment configuration. A previously accepted external
+room reading expires using the native timeout/fallback; choosing Controller does
+not change that native option or invent an immediate new temperature.
+
+Thaw 1.11.0 persists the display use locally. In Controller mode, passive home
+and approach wake stay with Thaw even with no external cards or after an offline
+restart. The saved stock-dial preference is preserved, but does not hand a
+controller's idle screen back to the off-base message. Only the specific attach-
+to-base warning is suppressed when physical detachment is confirmed. Unknown
+attachment, genuine native faults, security prompts and explicit native settings
+retain their normal priority. No virtual attachment signal or power reading is
+created.
+
+The panel distinguishes the selected use from a fresh firmware acknowledgement.
+An old retained report or startup report is shown as last reported; it cannot
+confirm a new selection. Unsupported or unreachable firmware leaves the choice
+pending and does not claim that the base warning has been disabled. The reported
+native HVAC role remains separate from the user's selected display use.
 
 The schedule dashboard card ships in the same integration. It edits schedules
 reported by the thermostat's supported entities; it does not provide another

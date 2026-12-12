@@ -174,9 +174,14 @@ thermostat firmware. Notifications, the glance, timers, ring limits, schedule
 editing and other established upstream functions are retained.
 
 Thaw does not port Fledge's alternative heating-demand engine or its **Act as a
-thermostat** override. Capability reporting suppresses those controls. Hiding the
-thermostat card only changes the display; it does not switch HVAC off or infer
-a hardware role. Native thermostat operating modes and safety functions remain
+thermostat** override. Capability reporting suppresses those controls. The **Device use** choice explicitly selects **Thermostat** or **Home Assistant
+controller**. Controller use hides the implicit thermostat card, heating setup
+and HA room-temperature feed without changing native HVAC operation. On Thaw
+1.11.0 it keeps the controller home screen active while detached and suppresses
+only the known off-base attachment warning. The choice persists locally through
+network outages and restarts. Existing unassigned installations retain their
+settings until you choose; new installations start unassigned. Hiding a card or
+selecting an appearance never chooses a hardware role. Native thermostat operating modes and safety functions remain
 under the thermostat foundation.
 
 ## Controller themes and shared artwork

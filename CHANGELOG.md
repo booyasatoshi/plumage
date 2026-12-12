@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.15.0
+
+- Add explicit Thermostat or Home Assistant controller use, with new devices
+  unassigned and existing installations preserved until a deliberate choice.
+- Hide implicit thermostat/heating UI and stop HA room-temperature feeds for
+  controllers while retaining saved settings and native HVAC operation.
+- Send a durable display-use request to compatible Thaw firmware and distinguish
+  fresh matching acknowledgements from pending or historical reports.
+
 ## 1.14.0
 
 - Assign approved beacons to Home Assistant people, with an optional greeting name
