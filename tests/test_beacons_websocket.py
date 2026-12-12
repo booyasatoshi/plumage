@@ -55,7 +55,7 @@ panel = _load_panel()
 
 
 class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
-    async def test_controller_preview_never_reintroduces_native_thermostat(self):
+    async def test_old_role_choice_does_not_hide_own_thermostat_preview(self):
         for saved, draft in (("controller", None), ("thermostat", "controller"), ("thermostat", "unassigned")):
             with self.subTest(saved=saved, draft=draft):
                 entry = SimpleNamespace(data={}, options={"device_use": saved}, state=ConfigEntryState.NOT_LOADED)
@@ -65,12 +65,16 @@ class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
                 connection = SimpleNamespace(user=SimpleNamespace(is_admin=True), send_result=Mock(), send_error=Mock())
                 request = {"id": 89, "type": "plumage/preview", "entry_id": "nest", "entities": [],
                            "climate": "climate.native", **({"device_use": draft} if draft else {})}
-                panel.ws_preview(hass, connection, panel.ws_preview._ws_schema(request))
+                with patch.object(panel.cards, "climate", return_value={"kind": "climate", "id": "climate.native"}):
+                    panel.ws_preview(hass, connection, panel.ws_preview._ws_schema(request))
                 connection.send_error.assert_not_called()
                 result = connection.send_result.call_args.args[1]
-                self.assertIsNone(result["thermostat"])
-                self.assertIsNone(result["thermostat_photo"])
-                self.assertEqual(result["thermostat_rooms"], [])
+                self.assertEqual(result["thermostat"]["id"], "climate.native")
+                self.assertEqual(result["thermostat"]["artwork"], "thermostat")
+                connection.send_result.reset_mock()
+                request["show_thermostat"] = False
+                panel.ws_preview(hass, connection, panel.ws_preview._ws_schema(request))
+                self.assertIsNone(connection.send_result.call_args.args[1]["thermostat"])
 
     async def test_person_assignment_saves_globally_without_radio_or_tracker_actions(self):
         manager = SimpleNamespace(async_set_beacon_person=AsyncMock())

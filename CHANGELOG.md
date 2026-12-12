@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16.0
+
+- Remove exclusive Device use choices and restore thermostat cards, heating setup,
+  wake choices, room photographs and room-temperature feeds alongside HA cards.
+  Previous saved choices cannot gate capabilities; explicit preferences remain.
+- Show independently reported attachment, wire, equipment and power evidence with
+  sources and unknown reasons, without inferring connected HVAC from the base.
+- Restore MAC lookup through matching router device-registry connections.
+- Move Unsaved changes, Revert and Save above every scrolling editor page while
+  retaining the existing draft, picker and first-click save lifecycle.
+
 ## 1.15.0
 
 - Add explicit Thermostat or Home Assistant controller use, with new devices

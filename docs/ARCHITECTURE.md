@@ -532,19 +532,22 @@ silent, low-priority transient display path. User input and native safety/edit
 states win; busy messages are discarded. No BLE identity, Person catalogue or
 RSSI-to-distance model is copied into firmware.
 
-## Explicit device use
+## Independent display and hardware facts
 
-`device_use.py` centralizes effective card/feed/display policy. Missing legacy
-options preserve prior publication behavior; new config entries explicitly start
-unassigned. A controller's payload excludes the implicit native thermostat and
-its media and clamps effective wake behavior without erasing stored preferences.
-Feeds gate both watcher setup and queued room-temperature sends against the
-current explicit use. Native HVAC capabilities and commands remain independent.
+`display_policy.py` applies only the explicit own-card show/hide preference.
+Legacy `device_use` options are ignored, never sent to firmware, and removed on
+the next ordinary save. Cards, native HVAC UI, wake choices, photographs and
+external-room feeds retain their existing preferences and native capabilities.
+There is no role-intent acknowledgement or startup setup question.
 
-A capability-gated retained UI enum and stable per-intent request ID travel with
-the deck. Firmware persists the use before reporting it on `ui/device_use`.
-The consumer requires a fresh nonretained, schema-valid, matching request/use
-acknowledgement with bounded boot/revision provenance before reporting applied.
-Reconnect rotates the intent ID and republishes; old retained state is metadata.
-No native acting/heating-off, Heat Link or external-temperature-option command is
-issued by changing this display-use preference.
+The native state consumer preserves independent `backplate_attached`,
+`hvac_wiring_detected`, `equipment_type`, `backplate_input_voltage`, `usb_power`
+and `hardware_evidence` reports. Device displays values with their source and
+reason without turning attachment or equipment configuration into power proof.
+The status websocket refreshes these observations without changing options.
+Physical sensors remain firmware-owned MQTT entities with stable identities.
+
+The top save-bar slot is outside the scroll container. Draft-only updates insert
+or update its existing buttons without replacing a picker, pressed target or
+editor content. Full renders retain content scroll and focus using the existing
+interaction guards.

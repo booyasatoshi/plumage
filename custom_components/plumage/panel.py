@@ -19,6 +19,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from . import artwork, cards, configuration_chime, faces, focus, glance
@@ -26,7 +27,7 @@ from .config_flow import options_from, thermostats
 from .beacons import is_receiver, receiver_device
 from .beacon_service import is_beacon_manager
 from .beacon_actions import async_ring as async_ring_beacon
-from .device_use import DeviceUse, native_controls, show_own_card
+from .display_policy import show_own_card
 from .const import (
     CONF_ALARMS,
     CONF_ALERT_SOUND,
@@ -166,14 +167,33 @@ def async_hide(hass: HomeAssistant, leaving: ConfigEntry) -> None:
             frontend.remove_extra_js_url(hass, url)
 
 
+def _hardware_details(running: Any) -> dict[str, Any]:
+    """Keep distinct hardware facts and their reported sources together."""
+    state = getattr(running, "device_state", {}) if running else {}
+    return {key: state[key] for key in (
+        "backplate_attached", "hvac_wiring_detected", "equipment_type", "usb_power",
+        "backplate_input_voltage", "hardware_evidence",
+    ) if key in state}
+
+
+def _mac_address(value: Any) -> str | None:
+    """Accept a reported six-byte MAC, never a missing-state placeholder."""
+    if not isinstance(value, str):
+        return None
+    compact = value.replace(":", "").replace("-", "").lower()
+    if compact in ("000000000000", "ffffffffffff") or len(compact) != 12 or not all(character in "0123456789abcdef" for character in compact):
+        return None
+    return ":".join(compact[index:index + 2] for index in range(0, 12, 2))
+
+
 def _device_details(hass: HomeAssistant, device: Any, own: list[Any], running: Any) -> dict[str, Any]:
     """Use reported device metadata without inferring physical sensor pairings."""
     reported = getattr(running, "device_state", {}) if running else {}
     received = bool(running and getattr(running, "device_state_received", False))
     address = reported.get("local_ip") or reported.get("ip_address")
-    mac = reported.get("mac_address") or reported.get("mac")
+    mac = _mac_address(reported.get("mac_address")) or _mac_address(reported.get("mac"))
     if device and not mac:
-        mac = next((value for kind, value in device.connections if kind == "mac"), None)
+        mac = next((_mac_address(value) for kind, value in device.connections if kind == dr.CONNECTION_NETWORK_MAC and _mac_address(value)), None)
     for entity in own:
         state = hass.states.get(entity.entity_id)
         if state is None:
@@ -181,7 +201,7 @@ def _device_details(hass: HomeAssistant, device: Any, own: list[Any], running: A
         if not address and (entity.unique_id or "").endswith(("_local_ip", "_ip_address")):
             if state.state not in ("unknown", "unavailable", ""):
                 address = state.state
-        mac = mac or state.attributes.get("mac_address") or state.attributes.get("mac")
+        mac = mac or _mac_address(state.attributes.get("mac_address")) or _mac_address(state.attributes.get("mac"))
     # Router integrations may know network identity before thermostat discovery does.
     serial = device.serial_number if device else None
     for tracker in hass.states.async_all("device_tracker"):
@@ -190,13 +210,14 @@ def _device_details(hass: HomeAssistant, device: Any, own: list[Any], running: A
         tracker_ip = attributes.get("ip") or attributes.get("ip_address")
         if (address and tracker_ip == address) or (serial and host and str(host).upper() == str(serial).upper()):
             address = address or tracker_ip
-            mac = mac or attributes.get("mac") or attributes.get("mac_address")
+            mac = mac or _mac_address(attributes.get("mac")) or _mac_address(attributes.get("mac_address"))
+            # Network trackers often keep their MAC only in the device registry.
+            tracker_entry = er.async_get(hass).async_get(tracker.entity_id)
+            tracker_device = dr.async_get(hass).async_get(tracker_entry.device_id) if tracker_entry and tracker_entry.device_id else None
+            if tracker_device:
+                mac = mac or next((_mac_address(value) for kind, value in tracker_device.connections if kind == dr.CONNECTION_NETWORK_MAC and _mac_address(value)), None)
             if address and mac:
                 break
-    if isinstance(mac, str):
-        compact = mac.replace(":", "").replace("-", "").lower()
-        if len(compact) == 12 and all(c in "0123456789abcdef" for c in compact):
-            mac = ":".join(compact[i:i + 2] for i in range(0, 12, 2))
     choices = reported.get("paired_sensors")
     sensors = [
         {"id": str(choice["id"]), "name": str(choice.get("label") or choice["id"]),
@@ -208,6 +229,7 @@ def _device_details(hass: HomeAssistant, device: Any, own: list[Any], running: A
     return {
         "ip_address": address,
         "mac_address": mac,
+        "hardware": _hardware_details(running),
         "paired_sensors": sensors,
         "paired_sensors_reported": received and (capable or isinstance(choices, list)),
         "temperature_source": reported.get("temperature_source"),
@@ -274,7 +296,6 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "thermostat_picture": "@thermostat" if running and show_own_card(entry.options) and running.photo_preview() else None,
         "thermostat_photo": running.photo_preview() if running and show_own_card(entry.options) else None,
         "thermostat_status": running.thermostat_status() if running else {},
-        "device_use": running.device_use.view() if running and getattr(running, "device_use", None) else DeviceUse(entry).view(),
         "update": next(
             (e.entity_id for e in own if e.domain == "update" and (e.unique_id or "").endswith("_unfr0zen")),
             first("update"),
@@ -294,10 +315,10 @@ def _thermostat(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         "beacons": running.beacons.view() if running else None,
         # Whether it regulates from a room thermometer it's sent (nestlocal's
         # -external-temperature): only then does the room sensor do anything.
-        "room_sensor": native_controls(entry.options) and regulates_from_a_sensor(hass, serial),
+        "room_sensor": regulates_from_a_sensor(hass, serial),
         # The switch that turns that option on (and reboots the Nest), on a
         # build that has it.
-        "room_sensor_switch": option_switch(hass, serial) if native_controls(entry.options) else None,
+        "room_sensor_switch": option_switch(hass, serial),
         "needs": needs(
             entry.options.get(CONF_ENTITIES),
             show_own_card(entry.options),
@@ -431,11 +452,11 @@ def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     connection.send_result(msg["id"], {
         **lifecycle,
         **entry.runtime_data.thermostat_status(),
+        "hardware": _hardware_details(entry.runtime_data),
         "visual_packs": entry.runtime_data.visual_packs.view(),
         "firmware_update": entry.runtime_data.firmware_update.view(),
         "privacy": entry.runtime_data.privacy.view(),
         "beacons": entry.runtime_data.beacons.view(),
-        "device_use": entry.runtime_data.device_use.view(),
     })
 
 
@@ -630,8 +651,6 @@ def ws_preview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
         return
     running = getattr(entry, "runtime_data", None) if entry and entry.state is ConfigEntryState.LOADED else None
     preview_options = dict(entry.options) if entry else {}
-    if CONF_DEVICE_USE in msg:
-        preview_options[CONF_DEVICE_USE] = msg[CONF_DEVICE_USE]
     preview_options[CONF_SHOW_THERMOSTAT] = msg.get(CONF_SHOW_THERMOSTAT, bool(msg.get("climate")))
     own_visible = show_own_card(preview_options)
     shown = {}
@@ -851,7 +870,6 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
             CONF_CARD_IDLE: msg.get(CONF_CARD_IDLE) or entry.options.get(CONF_CARD_IDLE),
             # An older panel doesn't send it: kept.
             CONF_DIM_OFF: msg[CONF_DIM_OFF] if CONF_DIM_OFF in msg else entry.options.get(CONF_DIM_OFF, True),
-            CONF_DEVICE_USE: msg.get(CONF_DEVICE_USE, entry.options.get(CONF_DEVICE_USE)),
             CONF_SHOW_THERMOSTAT: (
                 msg[CONF_SHOW_THERMOSTAT]
                 if CONF_SHOW_THERMOSTAT in msg
