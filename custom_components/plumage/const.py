@@ -11,7 +11,7 @@ DOCS = "https://github.com/booyasatoshi/plumage/blob/main/docs/PLUMAGE.md"
 TOPIC_PREFIX = "nestlocal"
 
 CONF_SERIAL = "serial"
-# User-selected display use; never changes native heating/Heat Link settings.
+# Accepted only from older panel websocket clients; no longer gates behavior.
 CONF_DEVICE_USE = "device_use"
 DEVICE_USE_UNASSIGNED = "unassigned"
 DEVICE_USE_THERMOSTAT = "thermostat"

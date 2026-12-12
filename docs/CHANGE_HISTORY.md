@@ -6,6 +6,16 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Controller and diagnostic corrections 1.16.0
+
+The exclusive Device use selector and its card/feed gates are removed. Existing
+choices become inert without changing explicit show/hide, ordering, wake,
+source, limits or other preferences. Hardware facts are displayed independently
+with qualified source details. Device MAC lookup includes a matched router
+tracker's device-registry connection. Save and Revert are prominent above every
+scrolling editor page. Native HVAC configuration, beacons, person assignments,
+greetings and external appearance packs retain their existing behavior.
+
 ## Explicit device use 1.15.0
 
 Plumage separates a deliberately selected Thermostat/HA controller use from the

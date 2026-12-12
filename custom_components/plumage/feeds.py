@@ -25,7 +25,6 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 
 from .config_flow import thermostats
-from .device_use import native_controls, effective_use
 from .const import (
     CONF_OUTDOOR,
     CONF_ROOM_SENSOR,
@@ -205,8 +204,6 @@ class Feeds:
         self.weather_sensors: dict[str, str] = dict(options.get(CONF_WEATHER_SENSORS) or {})
         self.thermometer: str | None = options.get(CONF_OUTDOOR)
         self.room: str | None = options.get(CONF_ROOM_SENSOR)
-        self.device_use = effective_use(options)
-        self.room_enabled = native_controls(options)
         self._unsubscribe: list[Any] = []
         # What was last sent, so a state change that moves nothing sends nothing.
         self._sent: dict[str, str] = {}
@@ -228,7 +225,7 @@ class Feeds:
             self._unsubscribe.append(async_track_state_change_event(self.hass, watched, self._outside_changed))
             self._unsubscribe.append(async_track_time_interval(self.hass, self._every_quarter, WEATHER_EVERY))
             self.hass.async_create_task(self.async_send_weather())
-        if self.room and self.room_enabled:
+        if self.room:
             self._unsubscribe.append(async_track_state_change_event(self.hass, [self.room], self._room_changed))
             self._unsubscribe.append(async_track_time_interval(self.hass, self._room_again, ROOM_EVERY))
             await self.async_send_room()
@@ -391,8 +388,7 @@ class Feeds:
     async def async_send_room(self, always: bool = False) -> None:
         """The room's reading, if the Nest can regulate from it; else a
         repair saying how it can. Nothing while it isn't a thermostat."""
-        allowed = native_controls(self.entry.options) if self.entry is not None else self.room_enabled
-        if not allowed or not acts_as_thermostat(self.hass, self.serial):
+        if not acts_as_thermostat(self.hass, self.serial):
             ir.async_delete_issue(self.hass, DOMAIN, self.issue)
             return
         if not regulates_from_a_sensor(self.hass, self.serial):

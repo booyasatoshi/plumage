@@ -47,7 +47,7 @@ from homeassistant.util import dt as dt_util
 
 from . import art, artwork, cards, faces, focus, glance, panel, schedule, virtual_ids
 from .config_flow import thermostats
-from .device_use import DeviceUse, apply_display_use, effective_use, show_own_card
+from .display_policy import show_own_card
 from .const import (
     ALARM_RESULT_TOPIC,
     ALERT_TOPIC,
@@ -308,7 +308,6 @@ async def _reload(hass: HomeAssistant, entry: PlumageConfigEntry) -> None:
         and entry.options.get(CONF_WEATHER_SENSORS, {}) == thermostat.feeds.weather_sensors
         and entry.options.get(CONF_OUTDOOR) == thermostat.feeds.thermometer
         and entry.options.get(CONF_ROOM_SENSOR) == thermostat.feeds.room
-        and effective_use(entry.options) == thermostat.feeds.device_use
     ):
         await thermostat.async_wake_changed()
         return
@@ -388,7 +387,6 @@ class Thermostat:
         self.version = ""
         self.device_state: dict[str, Any] = {}
         self.device_state_received = False
-        self.device_use = DeviceUse(entry)
         # Called as what it wakes to changes (the Wake to select).
         self.wake_listeners: list[Any] = []
         # The notifications shown and not yet answered, by tag, until when an
@@ -456,7 +454,6 @@ class Thermostat:
         await self.firmware_update.async_start()
         await self.privacy.async_start()
         await self.beacons.async_start()
-        await self.device_use.async_start(self.hass, self.serial)
         self._unsubscribe.append(await mqtt.async_subscribe(self.hass, self.capabilities_topic, self._capabilities))
         self._unsubscribe.append(
             await mqtt.async_subscribe(self.hass, f"{TOPIC_PREFIX}/{self.serial}/state", self._device_state)
@@ -528,7 +525,6 @@ class Thermostat:
         self.firmware_update.connected(connected)
         self.privacy.connected(connected)
         self.beacons.connected(connected)
-        self.device_use.connected(connected)
         if connected:
             self.hass.async_create_task(self._republish())
 
@@ -752,6 +748,8 @@ class Thermostat:
             key: state[key] for key in (
                 "local_ip", "ip_address", "mac_address", "mac", "paired_sensors",
                 "paired_sensor", "temperature_source",
+                "backplate_attached", "hvac_wiring_detected", "equipment_type", "usb_power",
+                "backplate_input_voltage", "hardware_evidence",
                 "mode", "action", "fan_running", "emer_heat_enable", "emergency_heat",
             ) if key in state
         }
@@ -772,7 +770,6 @@ class Thermostat:
             self.visual_packs.configure(capabilities)
             self.privacy.configure(capabilities)
             self.beacons.configure(capabilities)
-            self.device_use.configure(capabilities)
             self.hass.async_create_task(configuration_chime.capabilities_received(self.hass, self.entry, self.serial, capabilities))
             # Feature flags share the roster with theme descriptions and other
             # metadata. A richer roster must not discard its supported flags.
@@ -781,7 +778,6 @@ class Thermostat:
             self.visual_packs.configure(None)
             self.privacy.configure(None)
             self.beacons.configure(None)
-            self.device_use.configure(None)
         if capabilities != self.capabilities:
             self.capabilities = capabilities
             for listener in list(self.capability_listeners):
@@ -998,7 +994,6 @@ class Thermostat:
         self.firmware_update.stop()
         self.privacy.stop()
         self.beacons.stop()
-        self.device_use.stop()
         self.focus_feed.async_stop()
         if self.busy_watch is not None:
             self.busy_watch.async_stop()
@@ -1038,7 +1033,6 @@ class Thermostat:
             and options.get(CONF_WEATHER_SENSORS, {}) == self.feeds.weather_sensors
             and options.get(CONF_OUTDOOR) == self.feeds.thermometer
             and options.get(CONF_ROOM_SENSOR) == self.feeds.room
-            and effective_use(options) == self.feeds.device_use
         )
 
     async def _publish(self) -> None:
@@ -1117,8 +1111,6 @@ class Thermostat:
         if FAR_GLANCE in (far, near):
             shown["glance"], night = self.glance_for(options.get(CONF_GLANCE_SETTINGS))
             _pictured(shown["glance"], "battery:glance")
-        apply_display_use(shown, options)
-        self.device_use.decorate(shown, options)
         if night != self.night:
             self.night = night
             for listener in list(self.night_listeners):
