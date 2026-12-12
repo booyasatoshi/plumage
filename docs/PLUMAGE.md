@@ -806,3 +806,52 @@ bond store and encrypted-read heart-rate GATT service. It does not implement a
 new pairing protocol. Ordinary iOS iBeacon transmitter apps are not a substitute:
 [Apple documents foreground operation for iBeacon advertising](https://developer.apple.com/documentation/corelocation/turning-an-ios-device-into-an-ibeacon-device).
 AirTag stable-identity work remains separate and is not enabled by this feature.
+
+## Person assignment and proximity greetings
+
+1. Open **Bluetooth beacons**, then expand an approved beacon's row.
+2. In **Person and greetings**, select the Home Assistant **Person** who carries
+   it. The default greeting uses that person's current display name; an optional
+   greeting name lets you use a shorter name such as Virgil.
+3. Enable proximity greetings, choose the estimated distance (one metre by
+   default), and select **Save assignment**. This saves independently of card
+   settings. Unassigned beacons and disabled greetings send no greeting commands.
+4. Review each Nest's readiness. A phone needs a usable distance calibration for
+   that particular Nest and its signal profile. Use the existing distance
+   calibration controls at a measured distance. A Google Wifi calibration does
+   not apply to a Nest. You do not pair, approve or assign the tag again on each
+   receiver.
+
+Use an HA Person to represent a user; the association does not require GPS or
+home/away tracking, and it does not require that person's HA state to be Home.
+If necessary, create the person in HA's **Settings → People**. Plumage does not
+list authentication accounts or request account credentials. Removing a person
+stops their greetings until you select another valid person. Removing an
+assignment or beacon stops its greetings without recreating its HA device.
+
+Thaw 1.10.0 advertises a generic greeting capability. Only the Nest that has
+fresh qualifying observations can receive the greeting. Google Wifi sightings,
+restored history, an old distance estimate and an uncalibrated phone RSSI cannot
+trigger another receiver. Standard iBeacons can use their valid transmitted
+reference for a rough estimate; a matching user calibration takes precedence.
+RSSI-derived metres are approximate and can vary with walls, orientation and
+obstructions. The threshold is a convenience trigger, not precise positioning.
+
+A qualifying approach needs three seconds of fresh nearby observations. A
+person is greeted at most once every five minutes at the same Nest, even if
+several assigned beacons are heard. To rearm, actual observations must remain
+beyond 1.5 times the selected distance for five seconds. Silence or receiver
+outage alone does not count as departure; sleeping phones may advertise less
+often. Current-session evidence is required after reload, while cooldown and
+arrival bookkeeping survive restarts.
+
+The greeting lasts at most four seconds and is silent. HA's configured local
+time selects morning (05:00–11:59), afternoon (12:00–16:59) or evening. Touching
+or turning the Nest dismisses it. Active controls, settings, security prompts and
+important alerts take priority; busy requests are dropped rather than queued.
+The UI reports a greeting request, not a guarantee that the screen displayed it.
+Expired, duplicated and retained greeting commands cannot replay later.
+
+Assignments and identity keys stay in HA. A greeting sends only short-lived text
+to the selected Nest through your existing MQTT broker; it adds no firmware
+artwork, theme package, cloud lookup or additional HA integration.

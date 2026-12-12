@@ -131,6 +131,14 @@ and a sleeping phone may advertise irregularly. Setup reports those limits rathe
 than treating pairing or an old observation as current presence.
 See [iPhone enrollment](docs/PLUMAGE.md#iphones-with-private-bluetooth-identity).
 
+Approved beacons can be assigned to a Home Assistant **Person** in their row's
+**Person and greetings** settings. Enable proximity greetings to show a brief
+“Good morning Virgil”, “Good afternoon Virgil” or “Good evening Virgil” on a
+compatible Nest when that Nest observes the assigned beacon nearby. The default
+is an estimated one metre, with a short dwell and a cooldown to avoid repeated
+greetings. Assignment is shared; distance calibration remains specific to each
+receiver. See [proximity greetings](docs/PLUMAGE.md#person-assignment-and-proximity-greetings).
+
 You can explicitly record a known-distance RSSI calibration for rough distance
 estimates, including a Find My broadcast, on a particular receiver. The saved
 reference applies to that same address, address type and receiver RSSI profile;

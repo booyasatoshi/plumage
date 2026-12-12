@@ -35,6 +35,7 @@ from .beacon_calibration import Calibrations, WINDOW_SECONDS
 from .beacon_service import shared_entry
 from .private_ble_identity import PrivatePhones, valid_phone_id
 from .phone_enrollment import PhoneEnrollment
+from .beacon_greetings import BeaconGreetings
 
 _LOGGER = logging.getLogger(__name__)
 _KEY = f"{DOMAIN}_beacons"
@@ -184,6 +185,7 @@ class BeaconManager:
         self.service_entry = None
         self.phones = PrivatePhones(hass)
         self.phone_enrollment = PhoneEnrollment(self)
+        self.greetings = BeaconGreetings(self)
 
     def owner_entry(self):
         entry = self.service_entry or shared_entry(self.hass)
@@ -197,10 +199,12 @@ class BeaconManager:
         rings = {row["key"]: row["ring"] for row in catalogue}
         return {"candidates": [row for row in catalogue if row["picker_visible"]],
                 "private_identity": self.phones.view(),
+                "greetings": self.greetings.metadata(),
                 "advanced_candidates": advanced, "hidden_candidate_count": len(advanced),
                 "approved": [{"key": key, **value, "ha_devices": self.approved_devices(key),
                               "telemetry": self.telemetry(key), "calibration": self.calibration(key),
                               "private_identity": self.phones.view(value["phone_id"]) if value.get("kind") == "private_ble" else None,
+                              "person_assignment": self.greetings.assignment_view(key),
                               "ring": rings[key] if key in rings else describe_ring(self, key)}
                              for key, value in self.approved.items()]}
 
@@ -229,6 +233,7 @@ class BeaconManager:
             if isinstance(saved, dict):
                 self.observations.load(saved.get("observations"), self.approved, time.time())
                 self.calibrations.load(saved.get("calibrations"), self.approved, time.time())
+                self.greetings.load(saved.get("greetings"), self.approved, time.time())
             await self.phones.async_load(self.approved)
             self._sync_phone_calibrations()
             try:
@@ -249,7 +254,12 @@ class BeaconManager:
 
     def _data_to_save(self):
         return {"approved": self.approved, "observations": self.observations.serialize(self.approved),
-                "calibrations": self.calibrations.serialize(self.approved)}
+                "calibrations": self.calibrations.serialize(self.approved), "greetings": self.greetings.serialize()}
+
+    async def async_set_beacon_person(self, key, person_entity_id, *, greeting_enabled=False, proximity_m=1.0, greeting_name=""):
+        async with self._enrollment_lock:
+            return await self.greetings.async_assign(key, person_entity_id, greeting_enabled=greeting_enabled,
+                                                      proximity_m=proximity_m, greeting_name=greeting_name)
 
     @callback
     def _save_observations(self, _now):
@@ -519,6 +529,9 @@ class BeaconManager:
         if key in self.ignored:
             return
         self._trim()
+
+        if key in self.approved:
+            self.greetings.observe(key, receiver, observation, observed_mono, distance(beacon))
         candidate = self.candidates.setdefault(key, {
             "key": key, "kind": kind, "type_label": label, "identity": identity,
             "name": advertised_name, "sources": {}, "first_seen": seen, "_format_seen": {},
@@ -661,6 +674,7 @@ class BeaconManager:
                 for device in devices]
 
     async def async_forget(self, key):
+        self.greetings.forget(key)
         if self.approved.get(key, {}).get("kind") == "private_ble":
             await self.phones.async_forget(self.approved[key]["phone_id"])
         self.approved.pop(key, None)
@@ -746,6 +760,7 @@ class BeaconManager:
                 "ha_devices": self.approved_devices(key) if key in self.approved else self.ha_devices(candidate["identity"]) if candidate["identity"] else [],
                 "telemetry": self.telemetry(key) if key in self.approved else None,
                 "private_identity": self.phones.view(candidate["key"].split(":", 1)[1]) if candidate["kind"] == "private_ble" else None,
+                "person_assignment": self.greetings.assignment_view(key) if key in self.approved else None,
                 "ring": ring,
             })
         # Name/scan-response packets from an already represented iBeacon address
@@ -791,6 +806,7 @@ class Beacons:
         self._unsubscribe = []
         self._state_timeout = None
         self._generation = uuid4().hex
+        self.greeting_supported = False
 
     async def async_start(self):
         await self.manager.async_load()
@@ -823,6 +839,11 @@ class Beacons:
 
     @callback
     def configure(self, capabilities):
+        greeting = (capabilities or {}).get("greeting")
+        self.greeting_supported = bool(not self.generic and isinstance(greeting, dict)
+            and type(greeting.get("schema")) is int and greeting["schema"] == 1 and greeting.get("command") == "greeting"
+            and type(greeting.get("max_text_chars")) is int and greeting["max_text_chars"] >= 80
+            and type(greeting.get("max_ttl_ms")) is int and greeting["max_ttl_ms"] >= 8000)
         capability = (capabilities or {}).get("ble_beacons")
         self.supported = bool(isinstance(capability, dict) and type(capability.get("schema")) is int
                               and capability["schema"] == 1 and capability.get("advertisement_only") is True
@@ -1086,6 +1107,7 @@ class Beacons:
         return {
             **self.state, "supported": self.supported,
             "source": self.source, "source_id": self.source_id, "rssi_source": self.rssi_source,
+            "greeting_supported": self.greeting_supported,
             "area_id": self.area_id, "coverage": self.operating, "scanner_registered": self._scanner is not None,
             "can_command": self.can_command,
             "backend_error": self.manager.backend_error or self.manager.compat.error or self._scanner_error
