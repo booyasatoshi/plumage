@@ -2659,6 +2659,7 @@ class PlumagePanel extends HTMLElement {
     this._beaconNotices = new Map();
     this._beaconAddResults = new Map();
     this._beaconCalibrationInputs = new Map();
+    this._beaconPersonInputs = new Map();
     this._beaconStatusAt = new Map();
     this._beaconSelected = null;
     this._beaconReceiver = null;
@@ -5807,6 +5808,7 @@ class PlumagePanel extends HTMLElement {
     const approvedKeys = new Set(approved.map((candidate) => candidate.key));
     const approvedRows = approved.map((candidate) => {
       const saved = { sources: [], ...candidate, ...(candidatesByKey.get(candidate.key) || {}), approved: true };
+      if (candidate.person_assignment) saved.person_assignment = candidate.person_assignment;
       saved.kind ||= saved.identity ? "ibeacon" : "broadcast";
       saved.type_label ||= saved.kind === "ibeacon" ? "iBeacon" : "Observed Bluetooth broadcast";
       return saved;
@@ -5838,8 +5840,10 @@ class PlumagePanel extends HTMLElement {
       const ringReason = phone && candidate.ring?.reason === "no_ha_ring_action" ? "No Home Assistant ring control is configured for this phone."
         : ringReasons[candidate.ring?.reason] || "Tag sound requires an available, supported Home Assistant tag-ring action.";
       const ring = `${candidate.ring?.supported === true ? action("ring", "Make tag ring", candidate.key, candidate.ring.available === true) : ""}${candidate.ring?.available !== true ? `<span class="muted small">${esc(ringReason)}</span>` : ""}`;
-      return `<div class="beacon-pick-item"><div class="beacon-pick-main"><button class="beacon-pick-row${selected ? " selected" : ""}" data-act="beacon-select" data-key="${esc(candidate.key)}" aria-expanded="${selected}"><span class="beacon-pick-name"><strong>${esc(title)}</strong><small>${esc(summary.kind)} · ${esc(summary.shortId)}</small></span>${cell("Last seen", summary.seen)}${cell("Strongest receiver", summary.receiver)}${cell("RSSI", summary.rssi)}${cell("Distance estimate", summary.distance, "", summary.distanceReceiver)}<ha-icon icon="mdi:chevron-${selected ? "up" : "down"}"></ha-icon></button>${!candidate.approved ? `<div class="beacon-pick-actions">${approve}</div>` : ""}</div>
-        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity && !phone ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}${phone ? this._phoneIdentityDetails(candidate) : ""}${candidate.approved ? this._beaconCalibration(candidate, snapshotAge, snapshotStale) : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : action("ignore", "Ignore for now", candidate.key)}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
+      const assignment = candidate.person_assignment;
+      const person = assignment?.person_entity_id ? `<small class="beacon-person-summary">${esc(assignment.person_name || assignment.person_entity_id)} · Greetings ${assignment.greeting_enabled ? "enabled" : "off"}</small>` : "";
+      return `<div class="beacon-pick-item"><div class="beacon-pick-main"><button class="beacon-pick-row${selected ? " selected" : ""}" data-act="beacon-select" data-key="${esc(candidate.key)}" aria-expanded="${selected}"><span class="beacon-pick-name"><strong>${esc(title)}</strong><small>${esc(summary.kind)} · ${esc(summary.shortId)}</small>${person}</span>${cell("Last seen", summary.seen)}${cell("Strongest receiver", summary.receiver)}${cell("RSSI", summary.rssi)}${cell("Distance estimate", summary.distance, "", summary.distanceReceiver)}<ha-icon icon="mdi:chevron-${selected ? "up" : "down"}"></ha-icon></button>${!candidate.approved ? `<div class="beacon-pick-actions">${approve}</div>` : ""}</div>
+        ${selected ? `<div class="beacon-pick-detail"><div class="beacon-heading"><strong>${esc(title)}</strong><span class="chip">${esc(candidate.approved ? "Approved" : "Not approved")}</span></div><p class="small">${esc(telemetry.status)}</p>${telemetry.html}<div class="kv"><span>Distance estimate</span><span>${esc(summary.distance)}</span></div>${summary.distanceReason ? `<p class="muted small">${esc(summary.distanceReason)}</p>` : ""}<p class="sub mono">${esc(details)}</p>${companies ? `<p class="muted small">Advertised format owner: ${esc(companies)}. This is not proof of the hardware vendor.</p>` : ""}${!identity && !phone ? '<p class="muted small">This follows one advertised address. Rotating addresses may stop matching; it does not identify or follow a physical AirTag.</p>' : ""}${phone ? this._phoneIdentityDetails(candidate) : ""}${candidate.approved ? this._beaconPersonSettings(candidate, snapshotAge, snapshotStale) + this._beaconCalibration(candidate, snapshotAge, snapshotStale) : ""}<div class="actions">${homeAssistant}${candidate.approved ? action("forget", identity ? "Stop forwarding" : "Stop monitoring", candidate.key) : action("ignore", "Ignore for now", candidate.key)}</div><div class="beacon-ring">${ring}</div></div>` : ""}</div>`;
     };
     const recognized = nearby.filter(isTag);
     const other = [...nearby.filter((candidate) => !isTag(candidate)), ...advanced.filter((candidate) => !approvedKeys.has(candidate.key))];
@@ -5932,6 +5936,134 @@ class PlumagePanel extends HTMLElement {
         : candidate.approved ? "Record calibration below to enable a rough distance estimate."
         : "Add this tag to Home Assistant, then record a known-distance calibration.",
     };
+  }
+
+  _beaconPersonChoice(candidate) {
+    const metadata = this._current?.beacons?.greetings;
+    const available = !!candidate.person_assignment && Array.isArray(metadata?.persons);
+    const persons = available ? metadata.persons.filter((person) => typeof person.entity_id === "string"
+      && /^person\.[a-z0-9_]+$/.test(person.entity_id)).sort((a, b) => (a.name || a.entity_id).localeCompare(b.name || b.entity_id)) : [];
+    const assignment = candidate.person_assignment || {};
+    const saved = { person_entity_id: assignment.person_entity_id || null,
+      greeting_name: assignment.greeting_name || "", greeting_enabled: assignment.greeting_enabled === true,
+      proximity_m: Number.isFinite(assignment.proximity_m) ? assignment.proximity_m : 1 };
+    const inputKey = `${this._current?.entry_id}|${candidate.key}`;
+    const values = { ...saved, ...(this._beaconPersonInputs.get(inputKey) || {}) };
+    const person = persons.find((item) => item.entity_id === values.person_entity_id);
+    const minimum = Number.isFinite(metadata?.threshold_min_m) ? metadata.threshold_min_m : 0.25;
+    const maximum = Number.isFinite(metadata?.threshold_max_m) ? metadata.threshold_max_m : 3;
+    const proximity = Number(values.proximity_m);
+    const valid = !values.person_entity_id || !!person && values.greeting_name.trim().length <= 40
+      && Number.isFinite(proximity) && proximity >= minimum && proximity <= maximum;
+    const payload = values.person_entity_id ? { person_entity_id: values.person_entity_id,
+      greeting_name: values.greeting_name.trim(), greeting_enabled: values.greeting_enabled === true, proximity_m: proximity }
+      : { person_entity_id: null, greeting_name: "", greeting_enabled: false, proximity_m: 1 };
+    const dirty = Object.keys(payload).some((key) => payload[key] !== saved[key]);
+    return { available, metadata, persons, assignment, values, person, minimum, maximum, valid, dirty, payload, inputKey };
+  }
+
+  _beaconPersonSettings(candidate, snapshotAge, snapshotStale) {
+    const choice = this._beaconPersonChoice(candidate);
+    if (!choice.available) return '<div class="beacon-person-settings"><h4>Person and greetings</h4><p class="muted small">Person and greeting settings are not reported by this integration.</p></div>';
+    const { metadata, persons, assignment, values, person, minimum, maximum, dirty } = choice;
+    const disabled = this._beaconBusy;
+    const statuses = {
+      unassigned: "Choose a Home Assistant person for this beacon.",
+      missing_person: "The assigned person is no longer available. Choose a person or clear the assignment.",
+      disabled: "Person assigned. Proximity greetings are off.",
+      awaiting_distance: "Greetings are enabled and waiting for a usable distance estimate at a Nest.",
+      ready: "Greetings are enabled. Each Nest waits for a fresh nearby approach.",
+    };
+    const status = snapshotStale ? "The saved greeting status is stale. Reconnect or refresh before saving."
+      : statuses[assignment.status] || "Waiting for the integration’s greeting status.";
+    const receiverStatuses = { unsupported: "Greeting display unavailable in this firmware", offline: "Receiver offline",
+      needs_calibration: "Needs calibration at this Nest", awaiting_distance: "Waiting for a fresh distance estimate",
+      ready: "Waiting for a fresh nearby approach", near: "Confirming nearby signal",
+      inside: "Move away to rearm greetings", cooldown: "Greeting request cooldown", away: "Outside the greeting distance" };
+    const receiverRows = (Array.isArray(assignment.receivers) ? assignment.receivers : []).map((receiver) => {
+      const { sources } = this._beaconCalibrationChoice(candidate);
+      const source = sources.find((item) => item.source_id === receiver.source_id);
+      const records = candidate.calibration?.records;
+      const calibrated = Array.isArray(records) && records.some((item) => item.source_id === receiver.source_id);
+      const needsCalibration = candidate.kind === "private_ble" && Array.isArray(records) && !calibrated
+        && receiver.supported !== false && receiver.status !== "unsupported";
+      const distance = !snapshotStale && snapshotAge <= 5 && Number.isFinite(receiver.distance_m) && receiver.distance_m > 0
+        ? ` · about ${receiver.distance_m < 1 ? receiver.distance_m.toFixed(2) : receiver.distance_m.toFixed(1)} m` : "";
+      const receiverStatus = snapshotStale || snapshotAge > 5 ? "Waiting for current receiver status"
+        : receiverStatuses[receiver.status] || "Waiting for receiver status";
+      return `<div class="beacon-greeting-receiver"><div><strong>${esc(receiver.title || "Nest")}</strong><span class="muted small">${esc(receiverStatus + distance)}${needsCalibration && receiver.status !== "needs_calibration" ? " · Needs calibration at this Nest" : ""}</span>${needsCalibration && !source ? '<span class="muted small">Bring the beacon near this Nest to receive a fresh signal for calibration.</span>' : ""}</div>${receiver.supported !== false ? `<button class="btn text" data-act="beacon-person-calibration" data-key="${esc(candidate.key)}" data-source-id="${esc(receiver.source_id)}"${!source || disabled ? " disabled" : ""}>Distance calibration</button>` : ""}</div>`;
+    }).join("");
+    return `<div class="beacon-person-settings" data-person-key="${esc(candidate.key)}"><h4>Person and greetings</h4>
+      <p class="muted small">Assign once for all receivers. Each Nest uses its own distance estimate and calibration.</p>
+      <div class="beacon-person-fields"><label class="field"><span>Home Assistant person</span><select class="pick wide" data-input="beacon-person" data-key="${esc(candidate.key)}"${disabled ? " disabled" : ""}><option value=""${!values.person_entity_id ? " selected" : ""}>Not assigned</option>${values.person_entity_id && !person ? `<option value="${esc(values.person_entity_id)}" selected>${esc(assignment.person_name || values.person_entity_id)} · unavailable</option>` : ""}${persons.map((item) => `<option value="${esc(item.entity_id)}"${item === person ? " selected" : ""}>${esc(item.name || item.entity_id)}</option>`).join("")}</select></label>
+      <label class="field"><span>Name in greeting <span class="muted">(optional)</span></span><input type="text" maxlength="40" autocomplete="off" data-input="beacon-greeting-name" data-key="${esc(candidate.key)}" value="${esc(values.greeting_name)}" placeholder="${esc(person?.name || "Person’s name")}"${!person || disabled ? " disabled" : ""}></label></div>
+      ${!persons.length ? '<p class="muted small">Create a person in Home Assistant to assign this beacon.</p>' : ""}
+      <div class="beacon-greeting-enable"><span>Greet on nearby Nests</span><button class="switch ${values.greeting_enabled && person ? "on" : ""}" role="switch" aria-checked="${!!values.greeting_enabled && !!person}" aria-label="Greet on nearby Nests" data-act="beacon-person-toggle" data-key="${esc(candidate.key)}"${!person || disabled ? " disabled" : ""}><span class="knob"></span></button></div>
+      <label class="field beacon-greeting-distance"><span>Greeting distance (metres, estimated)</span><input type="number" inputmode="decimal" min="${minimum}" max="${maximum}" step="0.25" data-input="beacon-greeting-distance" data-key="${esc(candidate.key)}" value="${esc(values.proximity_m)}"${!person || disabled ? " disabled" : ""}></label>
+      <p class="small" role="status">${esc(status)}</p><p class="muted small">A greeting needs fresh, usable distance data from that Nest for about ${metadata.dwell_s ?? 3} seconds. RSSI distance is approximate. A quiet phone or an unknown distance does not trigger a greeting. Greetings rearm after moving away and have a ${Math.round((metadata.cooldown_s ?? 300) / 60)} minute cooldown.</p>
+      ${receiverRows ? `<div class="beacon-greeting-receivers">${receiverRows}</div>` : '<p class="muted small">Waiting for Nest greeting capability and distance reports.</p>'}
+      <p class="muted small" data-person-draft>${dirty ? "Unsaved changes. Save this assignment to apply them." : "These settings save separately from card settings."}</p>
+      <div class="actions"><button class="btn ghost" data-act="beacon-person-save" data-key="${esc(candidate.key)}"${disabled || snapshotStale || !choice.valid || !dirty ? " disabled" : ""}>Save assignment</button><button class="btn text" data-act="beacon-person-discard" data-key="${esc(candidate.key)}"${disabled || !dirty ? " disabled" : ""}>Discard changes</button></div></div>`;
+  }
+
+  _updateBeaconPersonControls(section, candidate) {
+    if (!section || !candidate) return;
+    const choice = this._beaconPersonChoice(candidate);
+    const busy = this._beaconBusy;
+    const stale = Date.now() - (this._beaconStatusAt.get(this._current?.entry_id) || 0) > 30000
+      || this._hass?.connection?.connected === false;
+    for (const input of section.querySelectorAll('[data-input="beacon-greeting-name"],[data-input="beacon-greeting-distance"]')) input.disabled = busy || !choice.person;
+    const name = section.querySelector('[data-input="beacon-greeting-name"]');
+    if (name) name.placeholder = choice.person?.name || "Person’s name";
+    const selector = section.querySelector('[data-input="beacon-person"]');
+    if (selector) selector.disabled = busy;
+    const toggle = section.querySelector('[data-act="beacon-person-toggle"]');
+    if (toggle) {
+      toggle.disabled = busy || !choice.person;
+      toggle.classList.toggle("on", choice.values.greeting_enabled && !!choice.person);
+      toggle.setAttribute("aria-checked", String(choice.values.greeting_enabled && !!choice.person));
+    }
+    const save = section.querySelector('[data-act="beacon-person-save"]');
+    if (save) save.disabled = busy || stale || !choice.valid || !choice.dirty;
+    const discard = section.querySelector('[data-act="beacon-person-discard"]');
+    if (discard) discard.disabled = busy || !choice.dirty;
+    const note = section.querySelector("[data-person-draft]");
+    if (note) note.textContent = choice.dirty ? "Unsaved changes. Save this assignment to apply them." : "These settings save separately from card settings.";
+  }
+
+  async _saveBeaconPersonSettings(key) {
+    const entry = this._current;
+    const candidate = entry?.beacons?.approved?.find((item) => item.key === key);
+    if (!entry || !candidate || this._beaconBusy) return;
+    const choice = this._beaconPersonChoice(candidate);
+    const stale = Date.now() - (this._beaconStatusAt.get(entry.entry_id) || 0) > 30000 || this._hass?.connection?.connected === false;
+    if (!choice.available || !choice.valid || !choice.dirty || stale) return;
+    this._beaconBusy = true;
+    this._beaconAddResults.delete(entry.entry_id);
+    this._beaconNotices.set(entry.entry_id, "Saving person and greeting settings…");
+    const section = [...(this.shadowRoot?.querySelectorAll("[data-person-key]") || [])].find((item) => item.dataset.personKey === key);
+    this._updateBeaconPersonControls(section, candidate);
+    this._refreshBeacons();
+    try {
+      const result = await this._hass.callWS({ type: "plumage/beacons", entry_id: entry.entry_id,
+        action: "assign_person", key, ...choice.payload });
+      const applied = result.beacons?.approved?.find((item) => item.key === key)?.person_assignment;
+      if (result.beacons) entry.beacons = result.beacons;
+      if (!applied || Object.keys(choice.payload).some((field) => applied[field] !== choice.payload[field])) {
+        this._beaconNotices.set(entry.entry_id, "The saved assignment could not be confirmed. Refresh its reported settings before trying again.");
+      } else {
+        this._beaconPersonInputs.delete(choice.inputKey);
+        this._beaconNotices.set(entry.entry_id, "Person and greeting settings saved.");
+      }
+      this._beaconStatusAt.set(entry.entry_id, Date.now());
+    } catch (error) {
+      this._beaconNotices.set(entry.entry_id, error?.message || "The assignment could not be saved.");
+    } finally {
+      this._beaconBusy = false;
+      this._statusAt = 0;
+      this._pollStatus();
+      this._render();
+    }
   }
 
   _beaconCalibrationChoice(candidate) {
@@ -6106,7 +6238,7 @@ class PlumagePanel extends HTMLElement {
       || section.querySelector(":active") || this._userEventDepth
       || (section.contains(this._interactionControl) && this._picking())) return;
     const active = section.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
-    if (["beacon-calibration-distance", "phone-name"].includes(active?.dataset.input)) return;
+    if (["beacon-calibration-distance", "phone-name", "beacon-person", "beacon-greeting-name", "beacon-greeting-distance"].includes(active?.dataset.input)) return;
     const focus = active ? { action: active.dataset.beaconAction, key: active.dataset.key, href: active.dataset.href,
       input: active.dataset.input, act: active.dataset.act, summary: active.tagName === "SUMMARY"
         ? active.parentElement?.hasAttribute("data-beacon-reception") ? "[data-beacon-reception]>summary" : "[data-beacon-other]>summary" : null } : null;
@@ -6116,7 +6248,7 @@ class PlumagePanel extends HTMLElement {
     section.replaceWith(replacement);
     const target = focus?.action ? [...replacement.querySelectorAll('[data-act="beacon"]')].find((button) => button.dataset.beaconAction === focus.action && button.dataset.key === focus.key)
       : focus?.href ? [...replacement.querySelectorAll("[data-href]")].find((link) => link.dataset.href === focus.href)
-      : focus?.input ? [...replacement.querySelectorAll("[data-input]")].find((control) => control.dataset.input === focus.input)
+      : focus?.input ? [...replacement.querySelectorAll("[data-input]")].find((control) => control.dataset.input === focus.input && (!focus.key || control.dataset.key === focus.key))
       : focus?.act ? [...replacement.querySelectorAll("[data-act]")].find((button) => button.dataset.act === focus.act)
       : focus?.summary ? replacement.querySelector(focus.summary) : null;
     target?.focus({ preventScroll: true });
@@ -6700,6 +6832,37 @@ class PlumagePanel extends HTMLElement {
       case "beacon-calibration":
         this._beaconCalibrationAction(el.dataset.calibrationAction, el.dataset.key);
         return;
+      case "beacon-person-save":
+        this._saveBeaconPersonSettings(el.dataset.key);
+        return;
+      case "beacon-person-discard":
+        this._beaconPersonInputs.delete(`${this._current?.entry_id}|${el.dataset.key}`);
+        this._render();
+        return;
+      case "beacon-person-toggle": {
+        if (this._beaconBusy) return;
+        const candidate = this._current?.beacons?.approved?.find((item) => item.key === el.dataset.key);
+        if (!candidate) return;
+        const choice = this._beaconPersonChoice(candidate);
+        if (!choice.person) return;
+        this._beaconPersonInputs.set(choice.inputKey, { ...choice.values, greeting_enabled: !choice.values.greeting_enabled });
+        this._updateBeaconPersonControls(el.closest(".beacon-person-settings"), candidate);
+        return;
+      }
+      case "beacon-person-calibration": {
+        const entryId = this._current?.entry_id;
+        const candidate = this._current?.beacons?.approved?.find((item) => item.key === el.dataset.key);
+        if (!candidate || this._beaconBusy) return;
+        const choice = this._beaconCalibrationChoice(candidate);
+        const source = choice.sources.find((item) => item.source_id === el.dataset.sourceId);
+        if (!source) return;
+        this._beaconCalibrationInputs.set(`${entryId}|${candidate.key}`, { source: choice.token(source), reference: choice.reference });
+        this._render();
+        requestAnimationFrame(() => {
+          if (this._current?.entry_id === entryId && this._beaconSelected === candidate.key) this.shadowRoot.querySelector(".beacon-calibration")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        });
+        return;
+      }
       case "displaysection":
         this._displaySection = ({ "wake-behavior": "wake", "glance-design": "glance", "weather-sources": "weather", "screen-power": "power" })[el.dataset.section] || el.dataset.section;
         this._render();
@@ -7150,6 +7313,20 @@ class PlumagePanel extends HTMLElement {
             || value < (calibration.reference_min_m ?? 0.1) || value > (calibration.reference_max_m ?? 30);
         }
       }
+      return;
+    }
+    if (["beacon-person", "beacon-greeting-name", "beacon-greeting-distance"].includes(what)) {
+      if (this._beaconBusy) return;
+      const candidate = this._current?.beacons?.approved?.find((item) => item.key === el.dataset.key);
+      if (!candidate) return;
+      const choice = this._beaconPersonChoice(candidate);
+      const values = { ...choice.values };
+      if (what === "beacon-person") {
+        values.person_entity_id = el.value || null;
+        if (!values.person_entity_id) values.greeting_enabled = false;
+      } else values[what === "beacon-greeting-name" ? "greeting_name" : "proximity_m"] = el.value;
+      this._beaconPersonInputs.set(choice.inputKey, values);
+      this._updateBeaconPersonControls(el.closest(".beacon-person-settings"), candidate);
       return;
     }
     const d = this._draft;
@@ -7935,6 +8112,19 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .beacon-calibration-fields .field{min-width:0}
 .beacon-calibration-fields select,.beacon-calibration-fields input{max-width:100%;box-sizing:border-box}
 .beacon-calibration>.actions{flex-wrap:wrap}
+.beacon-person-settings{border-top:1px solid var(--fl-line);margin-top:18px;padding-top:6px}
+.beacon-person-settings h4{margin:12px 0 8px}
+.beacon-person-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.beacon-person-fields .field{min-width:0}
+.beacon-person-fields input,.beacon-person-fields select{width:100%;max-width:100%;box-sizing:border-box}
+.beacon-greeting-enable{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:16px 0}
+.beacon-greeting-distance{max-width:300px}
+.beacon-greeting-receiver{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--fl-line)}
+.beacon-greeting-receiver>div{min-width:0}
+.beacon-greeting-receiver strong,.beacon-greeting-receiver span{display:block}
+.beacon-greeting-receiver strong{font-size:13px;margin-bottom:4px}
+.beacon-greeting-receiver>.btn{flex-shrink:0}
+.beacon-person-settings>.actions{flex-wrap:wrap}
 .phone-setup{border:1px solid var(--fl-line);border-radius:14px;padding:16px;margin:16px 0;background:var(--fl-field)}
 .phone-setup-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .phone-setup .actions{flex-wrap:wrap}
@@ -7944,7 +8134,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .beacon-identify-results{display:flex;flex-direction:column;margin:14px 0;border-top:1px solid var(--fl-line)}
 .beacon-identify-result{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:12px 8px;border:0;border-bottom:1px solid var(--fl-line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .beacon-identify-result>span{font-size:12px;color:var(--fl-muted)}
-@media(max-width:760px){.beacon-pick-row{position:relative;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 10px}.beacon-pick-name{grid-column:1/-1;padding-right:25px}.beacon-pick-row>ha-icon{position:absolute;right:10px;top:12px}.beacon-pick-detail{padding:16px}.beacon-calibration-fields,.phone-setup-fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.beacon-pick-row{position:relative;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 10px}.beacon-pick-name{grid-column:1/-1;padding-right:25px}.beacon-pick-row>ha-icon{position:absolute;right:10px;top:12px}.beacon-pick-detail{padding:16px}.beacon-calibration-fields,.phone-setup-fields,.beacon-person-fields{grid-template-columns:minmax(0,1fr)}.beacon-greeting-receiver{align-items:flex-start;flex-direction:column;gap:4px}}
 @media(max-width:600px){.beacon-row{flex-direction:column}.beacon-row>.actions{justify-content:flex-start}.beacon-facts{grid-template-columns:minmax(0,1fr)}}
 .device-section{display:flex;flex-direction:column;gap:14px;margin-top:8px;padding-top:18px;border-top:1px solid var(--fl-line)}
 .device-section h3{font-size:16px;margin:0}.device-section p{margin:0;line-height:1.55}

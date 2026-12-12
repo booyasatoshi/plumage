@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14.0
+
+- Assign approved beacons to Home Assistant people, with an optional greeting name
+  and explicit proximity-greeting controls in the shared beacon view.
+- Request brief local-time greetings on compatible Nests using their own fresh
+  distance observations, with dwell, departure hysteresis and per-person cooldown.
+- Show each Nest’s calibration/firmware readiness and keep receiver-specific
+  calibration separate from the shared person assignment. Existing approvals,
+  private identities, names, entity IDs and calibration records are preserved.
+
 ## 1.13.0
 
 - Add explicit iPhone pairing in the shared Bluetooth beacons view, with a bounded

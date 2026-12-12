@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Person greetings 1.14.0
+
+Approved beacon rows can link to an HA Person and opt into brief proximity
+messages on Thaw 1.10.0. Each Nest uses its own fresh distance evidence, with
+approach/departure dwell and a persisted per-person cooldown. The new controls
+show missing receiver calibration and firmware capability instead of treating
+another receiver's sightings as local proximity. Existing HA devices, approvals,
+identity keys and calibrations remain intact.
+
 ## Private phone enrollment 1.13.0
 
 The shared beacon entry adds standard BlueZ iPhone pairing through a prepared

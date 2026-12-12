@@ -119,4 +119,5 @@ class BeaconService:
     def async_stop(self):
         if self.manager.service_entry is self.entry:
             self.manager.phone_enrollment.stop()
+            self.manager.greetings.stop()
             self.manager.service_entry = None

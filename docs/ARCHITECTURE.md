@@ -514,3 +514,20 @@ Only a fresh resolved broadcast enables final approval. The optional receiver
 helper uses standard BlueZ and a bounded exclusive lease, restoring the passive
 collector after success, cancellation, timeout or supervisor restart.
 PyNaCl/libsodium supplies key transport encryption; it is not a new BLE stack.
+
+## Beacon-to-person greetings
+
+`beacon_greetings.py` owns explicit Person assignments and the per-person,
+per-Nest approach policy. It consumes only fresh observations from that physical
+receiver and its own valid distance model. Known-distance references stay scoped
+to receiver/profile; private phone identities keep their existing IRK-based
+continuity. Assignments and arrival/cooldown bookkeeping share HA's beacon store,
+without modifying approvals, registry IDs or private key storage.
+
+The capability-gated `set/greeting` command is nonretained QoS1 JSON containing
+schema, a unique ID, HA-formatted text and issue/expiry timestamps. The eight-second
+transport TTL is separate from the four-second display limit. Firmware validates
+freshness and deduplicates requests, then admits the message only through its
+silent, low-priority transient display path. User input and native safety/edit
+states win; busy messages are discarded. No BLE identity, Person catalogue or
+RSSI-to-distance model is copied into firmware.

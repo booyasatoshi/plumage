@@ -465,13 +465,17 @@ def _beacon_radio_receiver(runtime, msg):
     vol.Required("type"): "plumage/beacons",
     vol.Required("entry_id"): str,
     vol.Required("action"): vol.In(["enable", "disable", "discover", "stop", "add", "enroll", "monitor", "ignore", "forget", "ring",
-                                     "calibration_start", "calibration_cancel", "calibration_clear"]),
+                                     "calibration_start", "calibration_cancel", "calibration_clear", "assign_person"]),
     vol.Optional("key"): vol.All(str, vol.Length(min=1, max=128)),
     vol.Optional("acknowledge_identity_changes", default=False): bool,
     vol.Optional("source_id"): vol.All(str, vol.Length(min=1, max=128)),
     vol.Optional("address"): vol.Match(r"^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$"),
     vol.Optional("address_type"): vol.In(["public", "random"]),
     vol.Optional("reference_m"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=30)),
+    vol.Optional("person_entity_id"): vol.Any(None, vol.Match(r"^person\.[a-z0-9_]+$")),
+    vol.Optional("greeting_enabled"): bool,
+    vol.Optional("proximity_m"): vol.All(vol.Coerce(float), vol.Range(min=0.25, max=3)),
+    vol.Optional("greeting_name"): vol.All(str, vol.Length(max=40)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -493,7 +497,14 @@ async def ws_beacons(hass, connection, msg):
             key = msg.get("key")
             if key is None:
                 raise HomeAssistantError("Choose a beacon first.")
-            if action == "add":
+            if action == "assign_person":
+                if "person_entity_id" not in msg:
+                    raise HomeAssistantError("Choose a Home Assistant person, or select Unassigned to clear the assignment.")
+                await receiver.manager.async_set_beacon_person(
+                    key, msg["person_entity_id"], greeting_enabled=msg.get("greeting_enabled", False),
+                    proximity_m=msg.get("proximity_m", 1.0), greeting_name=msg.get("greeting_name", ""),
+                )
+            elif action == "add":
                 if key not in receiver.manager.approved:
                     candidate = receiver.manager.candidates.get(key)
                     if candidate is None:

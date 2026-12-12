@@ -55,6 +55,24 @@ panel = _load_panel()
 
 
 class BeaconWebsocketDispatchTest(unittest.IsolatedAsyncioTestCase):
+    async def test_person_assignment_saves_globally_without_radio_or_tracker_actions(self):
+        manager = SimpleNamespace(async_set_beacon_person=AsyncMock())
+        receiver = SimpleNamespace(manager=manager, async_command=AsyncMock(), view=Mock(return_value={}))
+        fields = {"action": "assign_person", "key": "approved-phone"}
+        missing = await self._dispatch(receiver, fields)
+        missing.send_error.assert_called_once()
+        manager.async_set_beacon_person.assert_not_awaited()
+        assigned = await self._dispatch(receiver, {**fields, "person_entity_id": "person.virgil",
+                                                  "greeting_enabled": True, "proximity_m": 1, "greeting_name": "Virgil"})
+        assigned.send_error.assert_not_called()
+        manager.async_set_beacon_person.assert_awaited_once_with(
+            "approved-phone", "person.virgil", greeting_enabled=True, proximity_m=1.0, greeting_name="Virgil")
+        self.assertFalse(assigned.send_result.call_args.args[1]["command_sent"])
+        cleared = await self._dispatch(receiver, {**fields, "person_entity_id": None})
+        cleared.send_error.assert_not_called()
+        self.assertEqual(manager.async_set_beacon_person.await_args.args, ("approved-phone", None))
+        receiver.async_command.assert_not_awaited()
+
     async def test_broadcast_monitor_requires_explicit_identity_acknowledgement(self):
         for acknowledged in (False, True):
             with self.subTest(acknowledged=acknowledged):

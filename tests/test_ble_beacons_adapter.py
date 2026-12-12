@@ -443,6 +443,36 @@ class BeaconAdapterContractTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(phone_rows[0]["key"], key)
         self.assertEqual(len(phone_rows[0]["sources"]), 2)
 
+    async def test_person_greeting_hook_uses_fresh_nest_factory_distance_and_opt_in(self):
+        receiver = await self.approved_receiver()
+        manager = receiver.manager
+        person = SimpleNamespace(entity_id="person.owner", name="Owner", state="unknown")
+        self.hass.states = SimpleNamespace(get=lambda key: person if key == person.entity_id else None,
+                                          async_all=lambda _domain: [person])
+        manager.service_entry = SimpleNamespace(disabled_by=None)
+        receiver.configure({**CAPABILITY, "greeting": {"schema": 1, "command": "greeting", "max_text_chars": 80,
+                                                       "max_ttl_ms": 10000, "duration_ms": 4000}})
+        await manager.async_set_beacon_person(BEACON_KEY, person.entity_id, greeting_enabled=True)
+        module = sys.modules[f"{beacons.__package__}.beacon_greetings"]
+        tasks = []
+        def task(coroutine):
+            value = asyncio.create_task(coroutine)
+            tasks.append(value)
+            return value
+        self.hass.async_create_task = task
+        beacons.mqtt.async_publish.reset_mock()
+        start = self.now
+        with patch.object(module, "time", SimpleNamespace(monotonic=lambda: self.now, time=lambda: self.epoch + self.now)), patch.object(module.dt_util, "now", return_value=SimpleNamespace(hour=9)):
+            for sequence, offset in enumerate((1, 2, 4), 2):
+                self.now = start + offset
+                receiver._receive_batch(self.message(self.batch(sequence=sequence)))
+            await asyncio.gather(*tasks)
+        beacons.mqtt.async_publish.assert_awaited_once()
+        call = beacons.mqtt.async_publish.await_args
+        self.assertEqual(call.args[1], f"{receiver.base}/set/greeting")
+        self.assertEqual(json.loads(call.args[2])["text"], "Good morning, Owner.")
+        self.assertEqual(call.kwargs, {"qos": 1, "retain": False})
+
     async def test_deliberate_calibration_uses_future_samples_and_keeps_saved_scope_visible(self):
         receiver = await self.approved_receiver()
         manager = receiver.manager
