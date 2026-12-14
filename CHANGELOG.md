@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.17.0
+
+- Set up a third-generation Nest over USB from Plumage using the shared,
+  authenticated Thaw browser wizard. The cable connects to the browser computer.
+- Offer an optional native factory-reset and Wi-Fi setup step before installation.
+  Existing setup remains unless the user explicitly chooses and confirms reset.
+- Provision the current MQTT connection and add the Nest to Plumage only after
+  verified installation and a fresh matching boot/version report. Existing entries
+  and settings are reused without duplication.
+- Explain HTTPS requirements and show contextual connection prompts while reusing
+  browser device permissions whenever available.
+
 ## 1.16.0
 
 - Remove exclusive Device use choices and restore thermostat cards, heating setup,

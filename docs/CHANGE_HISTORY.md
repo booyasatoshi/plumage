@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Browser USB onboarding 1.17.0
+
+Plumage hosts the existing authenticated Thaw browser wizard and supplies an
+administrator-owned provisioning session. Optional factory reset uses the Nest's
+own confirmation and Wi-Fi setup. Fresh matching boot/version reports complete
+automatic enrollment, retaining an existing serial-based entry when present.
+Firmware, recovery code and signed installer assets remain maintained in Thaw.
+
 ## Controller and diagnostic corrections 1.16.0
 
 The exclusive Device use selector and its card/feed gates are removed. Existing

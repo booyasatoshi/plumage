@@ -2753,9 +2753,11 @@ class PlumagePanel extends HTMLElement {
     const registryChanged = this._registrySeen && registries.some((value, index) => value !== this._registrySeen[index]);
     this._registrySeen = registries;
     this._hass = hass;
+    if (this._usbInstaller?.isConnected) this._usbInstaller.hass = hass;
     if (first) {
       this._loadPickers();
       this._load();
+      if (new URLSearchParams(location.search).get("install") === "usb") this._openUsbInstaller();
       return;
     }
     for (const picker of this.shadowRoot.querySelectorAll("ha-entity-picker")) picker.hass = hass;
@@ -4012,7 +4014,8 @@ class PlumagePanel extends HTMLElement {
     if (!this._thermostats) body = `<div class="empty">Loading…</div>`;
     else if (!t)
       body = `<div class="empty"><h2>No Plumage entries yet</h2><p>Add the Plumage integration to get started.</p>
-      <a class="btn solid" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Plumage integration</a></div>`;
+      <button class="btn solid" data-act="usb-install">Set up a Nest over USB</button>
+      <a class="btn ghost" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Plumage integration</a></div>`;
     else if (this._isBeaconManager(t)) body = this._banner() + this._beaconManagerTab();
     else if (t.receiver_only) body = this._banner() + this._receiverTab();
     else body = this._tabs() + this._banner() + this._tabBody();
@@ -4181,7 +4184,40 @@ class PlumagePanel extends HTMLElement {
     }
     const wake = t?.entities?.wake_screen ? `<button class="btn ghost" data-act="wakenow">Wake screen</button>` : "";
     const help = `<a class="icon" href="${DOCS}${this._isBeaconManager(t) ? "bluetooth-beacons" : DOC_PAGES[this._tab] || "installation"}" target="_blank" rel="noopener" title="Documentation" aria-label="Documentation for this view"><ha-icon icon="mdi:help-circle-outline"></ha-icon></a>`;
-    return `<header class="toolbar">${menu}<img src="/plumage_static/plumage-logo.png?v=${esc(t?.version || "")}" width="36" height="36" alt="" style="object-fit:contain"><h1>Plumage</h1>${picker}<span class="grow"></span>${status}${wake}${help}</header>`;
+    const setup = `<button class="btn ghost" data-act="usb-install" title="Set up a Nest connected to this computer"><ha-icon icon="mdi:usb"></ha-icon>Set up a Nest</button>`;
+    return `<header class="toolbar">${menu}<img src="/plumage_static/plumage-logo.png?v=${esc(t?.version || "")}" width="36" height="36" alt="" style="object-fit:contain"><h1>Plumage</h1>${picker}<span class="grow"></span>${status}${setup}${wake}${help}</header>`;
+  }
+
+  async _openUsbInstaller() {
+    if (this._usbOpening || !this._hass) return;
+    this._usbOpening = true;
+    try {
+      const moduleUrl = new URL("./plumage-usb-install.js", import.meta.url);
+      moduleUrl.search = new URL(import.meta.url).search;
+      const {openUsbInstaller} = await import(moduleUrl.href);
+      this._usbInstaller = openUsbInstaller(this._hass);
+      this._usbInstaller.addEventListener("plumage-usb-enrolled", () => this._refreshUsbEntries(), {once: true});
+    } catch (error) {
+      this._error = error.message || "USB setup could not be opened.";
+      this._render();
+    } finally { this._usbOpening = false; }
+  }
+
+  async _refreshUsbEntries() {
+    const currentId = this._current?.entry_id;
+    if (!currentId) { await this._load(); return; }
+    try {
+      const result = await this._hass.callWS({type: "plumage/thermostats"});
+      this._thermostats = this._panelEntries(result);
+      this._domains = result.domains;
+      const index = this._thermostats.findIndex(entry => entry.entry_id === currentId);
+      if (index >= 0) this._index = index;
+      // Adding another Nest must not replace this editor's unsaved draft.
+      this._render();
+    } catch (error) {
+      this._error = error.message || "The new Nest list could not be refreshed.";
+      this._render();
+    }
   }
 
   _tabs() {
@@ -6836,6 +6872,9 @@ class PlumagePanel extends HTMLElement {
       return;
     }
     switch (act) {
+      case "usb-install":
+        this._openUsbInstaller();
+        return;
       case "beacon-select":
         this._beaconSelected = this._beaconSelected === el.dataset.key ? null : el.dataset.key;
         this._render();

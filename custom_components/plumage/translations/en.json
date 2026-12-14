@@ -13,6 +13,10 @@
         "title": "Plumage",
         "description": "A Nest thermostat running Thaw was found (serial {serial}). Put Home Assistant on its screen?"
       },
+      "usb_install": {
+        "title": "Set up a Nest over USB",
+        "description": "[Open the Thaw USB wizard]({installer}) on the computer connected to the Nest. The wizard installs Thaw and adds the verified thermostat to Plumage automatically. A secure browser connection is required. You can close this form after opening the wizard."
+      },
       "cards": {
         "title": "Choose initial cards",
         "description": "Choose the Home Assistant devices to show on this Nest, in ring order. After setup, open Plumage in the sidebar for cards, display and weather, notifications, and device settings. [How cards work]({docs}#cards).",
@@ -35,7 +39,10 @@
     "abort": {
       "already_configured": "This device is already set up.",
       "no_thermostats": "No compatible Nest was found. Connect a Nest running Thaw to Home Assistant over MQTT first.",
-      "not_plumage": "This is not a compatible thermostat connected to Plumage."
+      "not_plumage": "This is not a compatible thermostat connected to Plumage.",
+      "usb_install_not_verified": "The USB installation has not yet been verified by a fresh report from this Nest.",
+      "usb_install_opened": "Continue in the Thaw USB wizard. The verified Nest will be added to Plumage automatically.",
+      "usb_install_in_progress": "This Nest is being set up in the Thaw USB wizard."
     },
     "error": {
       "invalid_bluetooth_address": "Enter the receiver controller address as six hexadecimal bytes separated by colons.",

@@ -25,9 +25,45 @@ thermostat foundation alone does not establish support for its card extension.
 
 The sidebar and schedule-card module are registered by the integration. They
 are not separate repositories or separately versioned frontend installations.
-Firmware installation belongs to Thaw and is not performed by these steps.
+The optional USB setup below launches Thaw's existing browser installer.
 For migration from an older companion, follow the explicit source-domain
 instructions in [the README](../README.md) while Home Assistant is stopped.
+
+## USB setup
+
+For a third-generation Nest Learning Thermostat, choose **Set up a Nest** in the
+Plumage header, or select **Set up a Nest over USB** under Add integration. Use
+a desktop browser that supports WebHID, WebUSB and Web Serial. Home Assistant
+must be opened over HTTPS with a certificate trusted by that browser. A private
+CA is suitable when its root is installed and trusted. Plain HTTP on a LAN IP
+does not have localhost's browser exception.
+
+Connect the Nest to the computer running the browser. Home Assistant serves the
+verified Thaw wizard; it does not need the USB cable attached to its server.
+Plumage checks the signed web package and its file inventory before serving it.
+The browser runs the same Thaw transport and installation code used by the
+standalone wizard. Browser-owned device choosers still need user interaction;
+the wizard detects mode changes, explains the requested connection and reuses
+existing grants automatically.
+
+**Reset to factory settings** is optional and off initially. Selecting it shows
+Nest's native **Settings → Reset → All settings** procedure and its own final
+confirmation. Finish the Nest's Wi-Fi setup before USB installation. The wizard
+records your confirmation of those steps; it does not claim to independently
+prove erasure or to remove a previous owner's cloud account. Factory identity,
+serial and calibration are never erased by a custom file-deletion routine.
+
+The administrator's setup session supplies the existing MQTT integration's
+connection settings over the authenticated Home Assistant connection. These
+settings are sent to the selected Nest in its RAM setup environment and are not
+put in download links, public installer packages or the installation log.
+
+Completion requires installed-file readback, the expected Nest's return, and a
+new nonretained device report matching the installation's kernel boot identity
+and Thaw version. Plumage then creates the corresponding entry automatically,
+or reuses its existing serial-based entry. If the report is missing, setup waits
+for the Nest's network connection rather than repeating the USB installation.
+Choose **Open Nest** after enrollment to configure its cards and appearance.
 
 ## Cards
 

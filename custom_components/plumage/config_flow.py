@@ -198,6 +198,10 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         if len(parts) != 3 or parts[0] != TOPIC_PREFIX or not parts[1]:
             return self.async_abort(reason="not_plumage")
         self._serial = parts[1]
+        from .usb_install import DATA
+        installer = self.hass.data.get(DATA)
+        if installer and installer.pending_serial(self._serial):
+            return self.async_abort(reason="usb_install_in_progress")
         await self.async_set_unique_id(self._serial)
         self._abort_if_unique_id_configured()
         self.context["title_placeholders"] = {"name": _title(self.hass, self._serial)}
@@ -211,10 +215,13 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         configured = {entry.unique_id for entry in self._async_current_entries()}
         choices = {serial: _title(self.hass, serial) for serial in thermostats(self.hass) if serial not in configured}
+        choices["@usb_install"] = "Set up a Nest over USB"
         choices["@ble_receiver"] = "Add a Google Wifi Bluetooth receiver"
         if not any(is_beacon_manager(entry) for entry in self._async_current_entries()):
             choices["@beacons"] = BEACON_TITLE
         if user_input is not None:
+            if user_input[CONF_SERIAL] == "@usb_install":
+                return await self.async_step_usb_install()
             if user_input[CONF_SERIAL] == "@beacons":
                 return await self.async_step_beacons()
             if user_input[CONF_SERIAL] == "@ble_receiver":
@@ -232,6 +239,37 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             description_placeholders={"docs": DOCS},
+        )
+
+    async def async_step_usb_install(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Open the shared browser wizard before a thermostat exists."""
+        if user_input is not None:
+            return self.async_abort(reason="usb_install_opened")
+        from . import panel
+        from homeassistant.loader import async_get_integration
+        from homeassistant.setup import async_setup_component
+        if DOMAIN not in self.hass.config.components:
+            await async_setup_component(self.hass, DOMAIN, {})
+        integration = await async_get_integration(self.hass, DOMAIN)
+        await panel.async_show(self.hass, str(integration.version or ""))
+        return self.async_show_form(
+            step_id="usb_install", data_schema=vol.Schema({}),
+            description_placeholders={"installer": "/plumage?install=usb"},
+        )
+
+    async def async_step_usb(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Enroll only the freshly reporting unit from a verified USB session."""
+        from .usb_install import DATA
+        manager = self.hass.data.get(DATA)
+        session = manager.verified_session(user_input.get("session_id", "")) if manager and isinstance(user_input, dict) else None
+        if session is None or session.serial is None:
+            return self.async_abort(reason="usb_install_not_verified")
+        self._serial = session.serial
+        await self.async_set_unique_id(self._serial, raise_on_progress=False)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=_title(self.hass, self._serial), data={CONF_SERIAL: self._serial},
+            options=options_from({}),
         )
 
     async def async_step_import(self, user_input: dict[str, Any]) -> ConfigFlowResult:

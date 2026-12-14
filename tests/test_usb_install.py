@@ -1,0 +1,201 @@
+"""USB enrollment identity/freshness and authenticated public-asset checks."""
+import asyncio
+import base64
+import hashlib
+import io
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import tempfile
+import time
+from types import ModuleType, SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+import zipfile
+
+from homeassistant.exceptions import HomeAssistantError
+from nacl.signing import SigningKey
+
+def load_installer():
+    root = Path(__file__).parents[1] / "custom_components/plumage"
+    package = ModuleType("_plumage_usb_contract")
+    package.__path__ = [str(root)]
+    sys.modules[package.__name__] = package
+    spec = importlib.util.spec_from_file_location(f"{package.__name__}.usb_install", root / "usb_install.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+usb_install = load_installer()
+
+SERIAL = "09AB01AC441805VU"
+BOOT = "00000000-1111-2222-3333-444444444444"
+DAEMON = "5390dac78ef73c59f0679eefbd9fae75f7c5a6e6639bec006c86b23ca5640e9e"
+STATE = {"mode": "off", "action": "off", "heating": False, "cooling": False,
+         "fan_running": False, "current_temperature": None}
+
+
+def catalog_fixture():
+    payloads = {"web/index.html": b"test wizard", **{f"assets/{name}": name.encode() for name in ("official", "recovery", "initramfs", "bundle")}}
+    files = {name: {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "mode": 420} for name, data in payloads.items()}
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        for name, data in payloads.items():
+            archive.writestr(name, data)
+    data = stream.getvalue()
+    catalog = {"format": 1, "kind": "thaw-browser-installer", "device": "diamond3", "web_version": "1.0.0",
+               "firmware_version": "v1.13.0", "archive": {"name": "thaw-usb-web-v1.0.0.zip", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()},
+               "files": files, "preparedManifest": {"version": "v1.13.0", "device": "diamond3",
+               "files": {name: {"path": f"assets/{name}", **files[f"assets/{name}"]} for name in ("official", "recovery", "initramfs", "bundle")}}}
+    raw = json.dumps(catalog).encode()
+    key = SigningKey.generate()
+    descriptor = {"catalogSha256": hashlib.sha256(raw).hexdigest(), "publicKey": base64.b64encode(bytes(key.verify_key)).decode()}
+    signature = base64.b64encode(key.sign(raw).signature)
+    return data, catalog, raw, signature, descriptor
+
+
+class SignedAssetsTest(unittest.TestCase):
+    def test_exact_signed_catalog_and_members_are_required(self):
+        data, catalog, raw, signature, descriptor = catalog_fixture()
+        self.assertEqual(usb_install.verify_catalog(raw, signature, descriptor), catalog)
+        with tempfile.TemporaryDirectory() as directory:
+            usb_install.unpack_verified(data, catalog, Path(directory))
+            self.assertEqual((Path(directory) / "web/index.html").read_bytes(), b"test wizard")
+        with self.assertRaisesRegex(ValueError, "digest"):
+            usb_install.verify_catalog(raw + b" ", signature, descriptor)
+        with self.assertRaisesRegex(ValueError, "signature"):
+            usb_install.verify_catalog(raw, base64.b64encode(b"0" * 64), descriptor)
+        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "signed catalog"):
+            usb_install.unpack_verified(data[:-1] + b"x", catalog, Path(directory))
+
+    def test_paths_cannot_escape_the_verified_cache(self):
+        for name in ("../secret", "/secret", "web/../secret", "web//index.html", "web\\index.html"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                usb_install._relative(name)
+
+
+class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.entries = []
+        self.flow = AsyncMock(return_value={"type": "create_entry", "result": SimpleNamespace(entry_id="new-plumage-entry")})
+        self.tasks = []
+
+        def create_task(coro, _name):
+            task = asyncio.create_task(coro)
+            self.tasks.append(task)
+            return task
+
+        self.hass = SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda _domain: self.entries,
+                                                                  flow=SimpleNamespace(async_init=self.flow)),
+                                    async_create_task=create_task)
+        self.manager = usb_install.UsbInstall(self.hass)
+        self.manager.catalog = {"firmware_version": "v1.13.0", "preparedManifest": {"daemonSha256": DAEMON}}
+        self.session = usb_install.Session("owner", serial=SERIAL)
+        self.manager.sessions[self.session.id] = self.session
+        self.session.receipt = {"flashReadback": {"version": "v1.13.0", "daemonSha256": DAEMON}}
+
+    async def asyncTearDown(self):
+        if self.tasks:
+            await asyncio.gather(*self.tasks)
+
+    def report(self, suffix, value, retained=False):
+        self.manager.observe(self.session, suffix, SimpleNamespace(payload=json.dumps(value), retain=retained))
+
+    def submitted(self):
+        self.manager.installed(self.session, {"serial": SERIAL, "version": "v1.13.0", "daemonSha256": DAEMON, "bootId": BOOT})
+
+    async def test_retained_wrong_boot_and_preinstall_reports_cannot_enroll(self):
+        self.report("privacy", {"boot_id": BOOT})
+        self.report("update", {"installed_version": "v1.13.0"})
+        self.assertFalse(self.session.boot_received)
+        self.submitted()
+        self.report("privacy", {"boot_id": BOOT}, retained=True)
+        self.report("privacy", {"boot_id": "aaaaaaaa-1111-2222-3333-444444444444"})
+        self.report("update", {"installed_version": "v1.12.0"})
+        self.report("state", STATE)
+        self.assertFalse(self.session.boot_received)
+        self.assertFalse(self.session.version_received)
+        self.flow.assert_not_awaited()
+
+    async def test_fresh_matching_reports_enroll_once(self):
+        self.submitted()
+        self.report("update", {"installed_version": "v1.13.0"})
+        self.report("privacy", {"boot_id": BOOT})
+        self.flow.assert_not_awaited()
+        self.report("state", {**STATE, "local_ip": "192.0.2.10"})
+        self.report("privacy", {"boot_id": BOOT})
+        await asyncio.gather(*self.tasks)
+        self.flow.assert_awaited_once_with("plumage", context={"source": "usb"}, data={"session_id": self.session.id})
+        self.assertEqual(self.manager.view(self.session)["entry_id"], "new-plumage-entry")
+
+    async def test_existing_entry_is_reused_without_changing_settings(self):
+        self.entries.append(SimpleNamespace(unique_id=SERIAL, entry_id="existing", options={"entities": ["light.keep"]}))
+        self.submitted()
+        for suffix, payload in (("privacy", {"boot_id": BOOT}), ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
+            self.report(suffix, payload)
+        await asyncio.gather(*self.tasks)
+        self.flow.assert_not_awaited()
+        self.assertEqual(self.session.entry_id, "existing")
+        self.assertEqual(self.entries[0].options, {"entities": ["light.keep"]})
+
+    async def test_empty_or_incomplete_state_is_not_a_live_thermostat_report(self):
+        self.submitted()
+        self.report("privacy", {"boot_id": BOOT})
+        self.report("update", {"installed_version": "v1.13.0"})
+        for value in ({}, {"mode": "off"}, {**STATE, "heating": "false"}):
+            self.report("state", value)
+            self.assertFalse(self.session.state_received)
+        self.flow.assert_not_awaited()
+        self.report("state", STATE)
+        await asyncio.gather(*self.tasks)
+        self.flow.assert_awaited_once()
+
+    async def test_missing_installed_readback_or_changed_identity_is_rejected(self):
+        for changed in ({"serial": "OTHER-SPARE"}, {"daemonSha256": "0" * 64}, {"bootId": "not-a-boot-id"}):
+            with self.subTest(changed=changed), self.assertRaises(HomeAssistantError):
+                self.manager.installed(self.session, {"serial": SERIAL, "version": "v1.13.0", "daemonSha256": DAEMON, "bootId": BOOT, **changed})
+        self.session.receipt = None
+        with self.assertRaises(HomeAssistantError):
+            self.submitted()
+
+    async def test_sessions_are_owner_bound_and_expire(self):
+        with self.assertRaises(HomeAssistantError):
+            self.manager.session(self.session.id, "another-admin")
+        self.session.created = time.monotonic() - usb_install.SESSION_SECONDS - 1
+        with self.assertRaises(HomeAssistantError):
+            self.manager.session(self.session.id, "owner")
+
+    async def test_factory_reset_requires_explicit_confirmation(self):
+        self.manager.catalog["capabilities"] = {"factoryReset": True}
+        with self.assertRaisesRegex(HomeAssistantError, "Confirm"):
+            await self.manager.configuration(self.session, {"factoryReset": True})
+
+    async def test_prebind_receipt_can_record_ram_progress_but_not_firmware_writes(self):
+        self.session.serial = None
+        receipt = {"expectedSerial": None, "attemptId": self.session.attempt_id,
+                   "deviceWritesStarted": False, "recoveryTransferStarted": True}
+        self.manager.receipt(self.session, receipt)
+        self.assertTrue(self.session.receipt["recoveryTransferStarted"])
+        with self.assertRaises(HomeAssistantError):
+            self.manager.receipt(self.session, {**receipt, "deviceWritesStarted": True})
+        with self.assertRaises(HomeAssistantError):
+            self.submitted()
+
+    async def test_mqtt_tls_uses_the_native_tcp_url_and_separate_tls_setting(self):
+        self.entries.append(SimpleNamespace(data={"broker": "mqtt.example.test", "port": 8883,
+                                                   "certificate": "auto", "username": "fixture-user",
+                                                   "password": "fixture-password"}, options={}))
+        settings = await self.manager.mqtt_configuration()
+        self.assertEqual(settings["url"], "tcp://mqtt.example.test:8883")
+        self.assertTrue(settings["tls"])
+        self.assertEqual(settings["password"], "fixture-password")
+        self.entries[0].data["broker"] = "core-mosquitto"
+        with patch.object(usb_install, "get_url", return_value="http://192.0.2.10:8123"):
+            self.assertEqual((await self.manager.mqtt_configuration())["url"], "tcp://192.0.2.10:8883")
+
+
+if __name__ == "__main__":
+    unittest.main()
