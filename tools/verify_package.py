@@ -24,7 +24,8 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 COMPONENT = REPOSITORY / "custom_components" / "plumage"
 REQUIRED = (
     "__init__.py", "config_flow.py", "const.py", "manifest.json", "panel.py", "visual_packs.py",
-    "strings.json", "translations/en.json", "frontend/plumage-panel.js",
+    "strings.json", "translations/en.json", "frontend/plumage-panel.js", "usb_install.py",
+    "frontend/plumage-usb-install.js", "usb_installer_release.json",
     "frontend/plumage-schedule-card.js", "frontend/artwork/catalog.json",
     "frontend/fonts/DMSans-Regular.ttf", "frontend/fonts/DMSans-Medium.ttf",
     "frontend/fonts/Outfit-Light.ttf", "frontend/fonts/DMSans-OFL.txt",

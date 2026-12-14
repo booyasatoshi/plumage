@@ -102,7 +102,7 @@ from .firmware_update import FirmwareUpdate
 from .privacy import Privacy
 from .beacons import BeaconReceiver, Beacons, is_receiver
 from .beacon_service import BeaconService, PLATFORMS as BEACON_PLATFORMS, async_ensure_shared_entry, is_beacon_manager
-from . import configuration_chime
+from . import configuration_chime, usb_install
 from .visual_packs import VisualPacks
 
 _LOGGER = logging.getLogger(__name__)
@@ -226,6 +226,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     hass.services.async_register(DOMAIN, "focus", focus_command, schema=FOCUS_SCHEMA)
     panel.async_setup(hass)
+    usb_install.async_setup(hass)
     schedule.async_setup(hass)
     # Creating a config entry awaits its setup, which in turn needs this domain
     # setup to finish. Defer the first singleton flow past this return.

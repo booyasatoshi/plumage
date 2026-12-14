@@ -53,6 +53,7 @@ or the authors' credit. The original integration baseline is commit
 | Plumage schedule card | Home Assistant dashboards | The bundled schedule editor; registered by the integration |
 | Thaw service and renderer | The Nest thermostat | Stable drawing primitives, pack validation/cache, ring/button input, native settings, timers, offline thermostat control and built-in fallbacks |
 | MQTT broker | Your local network | Card/state messages, supported commands, device reports and referenced artwork |
+| Thaw USB wizard | Your browser, launched by Plumage | The existing signed Thaw installer, using USB on the browser computer; Plumage supplies setup and verifies enrollment |
 
 Home Assistant supplies the selected state; Plumage prepares a card payload;
 Thaw draws it on the Nest. Turning the ring sends an action back through MQTT;
@@ -60,6 +61,22 @@ Plumage validates it against the configured cards and available controls before
 calling the relevant Home Assistant service. Controller pack previews and the Nest consume the same JSON scene definitions.
 Browser SVG and the native rasterizer implement the same renderer API; native
 fallback scenes still use their existing browser approximation.
+
+### Set up a Nest over USB
+
+Choose **Set up a Nest** in Plumage, or **Set up a Nest over USB** when adding
+the integration. The third-generation installer is the same wizard maintained
+by Thaw, fetched as an authenticated release package. No desktop executable is
+needed. Use a desktop browser with WebHID, WebUSB and Web Serial support and open
+Home Assistant over HTTPS; a certificate issued by a CA trusted by that browser
+works. Connect the USB data cable to that browser's computer.
+
+The optional reset choice guides you through Nest's own **Reset → All settings**
+confirmation, followed by its Wi-Fi setup. Leave it unchecked to retain the
+current Nest setup. The wizard provides the current MQTT configuration, installs
+the signed Thaw release, and waits for a fresh matching report before adding the
+Nest to Plumage. Existing Plumage entries retain their identity and settings.
+See [USB setup](docs/PLUMAGE.md#usb-setup) for details.
 
 ## Cards, controls and information
 

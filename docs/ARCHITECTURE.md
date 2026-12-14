@@ -40,6 +40,7 @@ flowchart LR
 | Timers | `focus.py` | Timer state and command integration |
 | Schedule interface | `schedule.py` | Existing native schedule model, supported writes and dashboard data |
 | Editor API | `panel.py` | Admin websocket endpoints, previews, settings persistence and served browser modules |
+| USB setup host | `usb_install.py`, `frontend/plumage-usb-install.js` | Authenticated sessions, signed Thaw web-package hosting, MQTT provisioning and fresh-report enrollment; USB transport remains in Thaw |
 | Artwork resolution | `artwork.py`, `art.py` | Semantic asset choice, explicit-area photographs and image processing |
 | Sidebar | `frontend/plumage-panel.js` | Editor and browser approximation of the native screens |
 | Dashboard card | `frontend/plumage-schedule-card.js` | Home Assistant schedule editor bundled with the integration |
@@ -48,6 +49,16 @@ flowchart LR
 The browser modules are distributed with the Python integration. There is no
 separate cards package. Thaw's physical card renderer is not JavaScript from
 this repository: it runs on the Nest and uses the payloads sent by Plumage.
+
+USB onboarding loads one separately authenticated Thaw web package into a
+same-origin frame. A source- and origin-checked message bridge calls admin-only
+HA websocket actions bound to that user's short-lived session. The public
+package contains no credentials; setup options are supplied only when the
+verified wizard needs them. Recovery environment serial confirmation and a
+per-run RAM boot marker link the USB stages without
+claiming that a browser exposes a Linux physical-port path. Enrollment requires
+fresh nonretained MQTT evidence for the expected serial, version and kernel boot
+identity after installed-file readback, and retains existing entry IDs/options.
 
 ## Data and command path
 

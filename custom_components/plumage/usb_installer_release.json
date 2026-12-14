@@ -1,0 +1,6 @@
+{
+  "catalogUrl": "https://github.com/booyasatoshi/thaw/releases/download/web-v1.0.0/thaw-usb-web-v1.0.0.json",
+  "catalogSha256": "2573d9ad6f12c91e781e47c187303a33454e5c820f1dff4d0706af1ae714e4ac",
+  "signatureUrl": "https://github.com/booyasatoshi/thaw/releases/download/web-v1.0.0/thaw-usb-web-v1.0.0.sig",
+  "publicKey": "Q3TqRhSnCC+6omNxnpjnJKSMJW+tAC/mzSJlAMDXmsA="
+}
