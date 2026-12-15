@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.25.0
+
+- Show a Nest-style wiring diagram using the selected Nest’s last reported
+  terminal names under **HVAC wiring detected**.
+- Hide the wiring section on detached, confirmed unwired or explicitly
+  controller-only devices; retain unknown states when reports are missing.
+- Remove the technical explanation below the reported hardware facts.
+
 ## 1.24.0
 
 - Add a Privacy tab between Notifications and Device, with all existing privacy

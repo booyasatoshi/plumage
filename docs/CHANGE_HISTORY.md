@@ -6,6 +6,16 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Detected wiring diagram 1.25.0
+
+The Device page names the wiring section **HVAC wiring detected** and draws a
+Nest-style diagram from explicit terminal names reported by the selected Nest.
+The caption identifies these as last reported connections; raw masks, physical
+wire colors and terminal power are not inferred. Unsupported layouts use text.
+Detached, confirmed unwired and explicitly controller-only devices omit the
+section. The technical hardware footer is removed. Native screen capture,
+firmware and HVAC behavior are unchanged.
+
 ## Dedicated Privacy tab 1.24.0
 
 Privacy now sits between Notifications and Device. The existing privacy and
