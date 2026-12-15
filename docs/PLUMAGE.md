@@ -167,6 +167,29 @@ The sidebar previews the chosen cards and their current state. The browser
 preview and physical renderer use corresponding models in different code;
 a visual preview is not a hardware behavior check.
 
+### Thermostat temperature display
+
+Select the Nest's own card under **Cards** to find **Temperature emphasis**.
+**Current temperature** is the default; **Set temperature** gives the target
+priority instead. Both numbers remain large and explicitly labeled. Turning the
+ring still adjusts the target, and its adjustment view keeps that target primary.
+Off and Eco show the current reading with the operating mode rather than an
+ordinary target. Missing readings remain unknown, never zero.
+
+**Time to temperature** is enabled by default. It appears only while heating or
+cooling, when the Nest reports a future estimate and the footer has space after
+room labels, schedule and hot-water information. Plumage does not invent an
+estimate from temperature differences. Both choices are saved per Nest with the
+normal Save/Revert controls. Existing options keep their values when an older
+editor saves without these fields; absent choices use the new defaults.
+
+The physical screen needs **Thaw 1.13.5 or later (card protocol 24)**. Older
+firmware keeps its existing display; the preview shows the selected layout and
+explains that the physical screen needs the firmware update. Home Assistant
+climate cards and the separate Home Assistant heating-status screen retain
+their existing behavior. Appearance packs, sensor selection and HVAC control
+are independent of these display choices.
+
 ### Home Assistant cards, hardware and native heating
 
 Home Assistant cards and temperature control work together. A Nest on a coffee

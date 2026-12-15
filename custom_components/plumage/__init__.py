@@ -76,12 +76,15 @@ from .const import (
     CONF_SETTINGS_PIN,
     CONF_SHOW_SETTINGS,
     CONF_SHOW_THERMOSTAT,
+    CONF_SHOW_TIME_TO_TEMPERATURE,
+    CONF_TEMPERATURE_DISPLAY,
     CONF_THERMOSTAT,
     CONF_WAKE,
     CONF_WAKE_DEVICE,
     CONF_WEATHER,
     CONF_WEATHER_SENSORS,
     DOCS,
+    DEFAULT_TEMPERATURE_DISPLAY,
     DOMAIN,
     EVENT_NOTIFICATION,
     FAR_GLANCE,
@@ -1098,6 +1101,10 @@ class Thermostat:
         shown["presence"] = {"far": far, "near": near}
         shown["card_idle"] = idle
         shown["dim_off"] = options.get(CONF_DIM_OFF, True)
+        shown[CONF_TEMPERATURE_DISPLAY] = (
+            "target" if options.get(CONF_TEMPERATURE_DISPLAY) == "target" else DEFAULT_TEMPERATURE_DISPLAY
+        )
+        shown[CONF_SHOW_TIME_TO_TEMPERATURE] = options.get(CONF_SHOW_TIME_TO_TEMPERATURE, True) is not False
         if options.get(CONF_SHOW_THERMOSTAT, True) is False:
             shown["show_thermostat"] = False
         # Protocol 17: a notification's sound, and Settings locked or hidden.
