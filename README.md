@@ -86,8 +86,14 @@ Existing grants are reused automatically. A dark screen is expected while the
 wizard waits for actual USB download detection; the same sequence applies when
 reinstalling Thaw.
 
+Background preparation and reconnects show animated waiting progress. Later
+permission choosers open automatically while the browser permits; new USB or
+serial permissions can require one page click under the browser's rules.
+
 The wizard accepts the Wi-Fi network name and password over its temporary USB
 connection before installing or reflashing the latest signed Thaw release.
+The wizard checks Wi-Fi readiness before requesting credentials and retries
+temporary failures. Network names and passwords can contain spaces.
 Choose **Keep saved Wi-Fi settings** to leave network configuration unchanged.
 The password is sent directly to the Nest, without passing through Home
 Assistant's setup messages or saved records. Other saved Nest settings remain.

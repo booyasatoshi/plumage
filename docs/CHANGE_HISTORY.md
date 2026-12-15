@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## USB Wi-Fi readiness and waiting progress 1.22.1
+
+Fix the native identity reader's lock directory in the read-only USB setup
+environment, verified on the connected spare without changing saved network
+settings. Retry temporary readiness failures before asking for credentials and
+show their safe reason. Reuse existing browser grants, attempt new choosers while
+activation permits, and animate background preparation and reconnect waits.
+
 ## Wi-Fi provisioning in USB setup 1.22.0
 
 The shared wizard accepts a Wi-Fi network name and password before installation

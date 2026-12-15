@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.1
+
+- Fix USB Wi-Fi detection on the read-only setup root by giving the native
+  hardware identity reader its temporary lock directory in RAM.
+- Retry temporary readiness failures and show the failed check before asking
+  for network credentials.
+- Open new browser permission choosers automatically when permitted, reuse
+  existing grants, and show animated progress during background waits.
+
 ## 1.22.0
 
 - Configure Wi-Fi in the shared USB wizard before returning the Nest to normal

@@ -29,11 +29,14 @@ class PlumageUsbInstall extends HTMLElement {
       button:focus-visible,a:focus-visible{outline:3px solid #d69e35;outline-offset:3px}
       #body{flex:1;min-height:0;overflow:auto}iframe{display:block;width:100%;height:100%;border:0;background:#f5f7f5}
       .message{max-width:650px;margin:50px auto;padding:0 26px;line-height:1.6}p{color:var(--secondary-text-color,#526b73)}
+      .message.busy h3::before{content:"";display:inline-block;width:17px;height:17px;margin-right:11px;vertical-align:-3px;border:3px solid #c6dcd8;border-top-color:var(--primary-color,#126b78);border-radius:50%;animation:usb-spin 1s linear infinite}
+      @keyframes usb-spin{to{transform:rotate(360deg)}}
+      @media(prefers-reduced-motion:reduce){.message.busy h3::before{animation:none}}
       #open[hidden],#new[hidden]{display:none}
       @media(max-width:650px){.dialog{width:100vw;height:100dvh;border-radius:0}}
     </style><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
       <header><h2 id="title">Set up a Nest over USB</h2><button id="new" hidden>Set up another Nest</button><a id="open" hidden>Open Nest</a><button id="close" aria-label="Close USB setup">Close</button></header>
-      <div id="body"><div class="message" role="status"><h3>Preparing the installer</h3><p>Getting the verified Thaw wizard. Keep the Nest connected to this computer.</p></div></div>
+      <div id="body"><div class="message busy" role="status" aria-busy="true"><h3>Preparing the installer</h3><p>Getting the verified Thaw wizard. Keep the Nest connected to this computer.</p></div></div>
     </section>`;
     this.shadowRoot.getElementById("close").onclick = () => this._close();
     this.shadowRoot.getElementById("new").onclick = () => this._start(true);
@@ -55,8 +58,9 @@ class PlumageUsbInstall extends HTMLElement {
     window.removeEventListener("beforeunload", this._beforeUnload);
     this._frame = null;
   }
-  _notice(title, detail) {
-    const section = document.createElement("div"); section.className = "message";
+  _notice(title, detail, busy = false) {
+    const section = document.createElement("div"); section.className = busy ? "message busy" : "message";
+    section.ariaBusy = String(busy);
     const heading = document.createElement("h3"); heading.textContent = title;
     const text = document.createElement("p"); text.textContent = detail;
     section.append(heading, text); this.shadowRoot.getElementById("body").replaceChildren(section);
@@ -86,7 +90,7 @@ class PlumageUsbInstall extends HTMLElement {
         this._rememberSession(null);
         this._active = false;
         this._frame = null;
-        this._notice("Preparing a new setup", "Your previous verified installation will not be repeated.");
+        this._notice("Preparing a new setup", "Your previous verified installation will not be repeated.", true);
       }
       const token = fresh ? null : this._savedSession();
       const session = await this.hass.callWS({type: "plumage/usb_install", action: fresh ? "create" : "bootstrap",
