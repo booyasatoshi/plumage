@@ -123,7 +123,8 @@ settings and features follow the capabilities advertised by the installed build.
 The sidebar is the main editor for each Nest. **Cards** chooses controls and
 their behavior. **Display** brings together the screen shown at wake, far/near
 presence, the Glance layout, weather sources and screen power. **Notifications**
-previews alerts. **Device** shows heating status, native settings, identity and
+previews alerts. **Privacy** shows the selected Nest’s privacy and connection
+reports. **Device** shows heating status, native settings, identity and
 updates. Native Settings are grouped with device identity, and the heating
 temperature source is grouped with heating and cooling. The integration's Configure action links to this same editor; the
 physical MQTT device remains available for Home Assistant automations and
@@ -132,7 +133,8 @@ advanced heating or diagnostic entities.
 Display opens one section at a time: Wake behavior, Glance, Weather or Screen
 power. Glance places its editor on the left and preview on the right, with the
 editor first on narrow screens. Background status updates preserve open menus, list scroll and unsaved
-Weather or Glance changes. Device also includes a [privacy disclosure](docs/DEVICE_PRIVACY.md).
+Weather or Glance changes. The **Privacy** tab presents the [privacy report](docs/DEVICE_PRIVACY.md)
+with all sections expanded initially.
 On supported firmware it shows credential-presence and local-configuration
 reports separately from passive connection snapshots, with report age and
 coverage. Older devices retain explicit unknown states. Google account

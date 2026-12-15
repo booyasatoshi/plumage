@@ -40,7 +40,7 @@ function fixture() {
   assert.ok(action); assert.match(action, /Remove thermostat/); assert.doesNotMatch(action, /role="tab"/);
   const tablist = html.match(/<([a-z]+)\b[^>]*role="tablist"[^>]*>(.*?)<\/\1>/s);
   assert.ok(tablist); assert.doesNotMatch(tablist[2], /data-act="remove-thermostat"/);
-  assert.equal((tablist[2].match(/role="tab"/g) || []).length, 4);
+  assert.equal((tablist[2].match(/role="tab"/g) || []).length, 5);
   p._hass.user.is_admin = false;
   assert.match(p._tabs().match(/<button\b[^>]*data-act="remove-thermostat"[^>]*>/)?.[0] || '', /disabled/);
   p._current.receiver_only = true;

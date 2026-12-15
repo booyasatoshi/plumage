@@ -27,6 +27,7 @@ const DOC_PAGES = {
   wake: "wake-presence-and-glance",
   glance: "wake-presence-and-glance",
   notify: "notifications-and-actions",
+  privacy: "device-privacy-and-connections",
   device: "thermostat-details",
   thermostat: "thermostat-details",
 };
@@ -4028,7 +4029,7 @@ class PlumagePanel extends HTMLElement {
     const scroll = this.shadowRoot.querySelector(".content")?.scrollTop || 0;
     const dialogKey = JSON.stringify([this._query, this._cardFilter, this._domains]);
     const resultsScroll = dialogKey === this._renderedDialogKey ? this.shadowRoot.querySelector(".results")?.scrollTop : 0;
-    const disclosures = [...this.shadowRoot.querySelectorAll("details")].map((element) => ({
+    const disclosures = [...this.shadowRoot.querySelectorAll("details:not([data-privacy-disclosure])")].map((element) => ({
       label: element.querySelector("summary")?.textContent,
       open: element.open,
     }));
@@ -4040,7 +4041,7 @@ class PlumagePanel extends HTMLElement {
     if (content) content.scrollTop = scroll;
     const results = this.shadowRoot.querySelector(".results");
     if (results && resultsScroll != null) results.scrollTop = resultsScroll;
-    for (const element of this.shadowRoot.querySelectorAll("details")) {
+    for (const element of this.shadowRoot.querySelectorAll("details:not([data-privacy-disclosure])")) {
       const previous = disclosures.find((item) => item.label === element.querySelector("summary")?.textContent);
       if (previous) element.open = previous.open;
     }
@@ -4226,6 +4227,7 @@ class PlumagePanel extends HTMLElement {
       ["cards", "Cards"],
       ["display", "Display"],
       ["notify", "Notifications"],
+      ["privacy", "Privacy"],
       ["device", "Device"],
     ];
     const t = this._current;
@@ -4261,6 +4263,7 @@ class PlumagePanel extends HTMLElement {
   _tabBody() {
     if (["display", "wake", "glance"].includes(this._tab)) return this._displayTab();
     if (this._tab === "notify") return this._notifyTab();
+    if (this._tab === "privacy") return this._privacyTab();
     if (["device", "thermostat"].includes(this._tab)) return this._thermostatTab();
     return this._cardsTab();
   }
@@ -5649,7 +5652,6 @@ class PlumagePanel extends HTMLElement {
       </section>
       ${this._hardwareSection()}
       ${this._role()}
-      ${this._privacySection()}
     </div>`;
   }
 
@@ -6514,6 +6516,10 @@ class PlumagePanel extends HTMLElement {
     return labels[value] || "Not reported";
   }
 
+  _privacyTab() {
+    return `<div class="privacy-workspace">${this._privacySection()}</div>`;
+  }
+
   _privacySection() {
     const entry = this._current;
     const report = entry?.privacy;
@@ -6560,7 +6566,7 @@ class PlumagePanel extends HTMLElement {
     const previous = this.shadowRoot?.querySelector("[data-privacy-section]");
     const disclosureState = new Map(previous?.dataset.entry === entry?.entry_id
       ? [...previous.querySelectorAll("details[data-privacy-disclosure]")].map((element) => [element.dataset.privacyDisclosure, element.open]) : []);
-    const open = (key) => disclosureState.get(key) ? " open" : "";
+    const open = (key) => disclosureState.get(key) !== false ? " open" : "";
     const found = (value) => value === true ? "Found" : value === false ? "Not found" : "Unknown";
     const complete = (value) => value === true ? "All seven · no conflicting mapping found" : value === false ? "Incomplete or conflicting" : "Unknown";
     const endpoint = (value) => value?.status === "checked" ? this._privacyDestination(value.destination) : this._privacyStatus(value?.status);
@@ -6668,7 +6674,7 @@ class PlumagePanel extends HTMLElement {
   }
 
   _refreshPrivacy() {
-    if (!this.isConnected || document.hidden || this._tab !== "device") return;
+    if (!this.isConnected || document.hidden || this._tab !== "privacy") return;
     const section = this.shadowRoot?.querySelector("[data-privacy-section]");
     if (!section || section.dataset.entry !== this._current?.entry_id) return;
     // Share the existing pointer gesture window, scoped to this card. A poll
@@ -7070,6 +7076,11 @@ class PlumagePanel extends HTMLElement {
       case "tab":
         if (["wake", "glance"].includes(el.dataset.tab)) this._displaySection = el.dataset.tab;
         this._tab = ({ wake: "display", glance: "display", thermostat: "device" })[el.dataset.tab] || el.dataset.tab;
+        if (this._tab === "privacy") {
+          this._render();
+          this.shadowRoot.querySelector(".content")?.scrollTo({ top: 0 });
+          return;
+        }
         if (this._tab === "display") this._glanceRefresh();
         // A face designed meanwhile: its card drawn again.
         if (this._tab === "cards" && this._entities().some(isFace)) this._refresh();
@@ -8097,6 +8108,7 @@ input:focus,.pick:focus{outline:none;border-bottom:2px solid var(--fl-primary)}
 .banner.warn{background:rgba(255,152,0,.14);color:var(--warning-color,#ffa600)}
 .banner.bad{background:rgba(219,68,55,.14);color:var(--error-color,#db4437)}
 .cols{display:flex;flex-wrap:wrap;gap:20px;padding:24px;align-items:flex-start}
+.privacy-workspace{width:100%;max-width:1040px;box-sizing:border-box;margin:0 auto;padding:24px 28px 64px;min-width:0}.privacy-workspace>.card{width:100%;box-sizing:border-box;padding:28px;min-width:0}.privacy-workspace .privacy-table-wrap{max-height:none}.privacy-workspace .kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;line-height:1.5}.privacy-workspace .kv>span{min-width:0;overflow-wrap:anywhere}.privacy-workspace .privacy-value{max-width:none}.privacy-workspace .privacy-hosts>summary>.privacy-value{max-width:52%}.privacy-workspace .sub{white-space:normal;overflow-wrap:anywhere}.privacy-workspace h3{padding-top:18px;border-top:1px solid var(--fl-line)}@media(max-width:600px){.privacy-workspace{padding:10px 12px 40px}.privacy-workspace>.card{padding:20px}.privacy-workspace .privacy-hosts>summary>.privacy-value{float:none;display:block;max-width:none;text-align:left;padding:4px 0 0}.privacy-workspace .privacy-table{min-width:480px}.privacy-workspace .privacy-table-wrap{max-width:100%}}
 .privacy-connections details{margin:14px 0}.privacy-connections summary{cursor:pointer;font-weight:500;line-height:1.5}.privacy-connections h3{margin:18px 0 5px}.privacy-table-wrap{overflow:auto;max-height:320px;margin:10px 0}.privacy-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}.privacy-table th,.privacy-table td{text-align:left;vertical-align:top;padding:7px;border-bottom:1px solid var(--fl-line,#d7e0e0)}.privacy-table th{position:sticky;top:0;background:var(--fl-card,#fff)}.privacy-table .mono{overflow-wrap:anywhere}.privacy-value{overflow-wrap:anywhere}.privacy-connections>.btn{margin-top:10px}
 .privacy-connections .kv{align-items:flex-start}.privacy-value{max-width:52%;text-align:right;color:var(--fl-muted);line-height:1.45}.privacy-connections p{line-height:1.55}.privacy-connections h4{font-size:13px;font-weight:500;margin:14px 0 4px}.privacy-connections details details{padding-left:12px;border-left:2px solid var(--fl-line,#d7e0e0)}.privacy-hosts{border-bottom:1px solid var(--fl-line,#d7e0e0);padding-bottom:10px}.privacy-hosts>summary{display:list-item}.privacy-hosts>summary>.privacy-value{float:right;font-weight:400;padding-left:12px}.privacy-hosts>summary:after{content:"";display:block;clear:both}.privacy-host-table{min-width:440px}.privacy-connections summary:focus-visible{outline:2px solid var(--primary-color,#118c90);outline-offset:4px;border-radius:3px}
 .heating-status{background:var(--fl-field);padding:14px;border-radius:14px}.heating-status p{margin-bottom:0}
