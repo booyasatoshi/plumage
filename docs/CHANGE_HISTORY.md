@@ -6,6 +6,13 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Wizard asset freshness 1.18.2
+
+The signed wizard page and its relative modules use content-addressed URLs tied
+to the verified installer package. Updating the installer changes those URLs,
+preventing cached files from a previous release from hiding the current
+preparation screen or mixing installer versions.
+
 ## USB preparation guidance 1.18.1
 
 The shared Thaw wizard opens on an active Prepare step with numbered USB

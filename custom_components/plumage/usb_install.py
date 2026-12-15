@@ -215,7 +215,8 @@ class UsbInstall:
 
                 await self.hass.async_add_executor_job(publish)
                 if not self._static_registered:
-                    await self.hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(cache), cache_headers=False)])
+                    await self.hass.http.async_register_static_paths([StaticPathConfig(
+                        f"{STATIC_URL}/{catalog['archive']['sha256']}", str(cache), cache_headers=False)])
                     self._static_registered = True
                 self.catalog, self.cache = catalog, cache
             except (OSError, ValueError, KeyError, zipfile.BadZipFile, ClientError, asyncio.TimeoutError) as error:
@@ -240,11 +241,17 @@ class UsbInstall:
         manifest.update(expectedSerial=session.serial, attemptId=session.attempt_id, hosted=True,
                         requiresApplicationStart=True, preserveRootHashBeforeApply=True)
         for item in manifest["files"].values():
-            item["url"] = f"{STATIC_URL}/{quote(item['path'], safe='/')}"
+            item["url"] = f"{self.static_url}/{quote(item['path'], safe='/')}"
         manifest["trialConfiguration"] = {"mqtt": "Home Assistant MQTT broker", "panel": True,
                                            "ssh": False, "usbShell": False,
                                            "rootPassword": "preserve the selected unit's credentials in RAM"}
         return manifest
+
+    @property
+    def static_url(self) -> str:
+        """Give HTML, relative modules and payloads one release-specific address."""
+        assert self.catalog is not None
+        return f"{STATIC_URL}/{self.catalog['archive']['sha256']}"
 
     def reset_method(self) -> str | None:
         """Keep a guided reset distinct from the Google USB request-file flow."""
@@ -294,7 +301,7 @@ class UsbInstall:
         if wifi_method not in (None, "native-guided"):
             raise HomeAssistantError("This signed Thaw installer uses an unsupported Wi-Fi setup method")
         return {"session_id": session.id, "manifest": self.manifest(session), "receipt": session.receipt,
-                "installer_url": f"{STATIC_URL}/web/index.html",
+                "installer_url": f"{self.static_url}/web/index.html",
                 "capabilities": {"factoryReset": reset_method is not None,
                                  "factoryResetMethod": reset_method,
                                  "wifiProvisioning": bool(capabilities.get("wifiProvisioning")),

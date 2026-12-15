@@ -195,6 +195,20 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(HomeAssistantError, "unsupported"):
             await self.manager.bootstrap("owner")
 
+    async def test_wizard_and_payload_urls_change_with_verified_archive(self):
+        self.manager.catalog = catalog_fixture()[1]
+        self.manager.async_prepare = AsyncMock()
+        first = await self.manager.bootstrap("owner")
+        digest = self.manager.catalog["archive"]["sha256"]
+        self.assertEqual(first["installer_url"], f"/plumage_usb/{digest}/web/index.html")
+        for item in first["manifest"]["files"].values():
+            self.assertTrue(item["url"].startswith(f"/plumage_usb/{digest}/assets/"))
+        self.manager.catalog["archive"]["sha256"] = "f" * 64
+        second = await self.manager.bootstrap("owner")
+        self.assertNotEqual(first["installer_url"], second["installer_url"])
+        for name, item in first["manifest"]["files"].items():
+            self.assertNotEqual(item["url"], second["manifest"]["files"][name]["url"])
+
     async def test_reset_started_is_bound_to_serial_attempt_and_supported_method(self):
         args = self.google_reset()
         for changed in ({"serial": "OTHER-SPARE"}, {"attemptId": "another-attempt"}, {"method": "native-guided"}):

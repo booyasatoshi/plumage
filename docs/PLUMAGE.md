@@ -41,6 +41,8 @@ does not have localhost's browser exception.
 Connect the Nest to the computer running the browser. Home Assistant serves the
 verified Thaw wizard; it does not need the USB cable attached to its server.
 Plumage checks the signed web package and its file inventory before serving it.
+The page and its modules use content-addressed URLs tied to that package, so a
+browser cannot mix an updated wizard with cached files from a previous release.
 The browser runs the same Thaw transport and installation code used by the
 standalone wizard. Browser-owned device choosers still need user interaction;
 the wizard detects mode changes, explains the requested connection and reuses
