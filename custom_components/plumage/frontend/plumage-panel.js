@@ -5634,21 +5634,37 @@ class PlumagePanel extends HTMLElement {
       ? `Last reported connections: ${model.reported.map(esc).join(", ")}` : "Terminal names have not been reported."}</p>`;
     const detected = new Set(model.reported);
     const labels = model.layout.map(([label]) => label).filter((label) => detected.has(label));
-    const description = `Last reported connections on ${this._thermostatName()}: ${labels.join(", ")}`;
-    return `<figure class="wiring-diagram"><svg viewBox="0 0 320 320" role="img" aria-label="${esc(description)}">
-      <circle class="wiring-base" cx="160" cy="160" r="146"/>
-      <circle class="wiring-center" cx="160" cy="160" r="32"/>
-      <text class="wiring-brand" x="160" y="165" text-anchor="middle">Nest</text>
+    const colors = {
+      Y1: ["yellow", "#e9c524", "#fff4a3"], Y2: ["dark-yellow", "#cba820", "#fce281"],
+      G: ["green", "#32984b", "#9fe3ac"], "O/B": ["orange", "#e27a26", "#ffc786"],
+      Rc: ["red", "#cc3e3e", "#f49d96"], Rh: ["red", "#cc3e3e", "#f49d96"],
+      W1: ["white", "#f4f3e9", "#ffffff"], "W2/Aux": ["brown", "#8b5738", "#d6a17e"],
+      C: ["blue", "#268fbf", "#8cdef7"], "*": ["purple", "#8c69bb", "#cbb1f1"],
+    };
+    const sockets = [
+      [[348, 443], [315, 527], [305, 618], [317, 709], [352, 791]],
+      [[893, 444], [924, 528], [934, 618], [920, 709], [886, 791]],
+    ];
+    const text = [
+      [[256, 378, 37], [207, 486, 18], [198, 618, 0], [213, 750, -18], [266, 854, -37]],
+      [[989, 378, -37], [1034, 486, -18], [1043, 618, 0], [1030, 750, 18], [975, 854, 37]],
+    ];
+    const description = `Last reported connections on ${this._thermostatName()}: ${labels.join(", ")}. Conventional colors.`;
+    return `<figure class="wiring-diagram"><div class="wiring-illustration"><img class="wiring-base-image" src="/plumage_static/images/nest-wiring-base.png" width="1254" height="1254" alt=""><svg viewBox="0 0 1254 1254" role="img" aria-label="${esc(description)}">
       ${model.layout.map(([label, side, index]) => {
-        const x = side ? 242 : 78, y = 70 + index * 45;
-        const on = detected.has(label);
-        return `<g class="wiring-terminal" data-terminal="${esc(label)}" data-detected="${on}">
-          ${on ? `<path class="wiring-lead" d="M ${side ? 187 : 133} ${148 + index * 6} Q ${side ? 218 : 102} ${y} ${x} ${y}"/>` : ""}
-          <circle cx="${x}" cy="${y}" r="12"/>
-          <text x="${side ? 264 : 56}" y="${y + 5}" text-anchor="${side ? "start" : "end"}">${esc(label)}</text>
+        const [x, y] = sockets[side][index], [tx, ty, rotation] = text[side][index];
+        const on = detected.has(label), [category, color, highlight] = colors[label];
+        const path = `M ${side ? 645 : 595} ${550 + index * 33} C ${side ? 730 : 510} ${550 + index * 33} ${side ? 820 : 420} ${y} ${x} ${y}`;
+        return `<g class="wiring-terminal" data-terminal="${esc(label)}" data-detected="${on}"${on ? ` data-wire-color="${category}"` : ""}>
+          ${on ? `<g class="wiring-wire">
+            <path class="wiring-wire-shadow" d="${path}"/>
+            <path class="wiring-lead" d="${path}" style="stroke:${color}"/>
+            <path class="wiring-wire-highlight" d="${path}" style="stroke:${highlight}" transform="translate(0 -3)"/>
+          </g>` : ""}
+          <text class="wiring-terminal-label" transform="rotate(${rotation} ${tx} ${ty})" x="${tx}" y="${ty + (label === "W2/Aux" ? -9 : 18)}" text-anchor="middle">${label === "W2/Aux" ? `<tspan x="${tx}">W2</tspan><tspan x="${tx}" dy="43">AUX</tspan>` : esc(label)}</text>
         </g>`;
       }).join("")}
-    </svg><figcaption>Last reported connections<span class="wiring-labels">${labels.map((label) => `<span>${esc(label)}</span>`).join("")}</span></figcaption></figure>`;
+    </svg></div><figcaption>Last reported connections<span class="wiring-labels">${labels.map((label) => `<span style="--wire-color:${colors[label][1]}"><i aria-hidden="true"></i>${esc(label)}</span>`).join("")}</span><span class="wiring-color-note">Conventional colors</span></figcaption></figure>`;
   }
 
   _hardwareSection() {
@@ -8338,7 +8354,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .cards-workspace>.stage .bezel>.screen{height:auto;aspect-ratio:1}
 .cols.device-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .device-workspace>.card{min-width:0;max-width:none;width:100%;box-sizing:border-box}
-.device-hardware .kv{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.device-hardware .kv>span{min-width:0;overflow-wrap:anywhere;line-height:1.45}.device-hardware .kv>span:last-child{text-align:right}.device-hardware .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.wiring-diagram{margin:8px 0 20px;text-align:center}.wiring-diagram svg{display:block;width:100%;max-width:320px;height:auto;margin:0 auto}.wiring-base{fill:#f0f3ee;stroke:var(--fl-line);stroke-width:2}.wiring-center{fill:var(--fl-card);stroke:var(--fl-line);stroke-width:2}.wiring-brand{font-family:'Plumage Outfit',sans-serif;font-size:18px;fill:#697787}.wiring-terminal circle{fill:var(--fl-card);stroke:#b9c4c5;stroke-width:2}.wiring-terminal text{font-size:13px;fill:#697787}.wiring-terminal[data-detected=true] circle{fill:#14898e;stroke:#126e73}.wiring-terminal[data-detected=true] text{fill:#126e73;font-weight:500}.wiring-lead{fill:none;stroke:#14898e;stroke-width:4;stroke-linecap:round}.wiring-diagram figcaption{font-size:12px;color:var(--fl-muted);line-height:1.5}.wiring-labels{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}.wiring-labels>span{padding:3px 8px;border-radius:8px;background:#e3efeb;color:#126e73;font-size:13px}.wiring-unavailable{line-height:1.5;overflow-wrap:anywhere}
+.device-hardware .kv{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.device-hardware .kv>span{min-width:0;overflow-wrap:anywhere;line-height:1.45}.device-hardware .kv>span:last-child{text-align:right}.device-hardware .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.wiring-diagram{margin:12px 0 20px;text-align:center}.wiring-illustration{position:relative;width:100%;max-width:380px;margin:0 auto}.wiring-base-image{display:block;width:100%;height:auto}.wiring-illustration>svg{position:absolute;inset:0;width:100%;height:100%;display:block}.wiring-terminal-label{font-family:'Plumage DM Sans',sans-serif;font-size:53px;font-weight:500;fill:#fbfcfc;stroke:#48515a;stroke-width:1.5px;paint-order:stroke;stroke-linejoin:round}.wiring-terminal[data-terminal="W2/Aux"] .wiring-terminal-label{font-size:42px}.wiring-wire path{fill:none;stroke-linecap:round;stroke-linejoin:round}.wiring-wire-shadow{stroke:#17212a;stroke-opacity:.3;stroke-width:24px;transform:translate(0 4px)}.wiring-lead{stroke-width:18px}.wiring-wire-highlight{stroke-width:4px;stroke-opacity:.6}.wiring-diagram figcaption{font-size:12px;color:var(--fl-muted);line-height:1.5}.wiring-labels{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}.wiring-labels>span{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:8px;background:#eef1ed;color:#344453;font-size:13px}.wiring-labels i{width:8px;height:8px;border-radius:50%;background:var(--wire-color);box-shadow:0 0 0 1px #52616b66}.wiring-color-note{display:block;margin-top:6px;font-size:11px}.wiring-unavailable{line-height:1.5;overflow-wrap:anywhere}
 .device-identity h2 a{color:inherit;text-underline-offset:3px}.device-identity .kv a{color:var(--fl-primary);text-underline-offset:3px}
 .beacon-manager-workspace>.card{width:100%;min-width:0;box-sizing:border-box}
 .beacon-receiver-list{margin:12px 0 18px}

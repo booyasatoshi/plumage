@@ -37,12 +37,37 @@ const canonical = ['Y1', 'Y2', 'G', 'O/B', 'Rc', 'W1', 'W2/Aux', 'C', '*', 'Rh']
  const accessible = html.match(/<svg\b[^>]*aria-label="([^"]+)"/)?.[1] || '';
  assert.match(accessible, /hallway Nest/);
  for (const terminal of shown(html)) assert.ok(accessible.includes(terminal), `${terminal} is included in the accessible list`);
- assert.doesNotMatch(html, /freshly measured|live wiring|wire colour|wire color/i);
+ assert.doesNotMatch(html, /freshly measured|live wiring/i);
  p._index = 1;
  html = p._hardwareSection();
  assert.deepEqual(shown(html), ['C', 'G', 'Rc', 'W1', 'Y1'].sort());
  p._index = 0;
  assert.deepEqual(shown(p._hardwareSection()), ['C', 'G', 'O/B', 'Rc', 'W2/Aux', 'Y1'].sort());
+}
+
+// Conventional diagram colors distinguish terminals without claiming insulation colors.
+{
+ const p = fixture('Y1,Y2,G,OB,Rc,W1,Aux,C,*,Rh'), html = p._hardwareSection();
+ const colors = { Y1: 'yellow', Y2: 'dark-yellow', G: 'green', 'O/B': 'orange', Rc: 'red',
+  W1: 'white', 'W2/Aux': 'brown', C: 'blue', '*': 'purple', Rh: 'red' };
+ for (const match of html.matchAll(/<g\b[^>]*data-terminal="([^"]+)"[^>]*>/g)) {
+  const color = match[0].match(/data-wire-color="([^"]+)"/)?.[1];
+  assert.equal(color, colors[match[1]], `${match[1]} uses its conventional diagram color`);
+ }
+ assert.equal(shown(html).length, 10);
+ assert.match(html, /(?:illustrative|conventional)\s+(?:wire\s+)?colou?rs/i);
+ assert.doesNotMatch(html, /(?:actual|measured)\s+(?:wire\s+)?colou?rs\s+(?:are|shown|detected)/i);
+}
+
+// The shipped photoreal base is separate from the dynamic terminal data.
+{
+ const p = fixture(), html = p._hardwareSection();
+ const asset = html.match(/<(?:image|img)\b[^>]*(?:href|src)="(\/plumage_static\/[^"?]+\.(?:png|webp))(?:\?[^\"]*)?"/i)?.[1];
+ assert.ok(asset, 'diagram references its shipped raster base');
+ assert.ok(fs.existsSync(`custom_components/plumage/frontend/${asset.slice('/plumage_static/'.length)}`), 'referenced base asset exists');
+ const caption = html.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/)?.[1] || '';
+ assert.match(caption, /Last reported connections/);
+ for (const terminal of shown(html)) assert.ok(caption.includes(terminal), `${terminal} remains readable without the base image`);
 }
 
 // Alias normalization and duplicate reports preserve one physical connector.

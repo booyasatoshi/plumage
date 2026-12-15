@@ -443,12 +443,17 @@ installed Thaw version and retain their existing progress and details views.
 
 ### HVAC wiring detected
 
-A Nest-style diagram highlights the selected Nest’s last reported connector
-names. One diagram template updates with the selection; separate image files
+A dimensional backplate illustration shows colored wires for the selected
+Nest’s last reported connector names. One diagram template updates with the selection; separate image files
 are not required. `OB` displays as **O/B** and `Aux` as **W2/Aux**, using
 [Google’s connector labels](https://support.google.com/googlehome/answer/9259117?hl=en).
-All connection markers use the same color; they do not identify physical wire
-colors, terminal voltage or whether equipment is operating.
+Wire overlays use conventional terminal colors: yellow for Y1, dark yellow for
+Y2, green for G, orange for O/B, red for Rc/Rh, white for W1, brown for W2/Aux,
+blue for C and purple for the accessory terminal. The caption identifies these
+as conventional colors. Terminal labels determine the connections; physical
+insulation colors can differ, as [Google’s wire identification guide](https://support.google.com/googlehome/answer/9452748)
+explains. The report does not measure insulation colors, terminal voltage or
+whether equipment is operating.
 
 Only explicit native terminal names populate the diagram. Raw diagnostic masks
 are not decoded into guessed connections. The terminal-name report has no
