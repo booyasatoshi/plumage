@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.1
+
+- Show a preparation screen with numbered USB connection instructions and
+  illustrated hold-and-release guidance before setup starts.
+- Keep Prepare active until the user selects Start setup, then show the
+  instructions and pictures again when the Nest needs to enter USB setup.
+- Explain when the current browser cannot perform the optional USB reset and
+  how to use a supported browser, while keeping installation available.
+
 ## 1.18.0
 
 - Reset a Gen3 Nest using Google's supported USB reset file from the shared Thaw

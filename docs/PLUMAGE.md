@@ -46,11 +46,28 @@ standalone wizard. Browser-owned device choosers still need user interaction;
 the wizard detects mode changes, explains the requested connection and reuses
 existing grants automatically.
 
+The wizard opens on **Prepare**, with numbered instructions and pictures:
+
+1. Connect the Nest display with a USB data cable to the computer running this
+   browser, rather than the Home Assistant server.
+2. Leave the Nest powered on. Review the pictures, but wait for the wizard's
+   prompt before holding and releasing the display to enter USB setup.
+3. Choose the optional reset if needed, then select **Start setup**. Prepare
+   remains active until this action; loading the installer files alone does not
+   complete preparation.
+
+The hold-and-release pictures remain visible during preparation and are shown
+prominently when that action is needed. The wizard explains each browser
+connection prompt as setup proceeds.
+
 **Reset to factory settings** is optional and off initially. The wizard reads
 the selected Nest drive's Gen3 model and serial, asks you to confirm that Nest,
 then transfers and reads back [Google's supported USB reset file](https://support.google.com/googlehome/answer/9247319?hl=en).
-This option requires File System Access in desktop Chrome or Edge. Browser APIs
-cannot safely eject USB drives: use your computer's Eject/Safely Remove command,
+This option requires drive access supported by desktop Chrome or Edge. If the
+current browser cannot provide that access, the reset option is unavailable and
+the wizard explains which browser to use. Installation without reset remains
+available. Browser APIs cannot safely eject USB drives: use your computer's
+Eject/Safely Remove command,
 then confirm that the Nest's initial setup screen appeared. Finish the Nest's
 Wi-Fi setup before installing Thaw. The wizard rechecks the serial during USB
 installation. Reset requests are recorded before writing and are not blindly
