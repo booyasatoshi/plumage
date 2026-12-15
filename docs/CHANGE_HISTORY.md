@@ -6,6 +6,16 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Latest signed USB firmware 1.20.0
+
+New USB setup sessions check GitHub for the latest stable firmware and verify
+its supported Gen3 bundle, Ed25519 signature and complete file inventory. The
+selected version, content-addressed bundle and daemon digest remain fixed for
+that session through reconnects and retries. A later session checks again.
+Lookup, compatibility and authentication failures stop setup without reverting
+to the firmware embedded in the wizard package. Reset consent, native Wi-Fi
+setup and fresh-report automatic enrollment retain their existing behavior.
+
 ## Observed USB reset continuation 1.19.0
 
 The preparation screen restores the initial restart before connecting USB. After

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.20.0
+
+- Check GitHub for the latest stable Thaw firmware when a new USB setup session
+  starts, then verify its Gen3 bundle signature and complete file inventory.
+- Keep the selected version, bundle and daemon digest fixed for that session,
+  including reconnects and retries. New sessions check again for newer releases.
+- Serve verified firmware at its own content-addressed URL. Stop setup visibly
+  if the latest release is missing, incompatible or cannot be authenticated.
+
 ## 1.19.0
 
 - Restore the preparation guide's initial restart and USB connection order.

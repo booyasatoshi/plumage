@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hashlib
 import io
@@ -19,6 +20,7 @@ import re
 import shutil
 import tempfile
 import time
+from types import MappingProxyType
 from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
 import uuid
@@ -37,13 +39,17 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from .const import CONF_SERIAL, DOMAIN, TOPIC_PREFIX
+from .usb_firmware import select_latest_stable, verify_firmware_bundle
 
 DATA = f"{DOMAIN}_usb_install"
 STATIC_URL = "/plumage_usb"
+FIRMWARE_URL = "/plumage_usb_firmware"
+RELEASES_URL = "https://api.github.com/repos/booyasatoshi/thaw/releases?per_page=100"
 DESCRIPTOR = Path(__file__).with_name("usb_installer_release.json")
 SESSION_SECONDS = 3600
 MAX_SESSIONS = 8
 MAX_CATALOG = 256 * 1024
+MAX_RELEASES = 2 * 1024 * 1024
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_UNPACKED = 128 * 1024 * 1024
 MAX_RECEIPT = 192 * 1024
@@ -141,6 +147,7 @@ class Session:
     created: float = field(default_factory=time.monotonic)
     attempt_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     serial: str | None = None
+    firmware: Mapping[str, Any] | None = None
     factory_reset: bool = False
     reset_started: bool = False
     reset_evidence: dict[str, Any] | None = None
@@ -171,14 +178,19 @@ class UsbInstall:
         self.sessions: dict[str, Session] = {}
         self.catalog: dict[str, Any] | None = None
         self.cache: Path | None = None
+        self.public_key: str | None = None
         self._assets_lock = asyncio.Lock()
+        self._firmware_lock = asyncio.Lock()
+        self._firmware_registered: set[str] = set()
         self._static_registered = False
 
     async def _download(self, url: str, maximum: int) -> bytes:
-        if not url.startswith("https://github.com/booyasatoshi/thaw/releases/download/"):
+        if url != RELEASES_URL and not url.startswith("https://github.com/booyasatoshi/thaw/releases/download/"):
             raise HomeAssistantError("The Thaw installer URL is not an official release")
         data = bytearray()
-        async with async_get_clientsession(self.hass).get(url, timeout=ClientTimeout(total=60)) as response:
+        headers = ({"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                    "Cache-Control": "no-cache"} if url == RELEASES_URL else {})
+        async with async_get_clientsession(self.hass).get(url, timeout=ClientTimeout(total=60), headers=headers) as response:
             response.raise_for_status()
             async for chunk in response.content.iter_chunked(64 * 1024):
                 data.extend(chunk)
@@ -219,8 +231,51 @@ class UsbInstall:
                         f"{STATIC_URL}/{catalog['archive']['sha256']}", str(cache), cache_headers=False)])
                     self._static_registered = True
                 self.catalog, self.cache = catalog, cache
+                self.public_key = descriptor["publicKey"]
             except (OSError, ValueError, KeyError, zipfile.BadZipFile, ClientError, asyncio.TimeoutError) as error:
                 raise HomeAssistantError("The signed Thaw browser installer is unavailable or did not verify") from error
+
+    async def async_firmware(self) -> Mapping[str, Any]:
+        """Resolve and authenticate a target for one new session, without fallback."""
+        try:
+            raw = await self._download(RELEASES_URL, MAX_RELEASES)
+            releases = json.loads(raw)
+            selected = select_latest_stable(releases)
+            if not 0 < selected["size"] <= MAX_ARCHIVE or self.public_key is None:
+                raise ValueError("Unsupported firmware archive or missing release verification key")
+            data = await self._download(selected["url"], selected["size"])
+            if len(data) != selected["size"]:
+                raise ValueError("The selected firmware asset size did not match")
+            firmware = await self.hass.async_add_executor_job(
+                verify_firmware_bundle, data, selected["version"], self.public_key)
+            digest = firmware["sha256"]
+            cache = Path(self.hass.config.path(".storage", "plumage_usb_firmware", digest))
+            async with self._firmware_lock:
+                def publish() -> None:
+                    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    target = cache / "bundle.tgz"
+                    if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == digest:
+                        return
+                    temporary = cache / f".verified-{uuid.uuid4().hex}"
+                    try:
+                        temporary.write_bytes(data)
+                        temporary.chmod(0o600)
+                        temporary.replace(target)
+                    finally:
+                        temporary.unlink(missing_ok=True)
+
+                await self.hass.async_add_executor_job(publish)
+                url = f"{FIRMWARE_URL}/{digest}/bundle.tgz"
+                if digest not in self._firmware_registered:
+                    await self.hass.http.async_register_static_paths([
+                        StaticPathConfig(url, str(cache / "bundle.tgz"), cache_headers=False)])
+                    self._firmware_registered.add(digest)
+            return MappingProxyType({**firmware, "url": url})
+        except (OSError, ValueError, KeyError, TypeError, ClientError, asyncio.TimeoutError, HomeAssistantError) as error:
+            raise HomeAssistantError("The latest stable Thaw Gen3 firmware is unavailable or did not verify; installation was not started") from error
+
+    def firmware_version(self, session: Session) -> str:
+        return session.firmware["version"] if session.firmware is not None else self.catalog["firmware_version"]
 
     def _prune(self) -> None:
         for token, session in list(self.sessions.items()):
@@ -242,6 +297,15 @@ class UsbInstall:
                         requiresApplicationStart=True, preserveRootHashBeforeApply=True)
         for item in manifest["files"].values():
             item["url"] = f"{self.static_url}/{quote(item['path'], safe='/')}"
+        if session.firmware is not None:
+            firmware = session.firmware
+            manifest["initramfsEmbeddedBundleSha256"] = manifest["files"]["bundle"]["sha256"]
+            manifest.pop("sourceRevision", None)
+            manifest["version"] = firmware["version"]
+            manifest["daemonSha256"] = firmware["daemonSha256"]
+            manifest["firmwareRelease"] = dict(firmware)
+            manifest["files"]["bundle"].update(
+                sha256=firmware["sha256"], size=firmware["size"], url=firmware["url"])
         manifest["trialConfiguration"] = {"mqtt": "Home Assistant MQTT broker", "panel": True,
                                            "ssh": False, "usbShell": False,
                                            "rootPassword": "preserve the selected unit's credentials in RAM"}
@@ -290,7 +354,11 @@ class UsbInstall:
         else:
             if len(self.sessions) >= MAX_SESSIONS:
                 raise HomeAssistantError("Finish or cancel another Nest installation first")
-            session = Session(owner)
+            firmware = MappingProxyType(dict(await self.async_firmware()))
+            self._prune()
+            if len(self.sessions) >= MAX_SESSIONS:
+                raise HomeAssistantError("Finish or cancel another Nest installation first")
+            session = Session(owner, firmware=firmware)
             self.sessions[session.id] = session
         assert self.catalog is not None
         reset_method = self.reset_method()
@@ -377,7 +445,7 @@ class UsbInstall:
                 self.receipt(session, session.receipt)
         session.factory_reset = factory_reset
         mqtt_settings = await self.mqtt_configuration(data.get("mqttHost"))
-        options = {"version": self.catalog["firmware_version"], "ntp_server": None, "backplate_sim": False,
+        options = {"version": self.firmware_version(session), "ntp_server": None, "backplate_sim": False,
                    "block_cloud": False, "mqtt": mqtt_settings, "panel": True, "ble_beacons": False,
                    "matter": None, "thread": False, "zigbee": False, "wwn_boiler": False, "doom": False,
                    "external_temperature": False, "dark_theme": False, "ssh": False, "ssh_public_key": None,
@@ -431,7 +499,7 @@ class UsbInstall:
         allowed = {"format", "startedAt", "expectedSerial", "installationStatus", "stages", "deviceWritesStarted",
                    "version", "sourceRevision", "attemptId", "signedRelease", "trialConfiguration", "recoveryTransferStarted",
                    "recoveryLoad", "recoveryConnectionStarted", "stockSlot", "environmentSerial", "ramBootStarted", "ramBoot",
-                   "rootCredentialsPreserved", "applyResult", "flashReadback", "applicationReturn", "runtimeLimitation",
+                   "rootCredentialsPreserved", "applyResult", "flashReadback", "applicationReturn", "runtimeLimitation", "preparedInitramfs",
                    "error", "newRunReset", "bootId", "factoryReset"}
         saved = {key: copy.deepcopy(value) for key, value in receipt.items() if key in allowed}
         if session.reset_started:
@@ -460,14 +528,12 @@ class UsbInstall:
             raise HomeAssistantError("Identify the Nest before verifying its installed release")
         if session.reset_started and session.reset_evidence is None:
             raise HomeAssistantError("Complete the reset and native setup confirmations before verifying installation")
-        expected = self.catalog["preparedManifest"]
+        expected = session.firmware if session.firmware is not None else self.catalog["preparedManifest"]
         daemon = expected.get("daemonSha256") or expected.get("installedDaemonSha256")
-        if not daemon:
-            daemon = "5390dac78ef73c59f0679eefbd9fae75f7c5a6e6639bec006c86b23ca5640e9e" if self.catalog["firmware_version"] == "v1.13.0" else None
         if not isinstance(daemon, str) or not DIGEST.fullmatch(daemon):
             raise HomeAssistantError("The signed installer does not identify the installed daemon digest")
         boot_id = data.get("bootId")
-        if (data.get("serial") != session.serial or data.get("version") != self.catalog["firmware_version"]
+        if (data.get("serial") != session.serial or data.get("version") != self.firmware_version(session)
                 or data.get("daemonSha256") != daemon or not isinstance(boot_id, str) or not BOOT_ID.fullmatch(boot_id)):
             raise HomeAssistantError("The installed release or device identity did not verify")
         readback = (session.receipt or {}).get("flashReadback", {})
@@ -491,7 +557,7 @@ class UsbInstall:
             return
         if suffix == "privacy" and value.get("boot_id") == session.boot_id:
             session.boot_received = True
-        elif suffix == "update" and value.get("installed_version") == self.catalog["firmware_version"]:
+        elif suffix == "update" and value.get("installed_version") == self.firmware_version(session):
             session.version_received = True
         elif (suffix == "state" and value.get("mode") in ("off", "heat", "cool", "heat_cool")
               and value.get("action") in ("off", "idle", "heating", "cooling", "fan")
