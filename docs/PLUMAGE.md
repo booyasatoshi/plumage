@@ -88,6 +88,12 @@ Initialization, background operations and reconnect waits show animated progress
 
 Before installation, the **Wi-Fi** step accepts a network name and password and
 saves a native network profile over the still-open temporary USB connection.
+Choose the Nest's **Room** from your Home Assistant Areas in that same step.
+“Dining Room” names it “Dining Room Nest” and assigns its MQTT and Plumage
+devices to that area. Entities inherit their device's room. The current room
+is preselected when reinstalling a Nest; later user edits are retained after
+the initial assignment. If no areas exist, create one under Home Assistant's
+Settings → Areas, labels & zones before continuing.
 Readiness checks finish before the credential fields appear. The native Wi-Fi
 identity reader gets its lock directory in RAM while the native root remains
 read-only. Temporary readiness failures retry with a specific safe reason;
@@ -124,6 +130,19 @@ Newly enrolled Nests select Porcelain automatically. Plumage delivers and
 activates that appearance through its existing verified pack transfer after
 enrollment. Reinstalling an existing Nest keeps its current appearance choice.
 Choose **Open Nest** after enrollment to configure its cards and appearance.
+
+### Remove a thermostat
+
+Select the Nest, open **Device**, and select **Remove thermostat**. Review its
+name, serial and the devices and entities to be removed, then confirm. Only
+that thermostat's Plumage entry and associated MQTT and Plumage registry
+records are removed. Its retained discovery and pending USB setup are cleared;
+rediscovery is suppressed until you explicitly add it again through USB setup.
+Other Nests, shared Bluetooth devices, the MQTT broker integration and user
+automations are retained. Historical recorder data is not purged.
+
+Removal does not uninstall Thaw or reset the Nest's saved Wi-Fi settings.
+Re-adding it through USB setup creates a new Plumage configuration.
 
 ## Cards
 

@@ -6,6 +6,19 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Thermostat removal and room assignment 1.23.0
+
+The Device page reviews and removes only the selected Nest's Plumage entry,
+associated devices and entities, MQTT discovery and pending USB enrollment.
+A saved serial filter prevents rediscovery from recreating the removed Nest;
+explicit USB setup enables it again. Shared MQTT configuration, other Nests,
+Bluetooth devices and user automations are retained.
+
+The existing Wi-Fi step now includes the Home Assistant Areas dropdown. The
+chosen area supplies the new “Area name Nest” display name and assigns its
+MQTT and Plumage cards devices to the room. Assignment survives a verified
+setup checkpoint and is applied once, including delayed MQTT discovery.
+
 ## Automatic enrollment and initial appearance 1.22.2
 
 The shared wizard identifies and binds the connected Nest without another

@@ -14,6 +14,9 @@ Nest's ring becomes a physical control for your local Home Assistant devices.
 USB setup identifies the connected Nest, installs the latest signed Thaw and
 adds it automatically. New Nests start with the Porcelain appearance; existing
 Nests keep their selected appearance.
+Choose a Home Assistant room during USB setup to name and place the Nest
+automatically. The Device page also provides a reviewed removal action for
+the Nest's Plumage and MQTT devices and entities.
 
 This repository contains the integration, its sidebar editor, the bundled
 schedule dashboard card, previews, icons and artwork. Install it once in Home

@@ -154,6 +154,10 @@ class FirmwareResolutionTest(unittest.IsolatedAsyncioTestCase):
 class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.entries = []
+        self.addCleanup(patch.stopall)
+        patch.object(usb_install.placement, "areas", return_value=[]).start()
+        patch.object(usb_install.placement, "current_area", return_value=None).start()
+        patch.object(usb_install.placement, "selected", return_value={"area_id": "living_room", "name": "Living Room Nest"}).start()
         self.flow = AsyncMock(return_value={"type": "create_entry", "result": SimpleNamespace(entry_id="new-plumage-entry")})
         self.tasks = []
 
@@ -164,7 +168,7 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
 
         self.hass = SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda _domain: self.entries,
                                                                   flow=SimpleNamespace(async_init=self.flow)),
-                                    async_create_task=create_task)
+                                    async_create_task=create_task, data={})
         self.manager = usb_install.UsbInstall(self.hass)
         self.manager._store = SimpleNamespace(async_save=AsyncMock(), async_load=AsyncMock(return_value=None))
         self.manager._restored = True
@@ -307,6 +311,30 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError):
             self.manager.session(self.session.id, "owner")
 
+    async def test_removal_forgets_only_the_selected_nests_sessions(self):
+        other = usb_install.Session("owner", serial="OTHERUNIT")
+        self.manager.sessions[other.id] = other
+        remove_subscription = Mock()
+        self.session.unsubscribe.append(remove_subscription)
+        await self.manager.forget_serial(SERIAL)
+        self.assertNotIn(self.session.id, self.manager.sessions)
+        self.assertIs(self.manager.sessions[other.id], other)
+        remove_subscription.assert_called_once()
+        self.manager.async_save_checkpoints.assert_awaited_once()
+
+    async def test_removed_nest_cannot_enroll_until_explicit_usb_binding(self):
+        self.hass.data[usb_install.removal.DATA] = SimpleNamespace(removed={SERIAL: ["homeassistant"]})
+        await self.manager._enroll(self.session)
+        self.flow.assert_not_awaited()
+        self.assertEqual(self.manager.view(self.session)["status"], "error")
+        fresh = usb_install.Session("owner")
+        self.manager.catalog = catalog_fixture()[1]
+        with patch.object(usb_install.removal, "async_allow", new=AsyncMock()) as allow, \
+                patch.object(usb_install.mqtt, "async_subscribe", AsyncMock(return_value=Mock())):
+            await self.manager.bind(fresh, SERIAL)
+        allow.assert_awaited_once_with(self.hass, SERIAL)
+        self.assertEqual(fresh.serial, SERIAL)
+
     async def test_removed_reset_requests_are_rejected_before_configuration(self):
         self.manager.mqtt_configuration = AsyncMock()
         for data in ({"factoryReset": True}, {"factoryReset": False},
@@ -446,6 +474,8 @@ if __name__ == "__main__":
 
 class EnrollmentCheckpointTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.addCleanup(patch.stopall)
+        patch.object(usb_install.placement, "areas", return_value=[]).start()
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         spec = importlib.util.spec_from_file_location("usb_checkpoint_firmware_fixture", Path(__file__).with_name("test_usb_firmware.py"))
@@ -472,7 +502,7 @@ class EnrollmentCheckpointTest(unittest.IsolatedAsyncioTestCase):
 
         self.hass = SimpleNamespace(config=SimpleNamespace(path=lambda *parts: str(Path(self.directory.name, *parts))),
                                     http=SimpleNamespace(async_register_static_paths=AsyncMock()),
-                                    async_add_executor_job=executor, async_create_task=create_task,
+                                    async_add_executor_job=executor, async_create_task=create_task, data={},
                                     config_entries=SimpleNamespace(async_entries=lambda _domain: [],
                                         flow=SimpleNamespace(async_init=AsyncMock(return_value={"type": "create_entry", "result": SimpleNamespace(entry_id="resumed-entry")}))))
         self.manager = self.new_manager()

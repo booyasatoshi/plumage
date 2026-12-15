@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.23.0
+
+- Remove a thermostat from its Device page with a review of the affected
+  Plumage and MQTT devices and entities before confirmation.
+- Clean up the selected Nest's discovery records and saved setup sessions,
+  keeping it removed until explicitly added through USB setup again.
+- Choose a Home Assistant room in the existing USB Wi-Fi step. New enrollment
+  uses “Room name Nest” and assigns both devices to that area automatically.
+
 ## 1.22.2
 
 - Identify the selected Nest automatically without a separate “Use this Nest”

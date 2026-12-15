@@ -42,7 +42,8 @@
       "not_plumage": "This is not a compatible thermostat connected to Plumage.",
       "usb_install_not_verified": "The USB installation has not yet been verified by a fresh report from this Nest.",
       "usb_install_opened": "Continue in the Thaw USB wizard. The verified Nest will be added to Plumage automatically.",
-      "usb_install_in_progress": "This Nest is being set up in the Thaw USB wizard."
+      "usb_install_in_progress": "This Nest is being set up in the Thaw USB wizard.",
+      "thermostat_removed": "This Nest was removed. Use USB setup to add it again."
     },
     "error": {
       "invalid_bluetooth_address": "Enter the receiver controller address as six hexadecimal bytes separated by colons.",
