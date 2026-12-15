@@ -356,14 +356,24 @@ class UsbInstall:
                     raise HomeAssistantError("Confirm the optional factory reset before continuing")
             else:
                 evidence = data.get("resetEvidence")
-                required = ("requestFileVerified", "safeEjectUserConfirmed", "initialSetupUserConfirmed", "networkUserConfirmed")
+                confirmed = ("safeEjectUserConfirmed", "initialSetupUserConfirmed", "networkUserConfirmed")
+                observed = ("restartObserved", "sameSerialConfirmed", "networkSetupDeferred")
                 if (not session.reset_started or not isinstance(evidence, dict)
                         or evidence.get("method") != method or evidence.get("serial") != session.serial
-                        or any(evidence.get(key) is not True for key in required)
+                        or evidence.get("requestFileVerified") is not True
                         or evidence.get("resetDataErasureVerified") is not False):
-                    raise HomeAssistantError("Complete the Google USB reset-file and native setup confirmations before continuing")
+                    raise HomeAssistantError("Complete the Google USB reset-file verification and restart before continuing")
+                restart_observed = (all(evidence.get(key) is True for key in observed)
+                                    and evidence.get("restartIdentitySource") in ("usb-descriptor", "usb-storage"))
+                if restart_observed:
+                    details = {**{key: True for key in observed},
+                               "restartIdentitySource": evidence["restartIdentitySource"]}
+                elif all(evidence.get(key) is True for key in confirmed):
+                    details = {key: True for key in confirmed}
+                else:
+                    raise HomeAssistantError("Complete the Google USB reset restart observation or native setup confirmations before continuing")
                 session.reset_evidence = {"method": method, "serial": session.serial,
-                                          **{key: True for key in required}, "resetDataErasureVerified": False}
+                                          "requestFileVerified": True, **details, "resetDataErasureVerified": False}
                 self.receipt(session, session.receipt)
         session.factory_reset = factory_reset
         mqtt_settings = await self.mqtt_configuration(data.get("mqttHost"))
