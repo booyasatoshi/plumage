@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.2
+
+- Serve the signed wizard and its modules at content-addressed URLs so an update
+  cannot reuse cached files from the previous installer release.
+
 ## 1.18.1
 
 - Show a preparation screen with numbered USB connection instructions and

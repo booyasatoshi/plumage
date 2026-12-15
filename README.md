@@ -66,10 +66,11 @@ fallback scenes still use their existing browser approximation.
 
 Choose **Set up a Nest** in Plumage, or **Set up a Nest over USB** when adding
 the integration. The third-generation installer is the same wizard maintained
-by Thaw, fetched as an authenticated release package. No desktop executable is
-needed. Use a desktop browser with WebHID, WebUSB and Web Serial support and open
-Home Assistant over HTTPS; a certificate issued by a CA trusted by that browser
-works. Connect the USB data cable to that browser's computer.
+by Thaw, fetched as an authenticated release package. Wizard files use URLs tied
+to the verified package so updates load the current installer. No desktop
+executable is needed. Use a desktop browser with WebHID, WebUSB and Web Serial
+support and open Home Assistant over HTTPS; a certificate issued by a CA trusted
+by that browser works. Connect the USB data cable to that browser's computer.
 
 The **Prepare** screen shows what to connect and previews the illustrated
 hold-and-release instructions. Leave the Nest powered on and select **Start
