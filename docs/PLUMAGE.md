@@ -254,6 +254,7 @@ a second set of screen settings.
 | Cards | Choose and arrange controls; configure card interaction and dimmer behavior |
 | Display | Choose wake and presence views, design the Glance, select weather sources and set screen power |
 | Notifications | Compose and preview an alert |
+| Privacy | Read privacy configuration, evidence and connection reports |
 | Device | Inspect heating status, identity and firmware; access native settings and advanced Home Assistant entities |
 
 The physical MQTT device contains Home Assistant entities used by automations,
@@ -709,12 +710,17 @@ session uncertainty leaves the action unavailable until a fresh report arrives.
 
 ## Device privacy and connections
 
-Thaw 1.7.0 supplies an optional schema-1 privacy report. Device shows saved
+The **Privacy** tab sits between Notifications and Device. It presents all
+sections expanded initially in a dedicated reading layout. You can collapse
+sections while reading; live updates retain those choices for the current Nest.
+Selecting another Nest opens its report with all sections expanded.
+
+Thaw 1.7.0 supplies an optional schema-1 privacy report. Privacy shows saved
 vendor-device credential presence, configured local service destinations,
 requested hostname blocking and passive socket observations as separate facts.
 It labels retained reports, age, offline state and unknown device clocks;
-missing or unsupported reports remain unknown. Expand the connection details
-for endpoint and coverage information.
+missing or unsupported reports remain unknown. Connection details include
+endpoint and coverage information.
 
 The feed carries presence enums rather than credential values, user account
 identifiers or secret-bearing URLs. It performs no Google authentication or

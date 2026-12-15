@@ -1,10 +1,10 @@
 # Device privacy and connections
 
 Research reviewed December 10, 2026. Local control, saved credentials and
-network isolation are separate properties. Plumage's Device tab makes missing
+network isolation are separate properties. Plumage's Privacy tab makes missing
 privacy evidence visible rather than interpreting missing reports as safety.
 
-## What the Device card reports
+## What the Privacy tab reports
 
 Thaw 1.7.0 supplies the optional schema-1 privacy capability. Thaw 1.8.0 adds
 optional kernel-readiness, local socket endpoint and TCP listener evidence
@@ -41,6 +41,12 @@ quiet moment represents zero network activity. Process attribution uses fixed
 labels and is best effort; unknown ownership stays unknown.
 
 ## Reading the configuration details
+
+All report sections start expanded in the **Privacy** tab, between Notifications
+and Device. You can collapse a section while reading; live report updates keep
+that choice for the selected Nest. Another Nest opens with all sections expanded.
+Tables use the page’s vertical scroll and allow horizontal scrolling on narrow
+screens.
 
 **Vendor-name blocking** is an expandable summary. Its table lists only the
 sanitized names present in the received report, with separate evidence for the
@@ -126,7 +132,7 @@ history. Home Assistant's own internet requests also remain separate from
 requests originating on the Nest.
 
 The host table, nested disclosures, focus and table scroll positions are kept
-when the Device card refreshes. A privacy refresh waits for a pointer gesture
+when the Privacy report refreshes. A privacy refresh waits for a pointer gesture
 to finish before replacing its target.
 
 ## Report age and observation coverage

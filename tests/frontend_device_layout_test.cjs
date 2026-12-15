@@ -16,7 +16,8 @@ function fixture() {
  p._draft = { device_name: '' };
  p._nameField = id => `<input id="${id}" data-input="devname">`;
  p._firmwareUpdateRow = () => '<div data-firmware-fixture>Existing update controls</div>';
- p._settingsSection = p._role = p._privacySection = () => '';
+ p._settingsSection = p._role = () => '';
+ p._privacySection = () => { throw Error('Privacy reports belong in the Privacy tab'); };
  p._beaconShortcut = () => { throw Error('Thermostat Device pages must not render the shared beacon section'); };
  return p;
 }

@@ -6,6 +6,16 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Dedicated Privacy tab 1.24.0
+
+Privacy now sits between Notifications and Device. The existing privacy and
+connection report has a dedicated reading layout, with vendor-name blocking,
+configuration details, time sources, URL scans and listening sockets expanded
+by default. Tables use the page's vertical scroll and stay horizontally
+scrollable on narrow screens. Live updates preserve the current Nest's open
+or closed disclosures without carrying those choices to another Nest.
+Reported evidence, unknown states and device behavior are unchanged.
+
 ## Device and Glance layout 1.23.1
 
 The Light controls description wraps while its toggle stays inside the card.

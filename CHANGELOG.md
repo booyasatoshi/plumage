@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.24.0
+
+- Add a Privacy tab between Notifications and Device, with all existing privacy
+  information expanded by default in a dedicated reading layout.
+- Keep live report updates and user disclosure choices while reading, with
+  separate expansion state when selecting another Nest.
+
 ## 1.23.1
 
 - Keep the Light controls toggle inside its column and wrap its description.
