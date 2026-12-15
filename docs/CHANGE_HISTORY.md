@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Guided USB Wi-Fi connection 1.21.1
+
+The shared wizard web1.4.1 guides Wi-Fi connection after verified installation
+instead of requiring configuration before starting. Existing working connections
+proceed automatically; connection progress uses fresh Home Assistant reports,
+and enrollment retains its installed-file, boot and version checks. No Wi-Fi
+credentials are collected by the browser and no manual completion button is added.
+
 ## Install-only USB setup 1.21.0
 
 USB setup uses shared Thaw wizard web1.4.0 to install or reflash the latest

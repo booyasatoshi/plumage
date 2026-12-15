@@ -69,10 +69,8 @@ The wizard opens on **Prepare**, with numbered instructions and pictures:
    the normal Nest screen.
 2. Connect the display with a USB data cable to the computer running this
    browser, rather than the Home Assistant server.
-3. Connect the Nest to Wi-Fi that can reach Home Assistant, then select
-   **Start setup**. Prepare
-   remains active until this action; loading the installer files alone does not
-   complete preparation.
+3. Select **Start setup**. Prepare remains active until this action; loading
+   installer files alone does not complete preparation.
 
 The hold-and-release pictures remain visible during preparation and are shown
 prominently when that action is needed. The initial restart above is separate
@@ -81,7 +79,16 @@ The wizard explains each browser connection prompt as setup proceeds.
 
 The wizard installs or reflashes Thaw while preserving saved Nest settings.
 It checks the serial during USB installation and verifies the installed release
-and daemon before waiting for the Nest's network return.
+and daemon before the **Wi-Fi** step. This step guides the user to finish any
+on-screen Wi-Fi setup or open **Settings → More Nest settings → Network** on
+Thaw. In the original Nest interface, use **Settings → Network**. Select a home
+network that can reach Home Assistant and enter its password on the thermostat.
+The native network sequence follows [Google's Gen3 network instructions](https://support.google.com/googlehome/answer/9223192).
+
+Connection progress stays visible while Home Assistant waits for fresh reports.
+A working existing connection proceeds automatically; no manual confirmation
+button is required. Receiving device reports changes the status to finishing
+enrollment. Missing reports do not establish that Wi-Fi itself is disconnected.
 
 The administrator's setup session supplies the existing MQTT integration's
 connection settings over the authenticated Home Assistant connection. These
