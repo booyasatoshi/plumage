@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.26.0
+
+- Use the Nest's shared device artwork in Screens order, selected-card headings
+  and the Add a card picker.
+- Match weather entity and Weather Glance thumbnails to reported conditions,
+  with a symbol fallback when artwork or a known condition is unavailable.
+
 ## 1.25.1
 
 - Show reported wiring over a dimensional backplate illustration with clear

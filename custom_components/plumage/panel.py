@@ -125,6 +125,7 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_status)
     websocket_api.async_register_command(hass, ws_visual_pack)
     websocket_api.async_register_command(hass, ws_preview)
+    websocket_api.async_register_command(hass, ws_artwork)
     websocket_api.async_register_command(hass, ws_save)
     websocket_api.async_register_command(hass, ws_glance_preview)
     websocket_api.async_register_command(hass, ws_glance_try)
@@ -613,6 +614,35 @@ async def ws_visual_pack(hass: HomeAssistant, connection: websocket_api.ActiveCo
         connection.send_error(msg["id"], "invalid_visual_pack", str(error))
         return
     connection.send_result(msg["id"], entry.runtime_data.visual_packs.view())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "plumage/artwork",
+        vol.Required("entry_id"): str,
+        vol.Required("entities"): vol.All([cv.entity_id], vol.Length(max=200)),
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_artwork(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Resolve candidate identities using the selected Nest's artwork resolver."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN or is_receiver(entry) or is_beacon_manager(entry):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such Nest")
+        return
+    if entry.state is not ConfigEntryState.LOADED or getattr(entry, "runtime_data", None) is None:
+        connection.send_error(msg["id"], "not_loaded", "Plumage is not loaded")
+        return
+    shown = {}
+    for entity in dict.fromkeys(msg["entities"]):
+        state = hass.states.get(entity)
+        if state is None or state.domain == "weather" and artwork.weather_slug(state.state) is None:
+            continue
+        slug = entry.runtime_data._artwork_slug(entity)
+        if slug in artwork.CATALOG:
+            shown[entity] = slug
+    connection.send_result(msg["id"], {"entry_id": entry.entry_id, "artwork": shown})
 
 
 @websocket_api.websocket_command(
