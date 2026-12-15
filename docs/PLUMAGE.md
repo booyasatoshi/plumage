@@ -44,9 +44,10 @@ Plumage checks the signed web package and its file inventory before serving it.
 The page and its modules use content-addressed URLs tied to that package, so a
 browser cannot mix an updated wizard with cached files from a previous release.
 The browser runs the same Thaw transport and installation code used by the
-standalone wizard. Browser-owned device choosers still need user interaction;
-the wizard detects mode changes, explains the requested connection and reuses
-existing grants automatically.
+standalone wizard. Start setup opens the first browser-owned device chooser directly if needed.
+The wizard detects mode changes and reuses existing grants automatically; a new
+permission uses one inline Allow action without an additional Plumage dialog.
+The browser's own device selection still needs user interaction.
 
 For every new setup session, Plumage queries the public Thaw releases on GitHub,
 selects the highest stable firmware version, and requires its Gen3 setup bundle.
@@ -66,11 +67,12 @@ The wizard opens on **Prepare**, with numbered instructions and pictures:
 
 1. Connect the Nest display with a USB data cable to the computer running this
    browser, rather than the Home Assistant server. Keep the cable connected.
-2. Select **Start setup**.
-3. When prompted, hold the display centre inward for about 10 seconds until it
-   goes dark, then release. Do not press again; wait for USB download detection.
+2. Hold the display centre inward for about 10 seconds until it goes dark, then
+   release. Do not press again; keep USB connected.
+3. Select **Start setup**. If access is needed, this click opens the browser
+   device chooser directly. Choose the USB download device and allow access.
 
-The pictures preview this action and are shown prominently when it is needed.
+The hold-and-release pictures remain visible beside these steps.
 The screen can stay dark in download mode. The wizard requires the actual USB
 connection before advancing; darkness alone does not establish readiness. The
 sequence applies to both first installation and reinstalling Thaw. Browser
