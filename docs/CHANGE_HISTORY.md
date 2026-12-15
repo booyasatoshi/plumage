@@ -6,6 +6,17 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Configurable thermostat temperature emphasis 1.27.0
+
+The own thermostat card gives current temperature priority by default while
+keeping the setpoint large and labeled. A per-Nest preference can instead
+emphasize the setpoint. Time to temperature starts enabled and uses the Nest's
+future estimate only while heating or cooling, yielding space to room labels,
+schedule and hot-water information. Photo backgrounds have a shared contrast
+fade. The matching physical renderer ships in Thaw 1.13.5 (protocol 24);
+older firmware receives the saved choices and retains its existing screen.
+Ring adjustments, thermostat control and sensor selection retain their roles.
+
 ## Shared device thumbnails 1.26.0
 
 Screens order, selected-card headings and the Add a card picker reuse the

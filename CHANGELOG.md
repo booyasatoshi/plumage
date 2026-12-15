@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.27.0
+
+- Make current temperature the default primary reading on the thermostat card,
+  with a large labeled setpoint and a configurable temperature emphasis.
+- Enable time to temperature by default when the Nest supplies a valid estimate
+  during heating or cooling and the footer has space.
+- Save both display choices per Nest and preview them before saving; physical
+  rendering requires Thaw 1.13.5 or later.
+
 ## 1.26.0
 
 - Use the Nest's shared device artwork in Screens order, selected-card headings

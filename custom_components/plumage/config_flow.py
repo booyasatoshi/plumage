@@ -37,6 +37,8 @@ from .const import (
     CONF_SETTINGS_PIN,
     CONF_SHOW_SETTINGS,
     CONF_SHOW_THERMOSTAT,
+    CONF_SHOW_TIME_TO_TEMPERATURE,
+    CONF_TEMPERATURE_DISPLAY,
     CONF_THERMOSTAT,
     CONF_VISUAL_PACK,
     CONF_WAKE,
@@ -45,12 +47,14 @@ from .const import (
     CONF_WEATHER_SENSORS,
     WEATHER_SENSOR_FIELDS,
     DEFAULT_VISUAL_PACK,
+    DEFAULT_TEMPERATURE_DISPLAY,
     DOCS,
     DOMAIN,
     DOMAINS,
     FAR_GLANCE,
     FOCUS_DOMAIN,
     SOUNDS,
+    TEMPERATURE_DISPLAYS,
     TOPIC_PREFIX,
     WAKE_CHOOSER,
     presence,
@@ -122,6 +126,14 @@ def options_from(
         options[CONF_DIM_OFF] = False
     if user_input.get(CONF_SHOW_THERMOSTAT) is False:
         options[CONF_SHOW_THERMOSTAT] = False
+    if CONF_TEMPERATURE_DISPLAY in user_input:
+        temperature_display = vol.In(TEMPERATURE_DISPLAYS)(user_input[CONF_TEMPERATURE_DISPLAY])
+        if temperature_display != DEFAULT_TEMPERATURE_DISPLAY:
+            options[CONF_TEMPERATURE_DISPLAY] = temperature_display
+    if CONF_SHOW_TIME_TO_TEMPERATURE in user_input:
+        show_time = vol.Schema(bool)(user_input[CONF_SHOW_TIME_TO_TEMPERATURE])
+        if not show_time:
+            options[CONF_SHOW_TIME_TO_TEMPERATURE] = False
     for key in (CONF_WEATHER, CONF_OUTDOOR, CONF_ROOM_SENSOR, CONF_GLANCE_SETTINGS):
         if user_input.get(key):
             options[key] = user_input[key]

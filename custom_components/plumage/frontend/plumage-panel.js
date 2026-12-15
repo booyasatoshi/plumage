@@ -1392,6 +1392,101 @@ function climateStatus(f, card, baseline = 296) {
   f.text(380, baseline - 1, fanLabel, 18, { c: fanColour, max: 40 });
 }
 
+// The own thermostat card keeps both readings legible; adjustment views still
+// show the value the ring changes. Missing measurements never become zero.
+function thermostatReadings(nest) {
+  const card = nest.card;
+  const current = Number.isFinite(card.current) ? card.current : null;
+  const hasTarget = card.mode !== "off" && !nest.eco && !nest.asked;
+  const range = card.mode === "heat_cool";
+  // Native Fahrenheit setpoints use whole degrees; measured current stays precise.
+  const setpoint = (value) => String(card.unit || "").includes("F") ? Math.round(value) : value;
+  const target = range
+    ? Number.isFinite(card.target_low) && Number.isFinite(card.target_high)
+      ? `${Number(setpoint(card.target_low).toFixed(1))}–${Number(setpoint(card.target_high).toFixed(1))}` : null
+    : Number.isFinite(card.target) ? setpoint(card.target) : null;
+  const actual = { label: "Current", value: current, unit: current != null ? card.unit || "°" : "" };
+  const setting = hasTarget
+    ? { label: "Set to", value: target, unit: target != null ? card.unit || "°" : "" }
+    : { label: nest.asked ? "Control" : "Mode", value: nest.asked ? "Home Assistant" : nest.eco ? "Eco" : "Off", unit: "" };
+  return nest.temperature_display === "target" && hasTarget
+    ? [setting, actual]
+    : [actual, setting];
+}
+
+function thermostatValue(f, reading, baseline, size, colour) {
+  const word = typeof reading.value === "number" ? String(Number(reading.value.toFixed(1))) : reading.value ?? "—";
+  const unitSize = size > 90 ? 34 : 27;
+  const unitWidth = reading.unit ? previewWidth(reading.unit, unitSize, 500) + 9 : 0;
+  const numeric = typeof reading.value === "number" || /^-?[\d.]+–-?[\d.]+$/.test(word);
+  if (!numeric) size = Math.min(size, word.length > 8 ? 32 : 64);
+  size = Math.min(size, size * (320 - unitWidth) / Math.max(1, previewWidth(word, size, 500, -2)));
+  const width = previewWidth(word, size, 500, -2);
+  const left = 240 - (width + unitWidth) / 2;
+  f.svg.push(`<text x="${r1(left)}" y="${baseline}" text-anchor="start" font-family="${f.font("regular")}" font-size="${r1(size)}" font-weight="500" letter-spacing="-2" fill="${css(colour)}">${esc(word)}</text>`);
+  if (reading.unit) f.text(left + width + 9, baseline - 5, reading.unit, unitSize, { c: colour, weight: 500, anchor: "start", max: 80 });
+}
+
+function thermostatFooterRows(nest) {
+  const rows = [];
+  const rooms = (nest.card.rooms || []).filter((room) => Number.isFinite(room.current));
+  if (nest.next) rows.push({ text: `Until ${nest.next}` });
+  if (nest.boost) rows.push({ text: `Hot water boost · ${nest.boost} min` });
+  if (nest.asked?.reason) rows.push({ text: nest.asked.reason });
+  if (nest.water) {
+    const water = nest.water;
+    rows.push({ text: `Hot water ${water.on || nest.boost ? "on" : "off"}${!water.schedule ? " · Schedule off" : water.next ? ` · ${water.on ? "Until" : "Next at"} ${water.next}` : ""}` });
+  }
+  rooms.forEach((room) => rows.push({ text: room.name, colour: room.colour }));
+  // The native estimate is optional, and gives way to existing room/status rows.
+  if (nest.show_time_to_temperature !== false && nest.eta && ["heating", "cooling"].includes(nest.card.action) && rows.length < 3)
+    rows.unshift({ text: `Time to temp · ${nest.eta}` });
+  return rows;
+}
+
+function thermostatFooter(f, rows, colour) {
+  const ys = rows.length > 3 ? rows.map((_, i) => 378 + 80 * i / (rows.length - 1))
+    : rows.length === 3 ? [408, 433, 458] : rows.length === 2 ? [418, 448] : [423];
+  const size = rows.length > 3 ? 16 : 19;
+  rows.forEach((row, i) => {
+    const max = ys[i] > 445 ? 200 : 270;
+    if (row.colour) {
+      const fitted = previewFit(row.text, size, 0, max - 16);
+      const left = 240 - (previewWidth(fitted, size) + 16) / 2;
+      f.svg.push(`<circle cx="${r1(left + 4)}" cy="${r1(ys[i] - 6)}" r="4" fill="${esc(row.colour)}"/>`);
+      f.text(left + 16, ys[i], fitted, size, { c: colour, max: max - 16, anchor: "start" });
+    } else f.text(240, ys[i], row.text, size, { c: colour, max });
+  });
+}
+
+function thermostatCard(f, nest) {
+  const card = nest.card;
+  const photo = nest.photo || card.area_photo;
+  const photographed = !!photo?.image;
+  const P = f.palette;
+  const accent = f.plumage ? card.action === "cooling" ? P.COOL : P.CLIMATE : climateColours(card)[0];
+  const colour = photographed || !f.plumage ? N.WHITE : P.INK;
+  f.face(f.plumage ? f.aurora ? accent : N.BLACK : climateColours(card)[0]);
+  if (photographed) {
+    f.svg.push(`<image class="climate-room-photo" href="${esc(photo.image)}" x="0" y="0" width="480" height="480" preserveAspectRatio="xMidYMid slice"/>`);
+    const scrim = f.id();
+    f.defs.push(`<linearGradient id="${scrim}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".58"/><stop offset=".28" stop-color="#000" stop-opacity=".52"/><stop offset="1" stop-color="#000" stop-opacity=".68"/></linearGradient>`);
+    f.svg.push(`<rect width="480" height="480" fill="url(#${scrim})"/>`);
+  } else climateRing(f, card, card.mode !== "off" && !nest.eco && !nest.asked ? card.target : null, false);
+  const foreground = Object.create(f);
+  if (photographed) foreground.palette = { ...P, INK: N.WHITE, MUTED: N.WHITE, FAN: N.WHITE };
+  foreground.text(240, 72, card.name || "Thermostat", 30, { c: colour, weight: 500, max: 310 });
+  climateStatus(foreground, { ...card, ...(nest.eco ? { mode: "eco" } : {}) }, 122);
+  const [primary, secondary] = thermostatReadings(nest);
+  const rows = thermostatFooterRows(nest);
+  const dense = rows.length > 3;
+  foreground.text(240, 174, primary.label, 22, { c: colour });
+  thermostatValue(foreground, primary, 274, 110, colour);
+  foreground.text(240, dense ? 295 : 307, secondary.label, dense ? 18 : 20, { c: colour });
+  thermostatValue(foreground, secondary, dense ? 356 : 386, dense ? 64 : 76, colour);
+  thermostatFooter(foreground, rows, colour);
+}
+
 function climatePhoto(f, card, ctx = {}) {
   const photo = card.area_photo || ctx.nest?.photo;
   // Only the decoded, prepared image from Home Assistant is a room background.
@@ -1722,7 +1817,7 @@ function climateColours(card) {
   return [N.BLACK, false];
 }
 
-function climateRing(f, card, target) {
+function climateRing(f, card, target, readings = true) {
   const [, active] = climateColours(card);
   const fraction = (t) => (t - card.min) / Math.max(card.max - card.min, 0.5);
   const mark = target != null ? tickAt(fraction(target)) : null;
@@ -1730,7 +1825,7 @@ function climateRing(f, card, target) {
   const range =
     active && now != null && mark != null && now !== mark ? [Math.min(now, mark), Math.max(now, mark), now] : null;
   const base = f.plumage || !active ? N.DIM : card.action === "cooling" ? [96, 160, 240] : N.AMBER;
-  const label = card.mode !== "off" ? nowPlace(f, card, target) : null;
+  const label = readings && card.mode !== "off" ? nowPlace(f, card, target) : null;
   f.ring(
     (i) => {
       if (i === mark) return { c: N.WHITE, shape: "long" };
@@ -1759,7 +1854,7 @@ function climateRing(f, card, target) {
   );
   roomTicks(f, card, target);
   if (label) nowLabel(f, card, label);
-  if (target != null && card.mode !== "off") f.big(target, (card.step || 0.5) < 1, "");
+  if (readings && target != null && card.mode !== "off") f.big(target, (card.step || 0.5) < 1, "");
 }
 
 // Other rooms on the dial (#26; the Nest's screens.rs): a coloured tick,
@@ -2127,67 +2222,8 @@ const FACES = {
   },
   // This thermostat's own card (screens.rs nest_card).
   nest(f, nest) {
-    if (f.plumage) return porcelainCard(f, { ...nest.card, kind: "climate" }, { nest });
-    if (climatePhoto(f, nest.card, { nest })) return;
-    if (nest.asked) {
-      FACES.nestStatus(f, nest);
-      return;
-    }
-    const card = nest.card;
-    const [bg, active] = climateColours(card);
-    f.face(bg);
-    climateStatus(f, card, 105);
-    const soft = active ? N.SOFT : N.GREY;
-    const off = card.mode === "off";
-    const target = off ? null : card.target;
-    if (off) {
-      f.text(240, NUMBER - 18, "OFF", 96, { kind: "digits" });
-    } else if (nest.eco) {
-      f.icon("mdi:leaf", 240, 148, 40, active ? N.WHITE : N.ECO);
-    } else {
-      const doing = card.action === "heating" ? "Heating" : card.action === "cooling" ? "Cooling" : "";
-      let above;
-      if (doing)
-        above = f.plumage ? (nest.eta ? `${doing} · ${nest.eta}` : doing) : nest.eta ? `In ${nest.eta}` : doing;
-      else above = card.mode === "cool" ? "Cool set to" : "Heat set to";
-      const tint = !active
-        ? N.GREY
-        : !f.plumage
-          ? N.WHITE
-          : card.action === "cooling"
-            ? [170, 205, 255]
-            : [255, 201, 166];
-      f.dialWords(
-        161,
-        above,
-        tint,
-        card.action === "heating" ? "mdi:fire" : card.action === "cooling" ? "mdi:snowflake" : null,
-      );
-      if (nest.next) f.dialWords(343, `Until ${nest.next}`, soft);
-      // Under the number, where Until doesn't need the row.
-      else roomLegend(f, card.rooms, 343, soft);
-    }
-    if (!off && nest.boost)
-      f.line(
-        !nest.eco && !nest.next && roomsStack(card.rooms) ? 410 : 392,
-        `Hot water boost · ${nest.boost} min`,
-        soft,
-      );
-    if (off) {
-      climateRing(f, card, null);
-      return;
-    }
-    if (nest.eco) {
-      const now = card.current != null ? tickAt((card.current - card.min) / Math.max(card.max - card.min, 0.5)) : null;
-      f.ring((i) =>
-        i === now
-          ? { c: active ? N.NOW : N.GREY, shape: "wide" }
-          : { c: f.plumage || !active ? N.DIM : N.AMBER, shape: "short" },
-      );
-      f.text(240, NUMBER - 8, f.plumage ? "Eco" : "ECO", 120, { kind: "digits" });
-      return;
-    }
-    climateRing(f, card, target);
+    if (nest.asked) return FACES.nestStatus(f, nest);
+    thermostatCard(f, nest);
   },
   settings(f) {
     if (f.plumage) return porcelainCard(f, { kind: "settings" });
@@ -2557,6 +2593,7 @@ const THERMO = "@thermostat";
 // protocol that has them (nestlocal ui::PROTOCOL).
 const OWN_LIMITS = "climate.plumage_own_card";
 const OWN_LIMITS_PROTOCOL = 15;
+const TEMPERATURE_DISPLAY_PROTOCOL = 24;
 // Thaw firmware and its update check live among the Nest's own entities.
 // Heating's (and hot water's) orange on the status card (screens.rs ON_ORANGE).
 const HEAT_ON = [255, 154, 92];
@@ -3093,6 +3130,8 @@ class PlumagePanel extends HTMLElement {
       card_idle: options.card_idle || 20,
       dim_off: options.dim_off !== false,
       show_thermostat: options.show_thermostat !== false,
+      temperature_display: options.temperature_display === "target" ? "target" : "current",
+      show_time_to_temperature: options.show_time_to_temperature !== false,
       weather: options.weather || null,
       weather_sensors: { ...(options.weather_sensors || {}) },
       outdoor_temperature: options.outdoor_temperature || null,
@@ -3490,6 +3529,8 @@ class PlumagePanel extends HTMLElement {
         card_idle: d.card_idle,
         dim_off: d.dim_off,
         show_thermostat: d.show_thermostat,
+        temperature_display: d.temperature_display,
+        show_time_to_temperature: d.show_time_to_temperature,
         weather: d.weather || null,
         weather_sensors: d.weather_sensors,
         outdoor_temperature: d.outdoor_temperature || null,
@@ -3700,6 +3741,11 @@ class PlumagePanel extends HTMLElement {
     const named = {
       ...card,
       ...this._liveStatus.get(t.entry_id),
+      // Heat/cool has two setpoints; never display a guessed single endpoint.
+      ...(card.mode === "heat_cool" ? {
+        target_low: climate?.attributes.target_temp_low ?? null,
+        target_high: climate?.attributes.target_temp_high ?? null,
+      } : {}),
       name: this._draft.device_name.trim() || "Thermostat",
       rooms: this._preview.thermostat_rooms || [],
     };
@@ -3721,6 +3767,8 @@ class PlumagePanel extends HTMLElement {
     }
     return {
       card: named,
+      temperature_display: this._draft.temperature_display,
+      show_time_to_temperature: this._draft.show_time_to_temperature,
       photo: this._preview.thermostat_photo || card.area_photo || null,
       eco: climate?.attributes.preset_mode === "eco",
       eta,
@@ -4493,6 +4541,21 @@ class PlumagePanel extends HTMLElement {
     </section>`;
   }
 
+  _temperatureSettings() {
+    const d = this._draft;
+    const old = this._current.protocol != null && this._current.protocol < TEMPERATURE_DISPLAY_PROTOCOL;
+    return `<div class="group thermostat-display-settings">
+      <div class="field"><label for="temperature-display">Temperature emphasis</label>
+        <select id="temperature-display" class="pick wide" data-input="temperaturedisplay">
+          <option value="current" ${d.temperature_display !== "target" ? "selected" : ""}>Current temperature</option>
+          <option value="target" ${d.temperature_display === "target" ? "selected" : ""}>Set temperature</option>
+        </select></div>
+      <p class="muted small">Both readings stay large and labeled. Choose which one is most prominent.</p>
+      <div class="kv"><span class="text">Time to temperature<span class="sub wrap muted small">Show the Nest's estimate while heating or cooling, when available and space allows.</span></span>${this._switch("showtimetotemperature", d.show_time_to_temperature !== false, "Time to temperature")}</div>
+      ${old ? '<p class="muted small">These display options need Thaw 1.13.5 or later on this Nest. The preview shows your choice; saved settings apply after its firmware update.</p>' : ""}
+    </div>`;
+  }
+
   _moves() {
     const indices = this._cardIndices();
     const i = indices.indexOf(this._sel);
@@ -4515,6 +4578,7 @@ class PlumagePanel extends HTMLElement {
             : `<div class="banner warn inline">Thermostat controls are disabled on this Nest. See Device for its reported heating status.</div>`
         }
         ${this._nameField("cardname")}
+        ${this._acting() ? this._temperatureSettings() : ""}
         ${
           this._acting()
             ? `<div><div class="muted small">On the ring</div>
@@ -7496,6 +7560,10 @@ class PlumagePanel extends HTMLElement {
         this._draft.show_thermostat = !this._draft.show_thermostat;
         this._render();
         return;
+      case "showtimetotemperature":
+        this._draft.show_time_to_temperature = this._draft.show_time_to_temperature === false;
+        this._render();
+        return;
       case "showsettings":
         this._draft.show_settings = !this._draft.show_settings;
         this._render();
@@ -7722,7 +7790,10 @@ class PlumagePanel extends HTMLElement {
       if (e.type === "change") this._setVisualPack(el.value || null);
       return;
     }
-    if (what === "name") {
+    if (what === "temperaturedisplay" && e.type === "change") {
+      d.temperature_display = el.value === "target" ? "target" : "current";
+      this._render();
+    } else if (what === "name") {
       d.names[d.order[this._sel]] = el.value;
       this._render();
     } else if (what === "limit" && e.type === "change") {

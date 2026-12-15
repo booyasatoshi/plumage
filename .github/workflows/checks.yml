@@ -46,6 +46,7 @@ jobs:
           node --check custom_components/plumage/frontend/plumage-schedule-card.js
           node --check custom_components/plumage/frontend/plumage-usb-install.js
           node --test tests/frontend_usb_install_test.cjs
+          node tests/frontend_temperature_display_test.cjs
 
       - name: Inspect component and complete asset inventory
         run: |

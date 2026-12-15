@@ -51,6 +51,8 @@ from .const import (
     CONF_SETTINGS_PIN,
     CONF_SHOW_SETTINGS,
     CONF_SHOW_THERMOSTAT,
+    CONF_SHOW_TIME_TO_TEMPERATURE,
+    CONF_TEMPERATURE_DISPLAY,
     CONF_THERMOSTAT,
     CONF_VISUAL_PACK,
     CONF_WAKE,
@@ -61,6 +63,7 @@ from .const import (
     DOMAIN,
     DOMAINS,
     DEVICE_USES,
+    DEFAULT_TEMPERATURE_DISPLAY,
     FAR_DARK,
     FAR_GLANCE,
     FAR_WAKE,
@@ -69,6 +72,7 @@ from .const import (
     NEAR_WAKE,
     OWN_LIMITS,
     SOUNDS,
+    TEMPERATURE_DISPLAYS,
     WAKE_AUTO,
     WAKE_CHOOSER,
     WAKE_THERMOSTAT,
@@ -778,6 +782,8 @@ def _face_preview(
         vol.Optional(CONF_CARD_IDLE): vol.All(int, vol.Range(min=5, max=600)),
         vol.Optional(CONF_DIM_OFF): bool,
         vol.Optional(CONF_SHOW_THERMOSTAT): bool,
+        vol.Optional(CONF_TEMPERATURE_DISPLAY): vol.In(TEMPERATURE_DISPLAYS),
+        vol.Optional(CONF_SHOW_TIME_TO_TEMPERATURE): bool,
         vol.Optional(CONF_DEVICE_USE): vol.In(DEVICE_USES),
         vol.Optional(CONF_WEATHER): vol.Any(None, cv.entity_id),
         vol.Optional(CONF_WEATHER_SENSORS): {vol.In(WEATHER_SENSOR_FIELDS): cv.entity_id},
@@ -904,6 +910,13 @@ def ws_save(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg
                 msg[CONF_SHOW_THERMOSTAT]
                 if CONF_SHOW_THERMOSTAT in msg
                 else entry.options.get(CONF_SHOW_THERMOSTAT, True)
+            ),
+            # Older clients omit these display preferences: preserve the saved values.
+            CONF_TEMPERATURE_DISPLAY: msg.get(
+                CONF_TEMPERATURE_DISPLAY, entry.options.get(CONF_TEMPERATURE_DISPLAY, DEFAULT_TEMPERATURE_DISPLAY)
+            ),
+            CONF_SHOW_TIME_TO_TEMPERATURE: msg.get(
+                CONF_SHOW_TIME_TO_TEMPERATURE, entry.options.get(CONF_SHOW_TIME_TO_TEMPERATURE, True)
             ),
             CONF_WEATHER: msg.get(CONF_WEATHER),
             CONF_WEATHER_SENSORS: msg.get(CONF_WEATHER_SENSORS, entry.options.get(CONF_WEATHER_SENSORS, {})),

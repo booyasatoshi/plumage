@@ -57,6 +57,11 @@ CARD_IDLE = 20
 # Whether turning a light's dimmer down past 1% turns it off, and a
 # switch's ring switches it (protocol 8; on unless set False).
 CONF_DIM_OFF = "dim_off"
+# Thermostat temperature emphasis and the optional native time-to-temperature line.
+CONF_TEMPERATURE_DISPLAY = "temperature_display"
+TEMPERATURE_DISPLAYS = ("current", "target")
+DEFAULT_TEMPERATURE_DISPLAY = "current"
+CONF_SHOW_TIME_TO_TEMPERATURE = "show_time_to_temperature"
 # What a card is called on the Nest, where not its friendly name: by entity.
 CONF_NAMES = "names"
 # Where a card's ring stops, by entity: each of what it sets (cards.LIMITS)
@@ -186,6 +191,7 @@ PROTOCOL_ROOMS = 18
 # A fan's own card: on/off, or its speed along the ring (cards.fan).
 PROTOCOL_FAN = 19
 PROTOCOL_CONTROLS = 21
+PROTOCOL_TEMPERATURE_DISPLAY = 24
 
 
 def wants_lock(options: Any) -> bool:
