@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.25.1
+
+- Show reported wiring over a dimensional backplate illustration with clear
+  connector labels and conventional terminal colors.
+- Keep the selected Nest’s reported connections, accessible label list and
+  detached/controller visibility behavior unchanged.
+
 ## 1.25.0
 
 - Show a Nest-style wiring diagram using the selected Nest’s last reported

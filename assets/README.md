@@ -1,6 +1,6 @@
 # Plumage asset library
 
-Browse all **96 dimensional PNGs**, **21 SVG illustrations**, **6 themes**, the Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.
+Browse **96 card artwork PNGs**, **21 SVG illustrations**, **6 themes**, the wiring illustration, Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.
 
 [Complete file inventory and SHA-256 hashes](catalog.json) · [Artwork provenance and retained prompts](../custom_components/plumage/frontend/artwork/catalog.json) · [Theme definitions](../custom_components/plumage/frontend/themes/catalog.json)
 
@@ -9,6 +9,14 @@ Browse all **96 dimensional PNGs**, **21 SVG illustrations**, **6 themes**, the 
 <a href="icon/plumage.png"><img src="icon/plumage.png" width="160" alt="Plumage three-feather master"></a><br><code>Plumage three-feather master</code>
 
 [Identity notes](icon/PLUMAGE.md) · [256 px icon](../custom_components/plumage/brand/icon.png) · [512 px icon](../custom_components/plumage/brand/icon@2x.png) · [256 px logo](../custom_components/plumage/brand/logo.png) · [512 px logo](../custom_components/plumage/brand/logo@2x.png) · [Panel image](../custom_components/plumage/frontend/plumage-logo.png)
+
+## Wiring backplate
+
+<a href="../custom_components/plumage/frontend/images/nest-wiring-base.png"><img src="../custom_components/plumage/frontend/images/nest-wiring-base.png" width="240" alt="Unwired thermostat backplate"></a>
+
+The Device page overlays the selected Nest’s reported connections and clear
+terminal labels on this unwired base. [Artwork and generation record](WIRING_BACKPLATE.md).
+Wire colors illustrate terminal conventions; physical insulation colors can differ.
 
 ## Themes
 

@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Dimensional wiring illustration 1.25.1
+
+Reported wiring now overlays a clean unwired backplate illustration with
+shaded colored wires and deterministic connector labels. Colors follow the
+terminal convention shown in the reference diagram; they are not measured
+insulation colors. The existing reported-terminal parser, selected-Nest
+behavior, unknown states and controller/detached visibility rules are retained.
+
 ## Detected wiring diagram 1.25.0
 
 The Device page names the wiring section **HVAC wiring detected** and draws a

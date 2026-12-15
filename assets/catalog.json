@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "file_count": 147,
+  "file_count": 148,
   "counts": {
     "artwork_png": 96,
     "illustration_svg": 21,
@@ -9,7 +9,8 @@
     "brand_master_png": 1,
     "themes": 6,
     "controller_visual_packs": 7,
-    "symbol_glyphs": 4298
+    "symbol_glyphs": 4298,
+    "panel_hardware_png": 1
   },
   "artwork_catalog": "custom_components/plumage/frontend/artwork/catalog.json",
   "theme_catalog": "custom_components/plumage/frontend/themes/catalog.json",
@@ -3161,6 +3162,23 @@
       },
       "sha256": "2eb63a47cf366b229afba92bb2e748559b3fbd9fd6711fcd4a89c112f8d8dbcf",
       "bytes": 554986
+    },
+    {
+      "path": "custom_components/plumage/frontend/images/nest-wiring-base.png",
+      "group": "panel-hardware",
+      "category": "hardware",
+      "description": "Unwired dimensional thermostat backplate for the dynamic reported-wiring diagram",
+      "license": "GPL-3.0",
+      "provenance": {
+        "kind": "original-product-illustration",
+        "record": "assets/WIRING_BACKPLATE.md"
+      },
+      "sha256": "e159961564de57b7bd25bf21ff993471a5c7ff99eff54ad27411bf51a007232f",
+      "bytes": 1900026,
+      "size": [
+        1254,
+        1254
+      ]
     }
   ],
   "symbol_catalog": "custom_components/plumage/frontend/symbols/catalog.json"

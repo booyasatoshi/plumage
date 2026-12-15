@@ -380,7 +380,9 @@ The integration's service headings follow the thermostat's friendly name.
 The Device tab shows the serial, reported IP and MAC addresses, installed
 Thaw firmware, original Nest software, protocol and Plumage package version. **HVAC
 wiring detected** includes a diagram drawn from that Nest’s last reported
-terminal names. Detached, confirmed unwired and explicitly controller-only Nests
+terminal names over a dimensional backplate illustration. Colored overlays use
+conventional terminal colors; physical wire colors can differ. Detached,
+confirmed unwired and explicitly controller-only Nests
 omit the wiring section. Missing reports remain unknown; wire colors and
 terminal power are not inferred. The diagram does not capture or change the
 physical Nest screen.
