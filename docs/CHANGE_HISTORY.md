@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## USB preparation guidance 1.18.1
+
+The shared Thaw wizard opens on an active Prepare step with numbered USB
+connection instructions and visible hold-and-release pictures. Start setup
+advances preparation, and the wizard presents the pictures prominently when the
+display must be held. Optional reset remains before USB setup, with a clear
+explanation when the current browser does not support it. Installation and
+fresh-report automatic enrollment use the existing process.
+
 ## Google USB reset 1.18.0
 
 The shared Thaw wizard transfers Google's supported Gen3 reset file to a confirmed
