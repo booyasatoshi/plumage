@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Shared device thumbnails 1.26.0
+
+Screens order, selected-card headings and the Add a card picker reuse the
+catalogue artwork selected for the Nest. Weather entity and Weather Glance
+thumbnails follow their provider's reported condition. Missing artwork and
+unknown conditions retain a symbol fallback. Existing artwork selection,
+configuration and physical controls remain intact; this integration change
+requires no new Thaw firmware.
+
 ## Dimensional wiring illustration 1.25.1
 
 Reported wiring now overlays a clean unwired backplate illustration with

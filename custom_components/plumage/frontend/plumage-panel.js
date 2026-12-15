@@ -2636,6 +2636,11 @@ class PlumagePanel extends HTMLElement {
     this._tab = "cards";
     this._displaySection = "wake";
     this._preview = { cards: {}, thermostat: null };
+    this._previewEntryId = null;
+    this._previewRequest = 0;
+    this._candidateArtwork = new Map();
+    this._candidateArtworkRequest = 0;
+    this._failedArtwork = new Set();
     this._adding = false;
     this._roleAsk = false;
     this._query = "";
@@ -2745,6 +2750,14 @@ class PlumagePanel extends HTMLElement {
     this.shadowRoot.addEventListener("dragover", (e) => this._dragOver(e));
     this.shadowRoot.addEventListener("drop", (e) => this._dropped(e));
     this.shadowRoot.addEventListener("dragend", () => this._dragEnd());
+    // Capture also covers images inserted by the Add dialog's search results.
+    this.shadowRoot.addEventListener("error", (event) => {
+      const image = event.target;
+      if (!image.matches?.("img[data-card-artwork]")) return;
+      this._failedArtwork.add(image.dataset.cardArtwork);
+      image.parentElement.classList.add("artwork-missing");
+      image.hidden = true;
+    }, true);
     // Let the browser finish a click/choice before applying queued live updates.
     this.shadowRoot.addEventListener("focusout", () => this._queueRender(0));
   }
@@ -2770,9 +2783,15 @@ class PlumagePanel extends HTMLElement {
     }
     if (!this._draft) return;
     if (registryChanged) {
+      this._candidateArtworkRequest += 1;
+      this._candidateArtworkBusy = false;
+      this._candidateArtworkRetryAt = 0;
+      this._candidateArtwork.clear();
+      this._refreshCandidateArtwork();
       this._refreshSoon();
       return;
     }
+    this._refreshCandidateArtwork();
     const themeEntity = this._themeEntity();
     if (themeEntity && hass.states[themeEntity] !== this._seen[themeEntity]) {
       this._seen[themeEntity] = hass.states[themeEntity];
@@ -2785,11 +2804,7 @@ class PlumagePanel extends HTMLElement {
     }
     // Only what the panel shows: the cards' devices (a face's actions), and the Nest's own.
     const t = this._current;
-    const cards = [
-      ...this._entities().filter((id) => !isFace(id) && !isFocus(id)),
-      ...this._faceActions(),
-      t.climate,
-    ].filter(Boolean);
+    const cards = this._previewSources();
     if (cards.some((id) => hass.states[id] !== this._seen[id])) {
       this._refreshSoon();
       return;
@@ -3044,6 +3059,15 @@ class PlumagePanel extends HTMLElement {
 
   _reset(keepSelection = false) {
     const t = this._current;
+    this._candidateArtworkRequest += 1;
+    this._candidateArtworkBusy = false;
+    this._candidateArtworkRetryAt = 0;
+    this._candidateArtwork.clear();
+    this._previewRequest += 1;
+    if (this._previewEntryId !== t?.entry_id) {
+      this._preview = { cards: {}, thermostat: null };
+      this._previewEntryId = null;
+    }
     if (this._phoneOpen && this._phoneEntryId !== t?.entry_id) this._closePhoneSetup(false);
     if (this._isBeaconManager(t)) {
       this._tab = "device";
@@ -3388,7 +3412,11 @@ class PlumagePanel extends HTMLElement {
     const climate = this._current.climate;
     const entryId = this._current.entry_id;
     const epoch = this._statusEpoch;
+    const request = ++this._previewRequest;
+    const sources = this._previewSources();
+    const seen = Object.fromEntries(sources.map((id) => [id, this._hass.states[id]]));
     const d = this._draft;
+    const weather = d.weather;
     this._refreshMetadata();
     try {
       const preview = await this._hass.callWS({
@@ -3398,7 +3426,7 @@ class PlumagePanel extends HTMLElement {
         entry_id: entryId,
         faces: this._facesOf(),
         glance: d.glance,
-        weather: d.weather || null,
+        weather: weather || null,
         weather_sensors: d.weather_sensors,
         limits: this._limitsFor(this._entities()),
         focus: d.focus,
@@ -3406,15 +3434,30 @@ class PlumagePanel extends HTMLElement {
         rooms: this._roomsFor(this._entities()),
         names: Object.fromEntries(Object.entries(d.names).filter(([k, v]) => (isFace(k) || isFocus(k)) && v.trim())),
       });
-      if (this._current?.entry_id !== entryId || epoch !== this._statusEpoch) return;
+      if (this._current?.entry_id !== entryId || epoch !== this._statusEpoch || request !== this._previewRequest) return;
       this._preview = preview;
+      this._previewEntryId = entryId;
+      this._previewSourceStates = seen;
+      this._previewWeather = weather;
       this._acceptStatus(entryId, preview.thermostat);
     } catch (err) {
+      if (this._current?.entry_id !== entryId || epoch !== this._statusEpoch || request !== this._previewRequest) return;
       this._error = err?.message || String(err);
     }
-    for (const id of [...this._entities(), ...this._faceActions(), climate].filter(Boolean))
-      this._seen[id] = this._hass.states[id];
+    Object.assign(this._seen, seen);
     this._render();
+    if (sources.some((id) => this._hass.states[id] !== seen[id])) this._refreshSoon();
+  }
+
+  _previewSources() {
+    const d = this._draft;
+    const weather = d.weather ? [d.weather] : Object.keys(this._hass.states).filter((id) => domainOf(id) === "weather");
+    return [...new Set([
+      ...this._entities().filter((id) => !isFace(id) && !isFocus(id)),
+      ...this._faceActions(), this._current.climate,
+      ...weather, ...Object.values(d.weather_sensors || {}),
+      ...Object.values(d.faces || {}).map((face) => face.big),
+    ].filter(Boolean))];
   }
 
   async _save() {
@@ -3538,6 +3581,74 @@ class PlumagePanel extends HTMLElement {
     if (isFace(id)) return FACE_ICONS[this._draft.faces[id]?.layout] || "mdi:clock-outline";
     if (isFocus(id)) return "mdi:timer-outline";
     return entityIcon(id, this._hass.states[id]);
+  }
+
+  _artwork(id) {
+    if (id === THERMO) return "thermostat";
+    let card = this._previewEntryId === this._current?.entry_id ? this._preview?.cards?.[id] : null;
+    const face = isFace(id) && this._draft.faces[id];
+    if (face && card?.glance?.layout !== face.layout) card = null;
+    const weather = domainOf(id) === "weather" || face?.layout === "weather";
+    if (weather) {
+      const source = face ? this._draft.weather : id;
+      const state = source && this._hass.states[source];
+      if (source && (!state || ["unknown", "unavailable"].includes(state.state))) return null;
+      if (face && (this._previewWeather !== this._draft.weather || !card?.glance?.weather?.condition)) card = null;
+      if (source && this._previewSourceStates?.[source] !== state) card = null;
+    }
+    const cached = this._candidateArtwork.get(id);
+    const slug = card?.artwork || card?.glance?.artwork || card?.glance?.big?.artwork || card?.lights?.[0]?.artwork ||
+      (cached && cached.state === this._hass.states[id] ? cached.slug : null);
+    return typeof slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? slug : null;
+  }
+
+  _thumbnail(id, { big = false, active = false } = {}) {
+    const slug = this._artwork(id);
+    const art = slug && !this._failedArtwork.has(slug);
+    return `<span class="ico${big ? " big" : ""}${active ? " active" : ""}${art ? " has-artwork" : ""}" data-artwork-id="${esc(id)}" aria-hidden="true"><ha-icon icon="${esc(this._icon(id))}"></ha-icon>${art ? `<img src="/plumage_static/artwork/${encodeURIComponent(slug)}.png" data-card-artwork="${esc(slug)}" alt="" draggable="false" decoding="async">` : ""}</span>`;
+  }
+
+  _updateCandidateArtwork() {
+    // Update only image slots; keep the search caret, scroll and buttons intact.
+    for (const element of this.shadowRoot.querySelectorAll(".results [data-artwork-id]")) {
+      const html = this._thumbnail(element.dataset.artworkId);
+      const holder = document.createElement("div");
+      holder.innerHTML = html;
+      element.replaceWith(holder.firstElementChild);
+    }
+  }
+
+  async _refreshCandidateArtwork() {
+    if (!this._adding || !this._current?.loaded || this._candidateArtworkBusy || Date.now() < (this._candidateArtworkRetryAt || 0)) return;
+    const ids = this._candidates().slice(0, this._candidateLimit)
+      .filter(({ id }) => this._candidateArtwork.get(id)?.state !== this._hass.states[id])
+      .slice(0, 200).map(({ id }) => id);
+    if (!ids.length) return;
+    const entryId = this._current.entry_id;
+    const epoch = this._statusEpoch;
+    const request = ++this._candidateArtworkRequest;
+    const states = Object.fromEntries(ids.map((id) => [id, this._hass.states[id]]));
+    this._candidateArtworkBusy = true;
+    let received = false;
+    try {
+      const result = await this._hass.callWS({ type: "plumage/artwork", entry_id: entryId, entities: ids });
+      if (request !== this._candidateArtworkRequest || epoch !== this._statusEpoch || this._current?.entry_id !== entryId || result.entry_id !== entryId) return;
+      for (const id of ids) {
+        if (this._hass.states[id] === states[id])
+          this._candidateArtwork.set(id, { state: states[id], slug: result.artwork?.[id] || null });
+      }
+      received = true;
+      if (this._adding) this._updateCandidateArtwork();
+    } catch (_) {
+      // The existing symbol remains available during an integration reload.
+      if (request === this._candidateArtworkRequest && epoch === this._statusEpoch && this._current?.entry_id === entryId)
+        this._candidateArtworkRetryAt = Date.now() + 5000;
+    } finally {
+      if (request === this._candidateArtworkRequest) {
+        this._candidateArtworkBusy = false;
+        if (received) this._refreshCandidateArtwork();
+      }
+    }
   }
 
   // Thaw runs on the Nest; Plumage and its bundled frontend use t.version.
@@ -3998,6 +4109,7 @@ class PlumagePanel extends HTMLElement {
 
   _render() {
     if (!this._hass || this._drag != null) return;
+    this._refreshCandidateArtwork();
     const popup = this._picking();
     const gesture = Date.now() < this._pointerUntil;
     const dialog = this._adding || this._roleAsk || this._removal;
@@ -4313,7 +4425,7 @@ class PlumagePanel extends HTMLElement {
     return `<div class="row ${i === this._sel ? "sel" : ""} ${mine && !this._thermoShown() ? "off" : ""}" data-row="${i}" draggable="true">
       <span class="grip" aria-hidden="true"><ha-icon icon="mdi:drag-vertical"></ha-icon></span>
       <button class="pickrow" data-act="select" data-i="${i}" aria-label="${esc(this._name(id))}" aria-current="${i === this._sel}">
-        <span class="ico ${active ? "active" : ""}"><ha-icon icon="${esc(this._icon(id))}"></ha-icon></span>
+        ${this._thumbnail(id, { active })}
         <span class="text"><span class="name">${esc(this._name(id))}</span><span class="sub">${esc(mine ? "Thermostat" : isFocus(id) ? "Pomodoro and busy · runs on the Nest" : face ? this._faceSaid(id) : id)}</span></span>
         ${badge}
       </button>
@@ -4395,7 +4507,7 @@ class PlumagePanel extends HTMLElement {
     if (id === THERMO) {
       const old = t.protocol != null && t.protocol < ANYWHERE && this._place() > 0;
       return `<section class="card detail" aria-label="Selected card">
-        <div class="who"><span class="ico big active"><ha-icon icon="mdi:thermostat"></ha-icon></span>
+        <div class="who">${this._thumbnail(id, { big: true, active: true })}
           <span class="text"><span class="name big">${esc(this._thermostatName())}</span><span class="sub">This Nest's own card</span></span></div>
         ${
           this._acting()
@@ -4422,7 +4534,7 @@ class PlumagePanel extends HTMLElement {
     const friendly = this._hass.states[id]?.attributes.friendly_name || id;
     const wakes = this._draft.wake_device === id;
     return `<section class="card detail" aria-label="Selected card">
-      <div class="who"><span class="ico big"><ha-icon icon="${esc(this._icon(id))}"></ha-icon></span>
+      <div class="who">${this._thumbnail(id, { big: true })}
         <span class="text"><span class="name big">${esc(this._name(id))}</span><span class="sub">${esc(KINDS[domain] || domain)} · ${esc(id)}</span></span></div>
       <div class="field"><label for="cardname">Name on the Nest</label>
         <input id="cardname" type="text" maxlength="40" placeholder="${esc(friendly)}" value="${esc(this._draft.names[id] || "")}" data-input="name"></div>
@@ -4591,7 +4703,7 @@ class PlumagePanel extends HTMLElement {
     const holdOptions = [["", "Nothing"], ...actions.map((e) => [e, named(e)])];
     const old = this._current.protocol != null && this._current.protocol < FACES_PROTOCOL;
     return `<section class="card detail" aria-label="Selected card">
-      <div class="who"><span class="ico big"><ha-icon icon="${esc(this._icon(id))}"></ha-icon></span>
+      <div class="who">${this._thumbnail(id, { big: true })}
         <span class="text"><span class="name big">${esc(this._name(id))}</span><span class="sub">Glance face · nothing to control</span></span></div>
       ${old ? `<div class="banner warn inline">The thermostat firmware is older than face cards: it leaves this card out until it updates (Device tab).</div>` : ""}
       <div class="field"><label for="cardname">Name on the Nest</label>
@@ -7020,7 +7132,7 @@ class PlumagePanel extends HTMLElement {
             ? list
                 .map(
                   (c) => `<button class="pickrow" data-act="addone" data-id="${esc(c.id)}">
-            <span class="ico"><ha-icon icon="${esc(c.icon)}"></ha-icon></span>
+            ${this._thumbnail(c.id)}
             <span class="text"><span class="name">${esc(c.name)}</span><span class="sub">${esc(c.id)}${c.reading ? ` · ${esc(c.value)}` : ""}</span></span>
             <span class="muted small">${esc(KINDS[domainOf(c.id)] || "")}${c.reading ? " · read-only" : ""}</span></button>`,
                 )
@@ -7675,6 +7787,7 @@ class PlumagePanel extends HTMLElement {
         tmp.innerHTML = this._addDialog();
         results.replaceWith(tmp.querySelector(".results"));
       }
+      this._refreshCandidateArtwork();
     } else if (what === "cardfilter" && e.type === "change") {
       this._cardFilter = el.value;
       this._candidateLimit = 80;
@@ -8253,6 +8366,11 @@ h2{font-size:16px;letter-spacing:-.2px}
 .ico{width:40px;height:40px;border-radius:14px;background:#edf1ed;color:#697787}
 .ico.active{background:#daede6;color:#14898e}
 .ico.big{border-radius:18px}
+.ico.has-artwork{background:transparent;border-radius:0}
+.ico.has-artwork>ha-icon{display:none}
+.ico.has-artwork>img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
+.ico.artwork-missing>ha-icon{display:block}
+.ico.artwork-missing>img{display:none}
 .name{font-weight:500}
 .chip{background:#edf1ed;color:#697787;border-radius:8px;padding:4px 8px;font-size:10px;letter-spacing:.05em}
 .chip.warm{background:#f1e7ed;color:#8f5b77}

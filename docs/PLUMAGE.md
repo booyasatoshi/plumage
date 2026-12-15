@@ -151,6 +151,12 @@ Select entities on the Cards tab and place them in ring order. A card can have
 a shorter display name without renaming the Home Assistant entity. The
 thermostat's own card has a configurable place among the selected cards.
 
+Screens order, selected-card headings and the Add a card picker use the same
+catalogue artwork selected for the Nest. Weather entity and Weather Glance
+thumbnails follow the provider's reported condition. Entities without matching
+artwork and weather with no known condition keep a symbol fallback. These
+thumbnails require only the Plumage integration update.
+
 Supported control categories include lights, switches, fans, climate, media,
 covers, locks, scenes/scripts/buttons, selectors and alarms. Available controls
 follow the entity's capabilities. Read-only cards cover measurements, binary
