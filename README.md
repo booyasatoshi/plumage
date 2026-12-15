@@ -378,7 +378,12 @@ used for HVAC regulation are separate choices.
 
 The integration's service headings follow the thermostat's friendly name.
 The Device tab shows the serial, reported IP and MAC addresses, installed
-Thaw firmware, original Nest software, protocol and Plumage package version.
+Thaw firmware, original Nest software, protocol and Plumage package version. **HVAC
+wiring detected** includes a diagram drawn from that Nest’s last reported
+terminal names. Detached, confirmed unwired and explicitly controller-only Nests
+omit the wiring section. Missing reports remain unknown; wire colors and
+terminal power are not inferred. The diagram does not capture or change the
+physical Nest screen.
 Its Bluetooth sensor section lists reported physical Nest sensor pairings and
 which is selected, keeping a virtual Home Assistant thermometer separate.
 The section appears only when this Nest reports paired sensors. Addresses and

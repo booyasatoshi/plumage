@@ -5603,23 +5603,71 @@ class PlumagePanel extends HTMLElement {
     }
   }
 
+  _wiringModel() {
+    const t = this._current;
+    const hardware = t.hardware || {};
+    const hidden = t.thermostat_role === "controller_only"
+      || this._hass?.states?.[t.role_switch]?.state === "off"
+      || hardware.backplate_attached === false || hardware.hvac_wiring_detected === false;
+    const layout = [
+      ["Y1", 0, 0], ["Y2", 0, 1], ["G", 0, 2], ["O/B", 0, 3], ["Rc", 0, 4],
+      ["W1", 1, 0], ["W2/Aux", 1, 1], ["C", 1, 2], ["*", 1, 3], ["Rh", 1, 4],
+    ];
+    const aliases = { Y1: "Y1", Y2: "Y2", G: "G", OB: "O/B", "O/B": "O/B", RC: "Rc",
+      W1: "W1", W2: "W2/Aux", AUX: "W2/Aux", "W2/AUX": "W2/Aux", C: "C", "*": "*", RH: "Rh" };
+    const pins = hardware.hardware_evidence?.native_hvac_pins;
+    const qualified = !hidden && hardware.backplate_attached === true && hardware.hvac_wiring_detected === true;
+    const tokens = qualified && typeof pins === "string" && pins.length <= 192
+      ? pins.split(",").map((pin) => pin.trim()).filter(Boolean) : [];
+    const valid = tokens.length > 0 && tokens.length <= 16 && tokens.every((pin) => /^[a-z0-9/*-]{1,12}$/i.test(pin));
+    const reported = valid ? [...new Set(tokens.map((pin) => aliases[pin.toUpperCase()] || pin))] : [];
+    const known = new Set(layout.map(([label]) => label));
+    // Native pin names are reported labels. Raw diagnostic masks use a separate,
+    // undocumented encoding and must never be decoded into guessed terminals.
+    return { hidden, qualified, layout, reported,
+      diagram: valid && reported.every((label) => known.has(label)) };
+  }
+
+  _wiringSection(model = this._wiringModel()) {
+    if (model.hidden || !model.qualified) return "";
+    if (!model.diagram) return `<p class="muted small wiring-unavailable">${model.reported.length
+      ? `Last reported connections: ${model.reported.map(esc).join(", ")}` : "Terminal names have not been reported."}</p>`;
+    const detected = new Set(model.reported);
+    const labels = model.layout.map(([label]) => label).filter((label) => detected.has(label));
+    const description = `Last reported connections on ${this._thermostatName()}: ${labels.join(", ")}`;
+    return `<figure class="wiring-diagram"><svg viewBox="0 0 320 320" role="img" aria-label="${esc(description)}">
+      <circle class="wiring-base" cx="160" cy="160" r="146"/>
+      <circle class="wiring-center" cx="160" cy="160" r="32"/>
+      <text class="wiring-brand" x="160" y="165" text-anchor="middle">Nest</text>
+      ${model.layout.map(([label, side, index]) => {
+        const x = side ? 242 : 78, y = 70 + index * 45;
+        const on = detected.has(label);
+        return `<g class="wiring-terminal" data-terminal="${esc(label)}" data-detected="${on}">
+          ${on ? `<path class="wiring-lead" d="M ${side ? 187 : 133} ${148 + index * 6} Q ${side ? 218 : 102} ${y} ${x} ${y}"/>` : ""}
+          <circle cx="${x}" cy="${y}" r="12"/>
+          <text x="${side ? 264 : 56}" y="${y + 5}" text-anchor="${side ? "start" : "end"}">${esc(label)}</text>
+        </g>`;
+      }).join("")}
+    </svg><figcaption>Last reported connections<span class="wiring-labels">${labels.map((label) => `<span>${esc(label)}</span>`).join("")}</span></figcaption></figure>`;
+  }
+
   _hardwareSection() {
     const hardware = this._current.hardware || {};
     const evidence = hardware.hardware_evidence || {};
     const facts = [
       ["backplate_attached", "Physical backplate", (value) => value === true ? "Attached" : value === false ? "Detached" : "Unknown"],
-      ["hvac_wiring_detected", "HVAC wiring evidence", (value) => value === true ? "Wires detected" : value === false ? "No wires detected" : "Unknown"],
+      ["hvac_wiring_detected", "HVAC wiring detected", (value) => value === true ? "Wires detected" : "Not reported"],
       ["equipment_type", "Reported equipment type", (value) => typeof value === "string" && value ? value.replaceAll("_", " ") : "Unknown"],
       ["backplate_input_voltage", "Backplate input voltage", (value) => typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(2)} V` : "Unknown"],
       ["usb_power", "USB input power", (value) => value === true ? "VBUS detected" : value === false ? "VBUS not detected" : "Unknown"],
     ];
+    const wiring = this._wiringModel();
     return `<section class="card pad device-hardware"><h2>Reported hardware</h2>
-      ${facts.map(([key, label, format]) => {
+      ${facts.filter(([key]) => key !== "hvac_wiring_detected" || !wiring.hidden).map(([key, label, format]) => {
         const detail = evidence[key] || {};
         const source = [detail.source, detail.reason].filter((value) => typeof value === "string" && value).join(" · ");
-        return `<div class="kv"><span>${label}${source ? `<span class="sub">${esc(source)}</span>` : ""}</span><span>${esc(format(hardware[key]))}</span></div>`;
+        return `<div class="kv"><span>${label}${source ? `<span class="sub">${esc(source)}</span>` : ""}</span><span>${esc(format(hardware[key]))}</span></div>${key === "hvac_wiring_detected" ? this._wiringSection(wiring) : ""}`;
       }).join("")}
-      <p class="muted small">Backplate attachment, wire detection and electrical power are independent reports. Equipment configuration does not prove that equipment is connected or powered. USB VBUS describes the input signal, not a literal cable connection. Missing measurements stay unknown.</p>
       <p class="muted small">Home Assistant cards and thermostat controls remain available together, including when this Nest controls another room.</p>
     </section>`;
   }
@@ -8290,7 +8338,8 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .cards-workspace>.stage .bezel>.screen{height:auto;aspect-ratio:1}
 .cols.device-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .device-workspace>.card{min-width:0;max-width:none;width:100%;box-sizing:border-box}
-.device-hardware .kv{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.device-hardware .kv>span{min-width:0;overflow-wrap:anywhere;line-height:1.45}.device-hardware .kv>span:last-child{text-align:right}.device-hardware .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.device-identity h2 a{color:inherit;text-underline-offset:3px}.device-identity .kv a{color:var(--fl-primary);text-underline-offset:3px}
+.device-hardware .kv{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.device-hardware .kv>span{min-width:0;overflow-wrap:anywhere;line-height:1.45}.device-hardware .kv>span:last-child{text-align:right}.device-hardware .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.wiring-diagram{margin:8px 0 20px;text-align:center}.wiring-diagram svg{display:block;width:100%;max-width:320px;height:auto;margin:0 auto}.wiring-base{fill:#f0f3ee;stroke:var(--fl-line);stroke-width:2}.wiring-center{fill:var(--fl-card);stroke:var(--fl-line);stroke-width:2}.wiring-brand{font-family:'Plumage Outfit',sans-serif;font-size:18px;fill:#697787}.wiring-terminal circle{fill:var(--fl-card);stroke:#b9c4c5;stroke-width:2}.wiring-terminal text{font-size:13px;fill:#697787}.wiring-terminal[data-detected=true] circle{fill:#14898e;stroke:#126e73}.wiring-terminal[data-detected=true] text{fill:#126e73;font-weight:500}.wiring-lead{fill:none;stroke:#14898e;stroke-width:4;stroke-linecap:round}.wiring-diagram figcaption{font-size:12px;color:var(--fl-muted);line-height:1.5}.wiring-labels{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}.wiring-labels>span{padding:3px 8px;border-radius:8px;background:#e3efeb;color:#126e73;font-size:13px}.wiring-unavailable{line-height:1.5;overflow-wrap:anywhere}
+.device-identity h2 a{color:inherit;text-underline-offset:3px}.device-identity .kv a{color:var(--fl-primary);text-underline-offset:3px}
 .beacon-manager-workspace>.card{width:100%;min-width:0;box-sizing:border-box}
 .beacon-receiver-list{margin:12px 0 18px}
 .beacon-receiver-row{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(140px,1fr) minmax(100px,.7fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--fl-line);font-size:12px}

@@ -67,6 +67,8 @@ function fixture() {
  assert.ok(html.includes(p._current.hardware.hardware_evidence.backplate_attached.source));
  assert.match(html, /Observed &lt;directly&gt; &amp; reported/);
  assert.match(html, /Unknown/);
+ assert.match(html, /HVAC wiring detected/i);
+ assert.doesNotMatch(html, /HVAC wiring evidence|Backplate attachment, wire detection and electrical power are independent reports/);
 }
 
 // Existing update action hooks, availability, details and busy disabling survive.

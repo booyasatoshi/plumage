@@ -441,6 +441,32 @@ nearby Bluetooth devices. Reported hardware labels, values and source/reason
 evidence wrap inside their card. Firmware actions appear directly below the
 installed Thaw version and retain their existing progress and details views.
 
+### HVAC wiring detected
+
+A Nest-style diagram highlights the selected Nest’s last reported connector
+names. One diagram template updates with the selection; separate image files
+are not required. `OB` displays as **O/B** and `Aux` as **W2/Aux**, using
+[Google’s connector labels](https://support.google.com/googlehome/answer/9259117?hl=en).
+All connection markers use the same color; they do not identify physical wire
+colors, terminal voltage or whether equipment is operating.
+
+Only explicit native terminal names populate the diagram. Raw diagnostic masks
+are not decoded into guessed connections. The terminal-name report has no
+independent sample age; the diagram therefore says **Last reported connections**.
+Unrecognized connector layouts retain their reported names as text, and missing
+names show a short unavailable message without inventing an empty diagram.
+
+The wiring section is hidden when the Nest is detached, reports no wires, or
+explicitly has thermostat controls disabled. Hiding the thermostat card does not
+hide detected wiring. Unknown attachment or wiring reports retain a **Not
+reported** row. This does not change thermostat operation or stored settings.
+
+Google calls the native setup view
+[Equipment detected](https://support.google.com/googlehome/answer/9266423?hl=en).
+The current Thaw integration does not export that native screen as an image.
+Plumage renders the reported terminal names without waking or navigating the
+physical display.
+
 ## Bluetooth beacons
 
 Approved tags are managed from one shared **Bluetooth beacons** integration entry.
