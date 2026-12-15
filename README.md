@@ -85,7 +85,9 @@ connect USB to this computer. Follow the wizard's prompts and select **Start
 setup** when ready. Prepare stays active until you start setup.
 
 The wizard installs or reflashes the latest signed Thaw release and preserves
-saved Nest settings. Connect the Nest to Wi-Fi that can reach Home Assistant.
+saved Nest settings. After installation, its Wi-Fi step guides the user through
+connecting on the thermostat and waits for Home Assistant to receive its reports.
+An existing working connection proceeds automatically.
 Plumage provides the current MQTT configuration and waits for verified installed
 files and a fresh matching device report before adding the Nest automatically.
 Existing Plumage entries retain their identity and settings.

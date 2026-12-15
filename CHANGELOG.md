@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.1
+
+- Guide Wi-Fi connection inside USB setup after Thaw installation, with
+  on-thermostat instructions and automatic connection/enrollment progress.
+- Reuse an existing working connection without a manual confirmation step.
+- Remove Wi-Fi configuration as an advance preparation requirement.
+
 ## 1.21.0
 
 - Remove factory reset, storage selection and eject steps from USB setup.
