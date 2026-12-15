@@ -5,10 +5,15 @@ const test = require("node:test");
 
 function fixture(secure = true) {
   const registered = new Map();
+  const storage = new Map();
   const context = {
     HTMLElement: class {attachShadow() {this.shadowRoot = {getElementById: () => ({})};}},
     customElements: {get: name => registered.get(name), define: (name, value) => registered.set(name, value)},
-    location: {origin: "https://ha.example.test"}, window: {isSecureContext: secure}, URL, console,
+    location: {origin: "https://ha.example.test", href: "https://ha.example.test/plumage"},
+    window: {isSecureContext: secure, sessionStorage: {
+      getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key),
+    }},
+    document: {createElement: () => ({})}, URL, console,
   };
   vm.createContext(context);
   const code = fs.readFileSync("custom_components/plumage/frontend/plumage-usb-install.js", "utf8")
@@ -18,8 +23,8 @@ function fixture(secure = true) {
   const calls = [], replies = [];
   const source = {postMessage: (message, origin) => replies.push({message, origin})};
   element._frame = {contentWindow: source}; element._sessionId = "bound-session"; element.isConnected = true;
-  element.hass = {user: {is_admin: true}, callWS: async message => {calls.push(message); return {ok: true};}};
-  return {element, calls, replies, source};
+  element.hass = {user: {is_admin: true, id: "owner"}, callWS: async message => {calls.push(message); return {ok: true};}};
+  return {element, calls, replies, source, storage};
 }
 
 test("the host rejects messages from another origin or frame", async () => {
@@ -58,5 +63,57 @@ test("the host ignores the removed reset action", async () => {
       args: {serial: "09AB01AC441805VU", method: "google-usb-file", attemptId: "attempt"}}});
   assert.equal(f.calls.length, 0);
   assert.equal(f.replies.length, 0);
+  assert.equal(f.element._active, false);
+});
+
+test("reopening a saved session bootstraps enrollment and stores only its token", async () => {
+  const f = fixture();
+  const token = "a".repeat(32);
+  f.element._rememberSession(token);
+  f.element.shadowRoot.getElementById = () => ({replaceChildren() {}});
+  f.element.hass.callWS = async message => {
+    f.calls.push(message);
+    return {session_id: token, installer_url: "/plumage_usb/verified/web/index.html",
+      enrollment: {status: "waiting", verification: {installedFiles: true}}};
+  };
+  await f.element._start();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].action, "bootstrap");
+  assert.equal(f.calls[0].session_id, token);
+  assert.equal(f.element._active, true);
+  assert.deepEqual([...f.storage], [["plumage.usb.install.session:owner", token]]);
+});
+
+test("Wi-Fi credentials have no host bridge action", async () => {
+  const f = fixture();
+  await f.element._message({origin: "https://ha.example.test", source: f.source,
+    data: {type: "thaw-installer:request", id: "wifi-1", method: "configure_wifi",
+      args: {ssid: "private-network", password: "private-password"}}});
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.replies.length, 0);
+  assert.equal(f.storage.size, 0);
+});
+
+test("an expired token offers explicit new setup without automatically replaying installation", async () => {
+  const f = fixture();
+  const oldToken = "b".repeat(32), newToken = "c".repeat(32);
+  f.element._rememberSession(oldToken);
+  let notice, retry;
+  f.element._notice = (...args) => {notice = args;};
+  f.element.shadowRoot.getElementById = () => ({replaceChildren() {}, firstElementChild: {append(button) {retry = button;}}});
+  f.element.hass.callWS = async message => {
+    f.calls.push(message);
+    if (message.session_id === oldToken) throw new Error("This installation session has expired or belongs to another user");
+    return {session_id: newToken, installer_url: "/plumage_usb/verified/web/index.html", enrollment: {status: "ready"}};
+  };
+  await f.element._start();
+  assert.match(notice[0], /no longer available/);
+  assert.equal(f.calls.length, 1);
+  assert.equal(retry.textContent, "Start new setup");
+  await retry.onclick();
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.calls[1].action, "create");
+  assert.equal(f.calls[1].session_id, undefined);
+  assert.equal(f.element._savedSession(), newToken);
   assert.equal(f.element._active, false);
 });

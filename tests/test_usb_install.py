@@ -162,6 +162,9 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
                                                                   flow=SimpleNamespace(async_init=self.flow)),
                                     async_create_task=create_task)
         self.manager = usb_install.UsbInstall(self.hass)
+        self.manager._store = SimpleNamespace(async_save=AsyncMock(), async_load=AsyncMock(return_value=None))
+        self.manager._restored = True
+        self.manager.async_save_checkpoints = AsyncMock()
         self.manager.catalog = {"firmware_version": "v1.13.0", "preparedManifest": {"daemonSha256": DAEMON}}
         self.session = usb_install.Session("owner", serial=SERIAL)
         self.manager.sessions[self.session.id] = self.session
@@ -174,14 +177,14 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
     def report(self, suffix, value, retained=False):
         self.manager.observe(self.session, suffix, SimpleNamespace(payload=json.dumps(value), retain=retained))
 
-    def submitted(self):
-        self.manager.installed(self.session, {"serial": SERIAL, "version": "v1.13.0", "daemonSha256": DAEMON, "bootId": BOOT})
+    async def submitted(self):
+        await self.manager.installed(self.session, {"serial": SERIAL, "version": "v1.13.0", "daemonSha256": DAEMON, "bootId": BOOT})
 
     async def test_retained_wrong_boot_and_preinstall_reports_cannot_enroll(self):
         self.report("privacy", {"boot_id": BOOT})
         self.report("update", {"installed_version": "v1.13.0"})
         self.assertFalse(self.session.boot_received)
-        self.submitted()
+        await self.submitted()
         self.report("privacy", {"boot_id": BOOT}, retained=True)
         self.report("privacy", {"boot_id": "aaaaaaaa-1111-2222-3333-444444444444"})
         self.report("update", {"installed_version": "v1.12.0"})
@@ -191,7 +194,7 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         self.flow.assert_not_awaited()
 
     async def test_fresh_matching_reports_enroll_once(self):
-        self.submitted()
+        await self.submitted()
         self.report("update", {"installed_version": "v1.13.0"})
         self.report("privacy", {"boot_id": BOOT})
         self.flow.assert_not_awaited()
@@ -203,7 +206,7 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_existing_entry_is_reused_without_changing_settings(self):
         self.entries.append(SimpleNamespace(unique_id=SERIAL, entry_id="existing", options={"entities": ["light.keep"]}))
-        self.submitted()
+        await self.submitted()
         for suffix, payload in (("privacy", {"boot_id": BOOT}), ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
             self.report(suffix, payload)
         await asyncio.gather(*self.tasks)
@@ -212,7 +215,7 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.entries[0].options, {"entities": ["light.keep"]})
 
     async def test_empty_or_incomplete_state_is_not_a_live_thermostat_report(self):
-        self.submitted()
+        await self.submitted()
         self.report("privacy", {"boot_id": BOOT})
         self.report("update", {"installed_version": "v1.13.0"})
         for value in ({}, {"mode": "off"}, {**STATE, "heating": "false"}):
@@ -226,10 +229,10 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_missing_installed_readback_or_changed_identity_is_rejected(self):
         for changed in ({"serial": "OTHER-SPARE"}, {"daemonSha256": "0" * 64}, {"bootId": "not-a-boot-id"}):
             with self.subTest(changed=changed), self.assertRaises(HomeAssistantError):
-                self.manager.installed(self.session, {"serial": SERIAL, "version": "v1.13.0", "daemonSha256": DAEMON, "bootId": BOOT, **changed})
+                await self.manager.installed(self.session, {"serial": SERIAL, "version": "v1.13.0", "daemonSha256": DAEMON, "bootId": BOOT, **changed})
         self.session.receipt = None
         with self.assertRaises(HomeAssistantError):
-            self.submitted()
+            await self.submitted()
 
     async def test_sessions_are_owner_bound_and_expire(self):
         with self.assertRaises(HomeAssistantError):
@@ -329,8 +332,8 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(configured["options"]["version"], "v1.14.0")
         first_session.receipt = {"flashReadback": {"version": "v1.14.0", "daemonSha256": "c" * 64}}
         with self.assertRaises(HomeAssistantError):
-            self.manager.installed(first_session, {"serial": SERIAL, "version": "v1.15.0", "daemonSha256": "e" * 64, "bootId": BOOT})
-        self.manager.installed(first_session, {"serial": SERIAL, "version": "v1.14.0", "daemonSha256": "c" * 64, "bootId": BOOT})
+            await self.manager.installed(first_session, {"serial": SERIAL, "version": "v1.15.0", "daemonSha256": "e" * 64, "bootId": BOOT})
+        await self.manager.installed(first_session, {"serial": SERIAL, "version": "v1.14.0", "daemonSha256": "c" * 64, "bootId": BOOT})
         self.manager.observe(first_session, "update", SimpleNamespace(payload=json.dumps({"installed_version": "v1.15.0"}), retain=False))
         self.assertFalse(first_session.version_received)
         self.manager.observe(first_session, "update", SimpleNamespace(payload=json.dumps({"installed_version": "v1.14.0"}), retain=False))
@@ -356,7 +359,7 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError):
             self.manager.receipt(self.session, {**receipt, "deviceWritesStarted": True})
         with self.assertRaises(HomeAssistantError):
-            self.submitted()
+            await self.submitted()
 
     async def test_mqtt_tls_uses_the_native_tcp_url_and_separate_tls_setting(self):
         self.entries.append(SimpleNamespace(data={"broker": "mqtt.example.test", "port": 8883,
@@ -373,3 +376,123 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnrollmentCheckpointTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        spec = importlib.util.spec_from_file_location("usb_checkpoint_firmware_fixture", Path(__file__).with_name("test_usb_firmware.py"))
+        fixtures = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixtures)
+        self.public_key = fixtures.PUBLIC_KEY
+        self.bundle = fixtures.bundle()
+        self.firmware = usb_install.verify_firmware_bundle(self.bundle, fixtures.VERSION, self.public_key)
+        digest = self.firmware["sha256"]
+        self.firmware["url"] = f"/plumage_usb_firmware/{digest}/bundle.tgz"
+        self.cache = Path(self.directory.name, ".storage", "plumage_usb_firmware", digest, "bundle.tgz")
+        self.cache.parent.mkdir(parents=True)
+        self.cache.write_bytes(self.bundle)
+        self.path = Path(self.directory.name, ".storage", usb_install.CHECKPOINT_STORE)
+        self.tasks = []
+
+        async def executor(function, *args):
+            return function(*args)
+
+        def create_task(coro, _name):
+            task = asyncio.create_task(coro)
+            self.tasks.append(task)
+            return task
+
+        self.hass = SimpleNamespace(config=SimpleNamespace(path=lambda *parts: str(Path(self.directory.name, *parts))),
+                                    http=SimpleNamespace(async_register_static_paths=AsyncMock()),
+                                    async_add_executor_job=executor, async_create_task=create_task,
+                                    config_entries=SimpleNamespace(async_entries=lambda _domain: [],
+                                        flow=SimpleNamespace(async_init=AsyncMock(return_value={"type": "create_entry", "result": SimpleNamespace(entry_id="resumed-entry")}))))
+        self.manager = self.new_manager()
+        self.session = usb_install.Session("owner", serial=SERIAL, firmware=self.firmware)
+        self.session.receipt = {"flashReadback": {"version": self.firmware["version"], "daemonSha256": self.firmware["daemonSha256"]},
+                                "wifiPassword": "must-never-be-stored", "options": {"mqtt": {"password": "also-private"}}}
+        self.manager.sessions[self.session.id] = self.session
+        descriptor = Path(self.directory.name, "descriptor.json")
+        descriptor.write_text(json.dumps({"publicKey": self.public_key}))
+        self.addCleanup(patch.stopall)
+        patch.object(usb_install, "DESCRIPTOR", descriptor).start()
+        self.subscriptions = patch.object(usb_install.mqtt, "async_subscribe", AsyncMock(return_value=Mock())).start()
+
+    def new_manager(self):
+        manager = usb_install.UsbInstall(self.hass)
+
+        async def load():
+            return json.loads(self.path.read_text())["data"] if self.path.exists() else None
+
+        async def save(payload):
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps({"key": usb_install.CHECKPOINT_STORE, "version": 1, "data": payload}))
+
+        manager._store = SimpleNamespace(async_save=AsyncMock(side_effect=save), async_load=AsyncMock(side_effect=load))
+        return manager
+
+    async def submit(self):
+        return await self.manager.installed(self.session, {"serial": SERIAL, "version": self.firmware["version"],
+            "daemonSha256": self.firmware["daemonSha256"], "bootId": BOOT})
+
+    async def asyncTearDown(self):
+        if self.tasks:
+            await asyncio.gather(*self.tasks)
+
+    async def test_verified_pending_install_restores_pinned_release_and_requires_new_reports(self):
+        result = await self.submit()
+        self.assertEqual(result["status"], "waiting")
+        raw = self.path.read_text()
+        self.assertNotIn("must-never-be-stored", raw)
+        self.assertNotIn("also-private", raw)
+        self.assertNotIn("options", raw)
+        self.assertGreater(self.session.expires_at, time.time() + 23 * 3600)
+        restored = self.new_manager()
+        await restored.async_restore()
+        session = restored.session(self.session.id, "owner")
+        self.assertEqual(dict(session.firmware), self.firmware)
+        self.assertEqual(session.boot_id, BOOT)
+        self.assertFalse(session.boot_received or session.version_received or session.state_received)
+        self.assertEqual(self.subscriptions.await_count, 3)
+        with self.assertRaises(HomeAssistantError):
+            restored.session(session.id, "different-owner")
+        restored.catalog = catalog_fixture()[1]
+        restored.async_prepare = AsyncMock()
+        restored.async_firmware = AsyncMock()
+        reopened = await restored.bootstrap("owner")
+        self.assertEqual(reopened["session_id"], session.id)
+        self.assertEqual(reopened["manifest"]["version"], self.firmware["version"])
+        restored.async_firmware.assert_not_awaited()
+        restored.async_firmware.return_value = firmware_fixture()
+        another = await restored.bootstrap("owner", resume_pending=False)
+        self.assertNotEqual(another["session_id"], session.id)
+        self.assertIn(session.id, restored.sessions, "Starting another setup retains the verified pending installation")
+        for suffix, value, retained in (("privacy", {"boot_id": BOOT}, True),
+                ("privacy", {"boot_id": "aaaaaaaa-1111-2222-3333-444444444444"}, False),
+                ("update", {"installed_version": self.firmware["version"]}, False), ("state", STATE, False)):
+            restored.observe(session, suffix, SimpleNamespace(payload=json.dumps(value), retain=retained))
+        self.assertFalse(session.boot_received)
+        self.hass.config_entries.flow.async_init.assert_not_awaited()
+        restored.observe(session, "privacy", SimpleNamespace(payload=json.dumps({"boot_id": BOOT}), retain=False))
+        await asyncio.gather(*self.tasks)
+        self.assertEqual(session.entry_id, "resumed-entry")
+        self.assertEqual(json.loads(self.path.read_text())["data"], {"checkpoints": []})
+
+    async def test_expired_altered_or_unauthenticated_checkpoints_do_not_resume(self):
+        await self.submit()
+        original = json.loads(self.path.read_text())["data"]["checkpoints"][0]
+        for changes in ({"expiresAt": time.time() - 1}, {"wifiPassword": "private"},
+                        {"flashReadback": {"version": "v9.0.0", "daemonSha256": self.firmware["daemonSha256"]}}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                await self.manager._restore_checkpoint({**original, **changes}, self.public_key)
+        self.cache.write_bytes(self.bundle[:-1] + bytes([self.bundle[-1] ^ 1]))
+        with self.assertRaises(ValueError):
+            await self.manager._restore_checkpoint(original, self.public_key)
+
+    async def test_failed_checkpoint_write_is_not_acknowledged_as_durable(self):
+        self.manager._store.async_save = AsyncMock()
+        with self.assertRaisesRegex(HomeAssistantError, "could not be saved"):
+            await self.submit()
+        self.assertFalse(self.path.exists())

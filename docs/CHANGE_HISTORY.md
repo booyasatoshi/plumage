@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Wi-Fi provisioning in USB setup 1.22.0
+
+The shared wizard accepts a Wi-Fi network name and password before installation
+and saves a native profile over temporary USB. It can explicitly retain saved
+settings instead. Credentials do not cross the Home Assistant message bridge or
+enter saved receipts. Enrollment still requires matching installed-file readback
+and fresh device reports. Verified waiting checkpoints survive HA restarts
+without repeating USB installation.
+
 ## Fewer USB permission steps 1.21.3
 
 The shared wizard web1.4.3 opens the initial browser permission chooser directly

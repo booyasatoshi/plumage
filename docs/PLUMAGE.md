@@ -79,13 +79,17 @@ sequence applies to both first installation and reinstalling Thaw. Browser
 connection permissions remain under the user's control. A normal restart guide
 is reserved for recovering a stopped attempt that requires application mode.
 
-The wizard installs or reflashes Thaw while preserving saved Nest settings.
-It checks the serial during USB installation and verifies the installed release
-and daemon before the **Wi-Fi** step. This step guides the user to finish any
-on-screen Wi-Fi setup or open **Settings → More Nest settings → Network** on
-Thaw. In the original Nest interface, use **Settings → Network**. Select a home
-network that can reach Home Assistant and enter its password on the thermostat.
-The native network sequence follows [Google's Gen3 network instructions](https://support.google.com/googlehome/answer/9223192).
+Before installation, the **Wi-Fi** step accepts a network name and password and
+saves a native network profile over the still-open temporary USB connection.
+Choose a network reachable by the Nest that can reach Home Assistant's MQTT
+broker. WPA/WPA2 Personal and open networks are supported; enterprise login is
+outside this flow. **Keep saved Wi-Fi settings** performs no network change and
+does not claim those settings provide a working connection. The native Network
+menu remains available afterward.
+
+Network credentials stay inside the browser and temporary USB transport. They
+are not included in Home Assistant setup messages, persistent checkpoints,
+installation receipts or logs. No local-folder picker is required.
 
 Connection progress stays visible while Home Assistant waits for fresh reports.
 A working existing connection proceeds automatically; no manual confirmation
@@ -102,6 +106,8 @@ new nonretained device report matching the installation's kernel boot identity
 and Thaw version. Plumage then creates the corresponding entry automatically,
 or reuses its existing serial-based entry. If the report is missing, setup waits
 for the Nest's network connection rather than repeating the USB installation.
+Verified enrollment checkpoints can resume after a Home Assistant restart;
+restoration authenticates the cached signed release and requires new reports.
 Choose **Open Nest** after enrollment to configure its cards and appearance.
 
 ## Cards

@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 import hashlib
 import io
 import json
+import logging
+import math
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -37,6 +39,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError, get_url
+from homeassistant.helpers.storage import Store
 
 from .const import CONF_SERIAL, DOMAIN, TOPIC_PREFIX
 from .usb_firmware import select_latest_stable, verify_firmware_bundle
@@ -47,6 +50,9 @@ FIRMWARE_URL = "/plumage_usb_firmware"
 RELEASES_URL = "https://api.github.com/repos/booyasatoshi/thaw/releases?per_page=100"
 DESCRIPTOR = Path(__file__).with_name("usb_installer_release.json")
 SESSION_SECONDS = 3600
+ENROLLMENT_SECONDS = 24 * 3600
+CHECKPOINT_STORE = f"{DOMAIN}.usb_enrollments"
+MAX_CHECKPOINT_STORE = 64 * 1024
 MAX_SESSIONS = 8
 MAX_CATALOG = 256 * 1024
 MAX_RELEASES = 2 * 1024 * 1024
@@ -56,6 +62,10 @@ MAX_RECEIPT = 192 * 1024
 SERIAL = re.compile(r"[A-Z0-9]{8,32}\Z")
 BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
+TOKEN = re.compile(r"[0-9a-f]{32}\Z")
+OWNER = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
+FIRMWARE_FIELDS = ("version", "device", "sha256", "size", "daemonSha256")
+_LOGGER = logging.getLogger(__name__)
 INSTALLED = "installed; release readback verified; same unit returned in application mode"
 
 
@@ -145,6 +155,7 @@ class Session:
     owner: str
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     created: float = field(default_factory=time.monotonic)
+    expires_at: float | None = None
     attempt_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     serial: str | None = None
     firmware: Mapping[str, Any] | None = None
@@ -180,6 +191,139 @@ class UsbInstall:
         self._firmware_lock = asyncio.Lock()
         self._firmware_registered: set[str] = set()
         self._static_registered = False
+        self._store: Store | None = None
+        self._restore_lock = asyncio.Lock()
+        self._checkpoint_lock = asyncio.Lock()
+        self._restored = False
+
+    def _checkpoint_store(self) -> Store:
+        if self._store is None:
+            self._store = Store(self.hass, 1, CHECKPOINT_STORE, private=True, atomic_writes=True)
+        return self._store
+
+    @staticmethod
+    def expired(session: Session) -> bool:
+        if session.expires_at is not None:
+            return time.time() >= session.expires_at
+        return time.monotonic() - session.created > SESSION_SECONDS
+
+    def checkpoint(self, session: Session) -> dict[str, Any] | None:
+        """Keep only validated installation evidence, never provisioning data."""
+        if (session.install_submitted is None or session.entry_id or self.expired(session)
+                or session.firmware is None or session.boot_id is None):
+            return None
+        firmware = {key: session.firmware[key] for key in FIRMWARE_FIELDS}
+        return {"id": session.id, "owner": session.owner, "attemptId": session.attempt_id,
+                "serial": session.serial, "bootId": session.boot_id, "expiresAt": session.expires_at,
+                "firmware": firmware,
+                "flashReadback": {"version": firmware["version"], "daemonSha256": firmware["daemonSha256"]}}
+
+    async def async_save_checkpoints(self) -> None:
+        async with self._checkpoint_lock:
+            records = [record for session in self.sessions.values() if (record := self.checkpoint(session)) is not None]
+            payload = {"checkpoints": records[:MAX_SESSIONS]}
+            await self._checkpoint_store().async_save(payload)
+
+            def verify_saved() -> None:
+                path = Path(self.hass.config.path(".storage", CHECKPOINT_STORE))
+                if path.stat().st_size > MAX_CHECKPOINT_STORE:
+                    raise ValueError("Saved enrollment size differs")
+                saved = _json(path.read_bytes(), MAX_CHECKPOINT_STORE)
+                if saved.get("key") != CHECKPOINT_STORE or saved.get("version") != 1 or saved.get("data") != payload:
+                    raise ValueError("Saved enrollment readback differs")
+
+            try:
+                await self.hass.async_add_executor_job(verify_saved)
+            except (OSError, ValueError, TypeError) as error:
+                raise HomeAssistantError("The verified installation could not be saved for enrollment; keep this page open") from error
+
+    async def _restore_checkpoint(self, record: Any, public_key: str) -> Session:
+        if (not isinstance(record, dict)
+                or set(record) != {"id", "owner", "attemptId", "serial", "bootId", "expiresAt", "firmware", "flashReadback"}
+                or not isinstance(record["id"], str) or not TOKEN.fullmatch(record["id"])
+                or not isinstance(record["attemptId"], str) or not TOKEN.fullmatch(record["attemptId"])
+                or not isinstance(record["owner"], str) or not OWNER.fullmatch(record["owner"])
+                or not isinstance(record["serial"], str) or not SERIAL.fullmatch(record["serial"])
+                or not isinstance(record["bootId"], str) or not BOOT_ID.fullmatch(record["bootId"])):
+            raise ValueError("Invalid saved enrollment identity")
+        expiry = record["expiresAt"]
+        if (type(expiry) not in (int, float) or not math.isfinite(expiry)
+                or not time.time() < expiry <= time.time() + ENROLLMENT_SECONDS):
+            raise ValueError("Invalid saved enrollment expiry")
+        expected = record["firmware"]
+        readback = record["flashReadback"]
+        if (not isinstance(expected, dict) or set(expected) != set(FIRMWARE_FIELDS)
+                or expected.get("device") != "diamond3"
+                or not isinstance(expected.get("version"), str)
+                or not re.fullmatch(r"v(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})", expected["version"])
+                or not isinstance(expected.get("sha256"), str) or not DIGEST.fullmatch(expected["sha256"])
+                or not isinstance(expected.get("daemonSha256"), str) or not DIGEST.fullmatch(expected["daemonSha256"])
+                or type(expected.get("size")) is not int or not 0 < expected["size"] <= MAX_ARCHIVE
+                or not isinstance(readback, dict) or set(readback) != {"version", "daemonSha256"}
+                or readback != {"version": expected["version"], "daemonSha256": expected["daemonSha256"]}):
+            raise ValueError("Invalid saved installed release")
+        path = Path(self.hass.config.path(".storage", "plumage_usb_firmware", expected["sha256"], "bundle.tgz"))
+
+        def verify() -> dict[str, Any]:
+            if path.stat().st_size != expected["size"]:
+                raise ValueError("Saved firmware size changed")
+            firmware = verify_firmware_bundle(path.read_bytes(), expected["version"], public_key)
+            if any(firmware[key] != expected[key] for key in FIRMWARE_FIELDS):
+                raise ValueError("Saved signed firmware changed")
+            return firmware
+
+        firmware = await self.hass.async_add_executor_job(verify)
+        firmware["url"] = f"{FIRMWARE_URL}/{expected['sha256']}/bundle.tgz"
+        if expected["sha256"] not in self._firmware_registered:
+            await self.hass.http.async_register_static_paths([
+                StaticPathConfig(firmware["url"], str(path), cache_headers=False)])
+            self._firmware_registered.add(expected["sha256"])
+        session = Session(record["owner"], id=record["id"], attempt_id=record["attemptId"],
+                          serial=record["serial"], firmware=MappingProxyType(firmware), expires_at=expiry,
+                          install_submitted=time.monotonic(), boot_id=record["bootId"])
+        session.receipt = {"format": 1, "expectedSerial": session.serial, "attemptId": session.attempt_id,
+                           "version": firmware["version"], "deviceWritesStarted": True, "bootId": session.boot_id,
+                           "flashReadback": dict(readback),
+                           "installationStatus": "installed; flash readback verified; enrollment pending"}
+        return session
+
+    async def async_restore(self) -> None:
+        """Restore pending verified installations, requiring fresh network reports."""
+        async with self._restore_lock:
+            if self._restored:
+                return
+            try:
+                path = Path(self.hass.config.path(".storage", CHECKPOINT_STORE))
+                if await self.hass.async_add_executor_job(lambda: path.exists() and path.stat().st_size > MAX_CHECKPOINT_STORE):
+                    raise ValueError("Saved enrollments exceed their size limit")
+                saved = await self._checkpoint_store().async_load()
+                if saved is not None:
+                    if (not isinstance(saved, dict) or set(saved) != {"checkpoints"}
+                            or not isinstance(saved["checkpoints"], list) or len(saved["checkpoints"]) > MAX_SESSIONS
+                            or len(json.dumps(saved)) > MAX_CHECKPOINT_STORE):
+                        raise ValueError("Saved enrollments are invalid")
+                    descriptor = await self.hass.async_add_executor_job(lambda: _json(DESCRIPTOR.read_bytes(), MAX_CATALOG))
+                    for record in saved["checkpoints"]:
+                        try:
+                            session = await self._restore_checkpoint(record, descriptor["publicKey"])
+                            if session.id in self.sessions or any(current.serial == session.serial for current in self.sessions.values()):
+                                continue
+                            self.sessions[session.id] = session
+                            await self._subscribe(session)
+                        except (OSError, ValueError, KeyError, TypeError):
+                            _LOGGER.warning("A saved Nest enrollment could not be authenticated and was not resumed")
+            except (OSError, ValueError, KeyError, TypeError, HomeAssistantError):
+                _LOGGER.warning("Saved Nest enrollments could not be restored")
+            self._restored = True
+
+    async def _subscribe(self, session: Session) -> None:
+        if session.unsubscribe:
+            return
+        for suffix in ("privacy", "update", "state"):
+            remove = await mqtt.async_subscribe(
+                self.hass, f"{TOPIC_PREFIX}/{session.serial}/{suffix}",
+                lambda message, suffix=suffix: self.observe(session, suffix, message), qos=1)
+            session.unsubscribe.append(remove)
 
     async def _download(self, url: str, maximum: int) -> bytes:
         if url != RELEASES_URL and not url.startswith("https://github.com/booyasatoshi/thaw/releases/download/"):
@@ -276,7 +420,7 @@ class UsbInstall:
 
     def _prune(self) -> None:
         for token, session in list(self.sessions.items()):
-            if time.monotonic() - session.created > SESSION_SECONDS:
+            if self.expired(session):
                 session.stop()
                 del self.sessions[token]
 
@@ -337,9 +481,15 @@ class UsbInstall:
                                  "freshVersion": session.version_received,
                                  "freshState": session.state_received}}
 
-    async def bootstrap(self, owner: str, token: str | None = None) -> dict[str, Any]:
+    async def bootstrap(self, owner: str, token: str | None = None, *, resume_pending: bool = True) -> dict[str, Any]:
+        await self.async_restore()
         await self.async_prepare()
         self._prune()
+        if not token and resume_pending:
+            pending = [session for session in self.sessions.values()
+                       if session.owner == owner and session.install_submitted is not None and not session.entry_id]
+            if len(pending) == 1:
+                token = pending[0].id
         if token:
             session = self.session(token, owner)
         else:
@@ -356,7 +506,7 @@ class UsbInstall:
         wifi_method = capabilities.get("wifiProvisioningMethod")
         if wifi_method is None and capabilities.get("wifiProvisioning") == "native-guided":
             wifi_method = "native-guided"
-        if wifi_method not in (None, "native-guided"):
+        if wifi_method not in (None, "native-guided", "usb-connman"):
             raise HomeAssistantError("This signed Thaw installer uses an unsupported Wi-Fi setup method")
         return {"session_id": session.id, "manifest": self.manifest(session), "receipt": session.receipt,
                 "installer_url": f"{self.static_url}/web/index.html",
@@ -372,12 +522,7 @@ class UsbInstall:
             raise HomeAssistantError("The selected Nest identity does not match this installation")
         if session.serial is None:
             session.serial = serial
-            for suffix in ("privacy", "update", "state"):
-                remove = await mqtt.async_subscribe(
-                    self.hass, f"{TOPIC_PREFIX}/{serial}/{suffix}",
-                    lambda message, suffix=suffix: self.observe(session, suffix, message), qos=1,
-                )
-                session.unsubscribe.append(remove)
+        await self._subscribe(session)
         return {"manifest": self.manifest(session)}
 
     async def configuration(self, session: Session, data: dict[str, Any]) -> dict[str, Any]:
@@ -458,7 +603,7 @@ class UsbInstall:
         session.error = None
         return {"manifest": self.manifest(session)}
 
-    def installed(self, session: Session, data: dict[str, Any]) -> dict[str, Any]:
+    async def installed(self, session: Session, data: dict[str, Any]) -> dict[str, Any]:
         if session.serial is None:
             raise HomeAssistantError("Identify the Nest before verifying its installed release")
         expected = session.firmware if session.firmware is not None else self.catalog["preparedManifest"]
@@ -474,15 +619,18 @@ class UsbInstall:
             raise HomeAssistantError("Save the verified installed-file readback before enrollment")
         if session.install_submitted is None:
             session.install_submitted = time.monotonic()
+            session.expires_at = time.time() + ENROLLMENT_SECONDS
             session.boot_id = boot_id
             session.version_received = session.boot_received = session.state_received = False
         elif session.boot_id != boot_id:
             raise HomeAssistantError("The enrollment boot identity changed")
+        await self.async_save_checkpoints()
         return self.view(session)
 
     @callback
     def observe(self, session: Session, suffix: str, message: Any) -> None:
-        if session.install_submitted is None or session.entry_id or message.retain or session.id not in self.sessions:
+        if (session.install_submitted is None or session.entry_id or message.retain
+                or session.id not in self.sessions or self.expired(session)):
             return
         try:
             value = _json(message.payload.encode() if isinstance(message.payload, str) else message.payload, MAX_CATALOG)
@@ -518,10 +666,12 @@ class UsbInstall:
                 session.error = "The Nest reported successfully, but Plumage enrollment did not finish"
         except HomeAssistantError:
             session.error = "The Nest reported successfully, but Plumage enrollment did not finish"
+        finally:
+            await self.async_save_checkpoints()
 
     def verified_session(self, token: str) -> Session | None:
         session = self.sessions.get(token)
-        if session and time.monotonic() - session.created <= SESSION_SECONDS and session.boot_received and session.version_received and session.state_received:
+        if session and not self.expired(session) and session.boot_received and session.version_received and session.state_received:
             return session
         return None
 
@@ -535,7 +685,8 @@ class UsbInstall:
 def async_setup(hass: HomeAssistant) -> None:
     if DATA in hass.data:
         return
-    hass.data[DATA] = UsbInstall(hass)
+    manager = hass.data[DATA] = UsbInstall(hass)
+    hass.async_create_task(manager.async_restore(), "plumage usb enrollment restore")
     websocket_api.async_register_command(hass, ws_usb_install)
 
 
@@ -550,9 +701,10 @@ def async_setup(hass: HomeAssistant) -> None:
 async def ws_usb_install(hass, connection, msg):
     manager = hass.data[DATA]
     try:
+        await manager.async_restore()
         action, data = msg["action"], msg["payload"]
         if action in ("bootstrap", "create"):
-            result = await manager.bootstrap(connection.user.id, msg.get("session_id"))
+            result = await manager.bootstrap(connection.user.id, msg.get("session_id"), resume_pending=action == "bootstrap")
         else:
             session = manager.session(msg.get("session_id", ""), connection.user.id)
             if action == "bind":
@@ -565,10 +717,11 @@ async def ws_usb_install(hass, connection, msg):
             elif action == "new_attempt":
                 result = manager.new_attempt(session, data.get("previousAttemptId", ""))
             elif action == "installed":
-                result = manager.installed(session, data)
+                result = await manager.installed(session, data)
             elif action == "cancel":
                 session.stop()
                 del manager.sessions[session.id]
+                await manager.async_save_checkpoints()
                 result = {"status": "cancelled"}
             else:
                 result = manager.view(session)

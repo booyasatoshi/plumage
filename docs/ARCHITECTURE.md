@@ -59,12 +59,13 @@ per-run RAM boot marker link the USB stages without
 claiming that a browser exposes a Linux physical-port path. Enrollment requires
 fresh nonretained MQTT evidence for the expected serial, version and kernel boot
 identity after installed-file readback, and retains existing entry IDs/options.
-The optional Google USB reset path identifies the mounted Nest volume, pins the
-vendor file and verifies readback. An administrator/session/serial/attempt-bound
-write marker is recorded before copying. The browser requires computer safe-eject
-and native setup confirmations; those facts are distinct from erasure attestation.
-Firmware installation and fresh-report enrollment cannot skip the reset lifecycle
-once the reset request has been issued.
+The shared Thaw wizard accepts Wi-Fi credentials while temporary USB setup is
+still open, before firmware apply and handover. Credentials travel directly to
+the selected Nest's native network profile, never through the HA message bridge
+or persisted receipts. Factory reset and local-folder selection are absent.
+After installed-file verification, bounded owner-bound enrollment checkpoints
+survive HA restarts. Restoration authenticates the cached signed firmware and
+starts fresh-report observation again; it does not replay USB installation.
 
 ## Data and command path
 
