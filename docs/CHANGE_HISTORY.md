@@ -6,6 +6,18 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Observed USB reset continuation 1.19.0
+
+The preparation screen restores the initial restart before connecting USB. After
+an explicit Reset and install Thaw confirmation, the shared wizard shows restart
+progress and observes the same Nest disconnecting and returning before
+continuing installation automatically. It records the observed serial and USB
+identity source without inventing safe-eject, initial-setup or Wi-Fi
+confirmations. Previous fully confirmed reset evidence remains accepted.
+Native Wi-Fi setup can follow firmware installation; fresh matching boot,
+version and state reports still gate automatic enrollment. Restart observation
+does not independently verify data erasure.
+
 ## Wizard asset freshness 1.18.2
 
 The signed wizard page and its relative modules use content-addressed URLs tied

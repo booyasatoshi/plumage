@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.19.0
+
+- Restore the preparation guide's initial restart and USB connection order.
+- After an optional Google USB reset, show restart progress and continue the
+  authorized installation automatically when the same Nest disconnects and
+  returns. Remove the manual Nest has restarted confirmation from this path.
+- Allow native Wi-Fi setup after firmware installation when needed. Enrollment
+  still waits for fresh matching boot, version and state reports.
+- Record observed restart evidence separately from user confirmations without
+  claiming verified data erasure. Preserve the previous confirmation contract.
+
 ## 1.18.2
 
 - Serve the signed wizard and its modules at content-addressed URLs so an update

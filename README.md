@@ -72,16 +72,21 @@ executable is needed. Use a desktop browser with WebHID, WebUSB and Web Serial
 support and open Home Assistant over HTTPS; a certificate issued by a CA trusted
 by that browser works. Connect the USB data cable to that browser's computer.
 
-The **Prepare** screen shows what to connect and previews the illustrated
-hold-and-release instructions. Leave the Nest powered on and select **Start
-setup** when ready. Hold the display only when the wizard prompts you; it shows
-the pictures again at that step. Prepare stays active until you start setup.
+The **Prepare** screen shows the initial restart and USB connection order with
+illustrated hold-and-release instructions: unplug USB, hold the display until
+dark, release, press once to restart, wait for the normal Nest screen, then
+connect USB to this computer. Follow the wizard's prompts and select **Start
+setup** when ready. Prepare stays active until you start setup.
 
 The optional reset choice sends and reads back Google's supported USB reset file
 after you grant access to the Nest drive and confirm its model and serial.
-Use desktop Chrome or Edge with File System Access for this option. Safely eject
-the drive using your computer, wait for the Nest's initial setup screen and
-complete its Wi-Fi setup. Browsers cannot safely eject drives themselves.
+Use a browser with the required drive access for this option. Safely eject the
+drive using your computer when prompted; browsers cannot safely eject drives
+themselves. After **Reset and install Thaw**, the wizard shows restart progress,
+detects the same Nest disconnecting and returning, then continues installation
+automatically. There is no manual **Nest has restarted** confirmation. Complete
+native Wi-Fi setup after firmware installation if needed. Observing the restart
+does not independently verify data erasure.
 If reset is unavailable in the current browser, the wizard explains how to open
 it in a supported browser. Leave reset unchecked to retain the current Nest
 setup. The wizard provides the current MQTT configuration, installs the signed
