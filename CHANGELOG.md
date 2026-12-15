@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.21.3
+
+- Open the first browser permission chooser directly from Start setup. Remove
+  the extra Plumage connection dialog and reuse granted connections automatically.
+- Show one inline permission action only when new browser access is required.
+- Correct the live picture caption to match USB-connected hold-and-release
+  instructions, with normal restart guidance limited to stopped attempts.
+
 ## 1.21.2
 
 - Clarify USB download entry: keep USB connected, hold until dark and release

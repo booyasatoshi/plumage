@@ -6,6 +6,15 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Fewer USB permission steps 1.21.3
+
+The shared wizard web1.4.3 opens the initial browser permission chooser directly
+from Start setup and reuses grants automatically. A later required permission
+uses one inline action, without the extra Plumage connection dialog. Browser
+consent and all target identity checks remain in place. The rendered picture
+caption now matches USB-connected download instructions; normal restart steps
+appear only when an existing stopped-attempt guard requires them.
+
 ## USB download guidance 1.21.2
 
 The shared wizard web1.4.2 distinguishes initial USB download entry from a normal
