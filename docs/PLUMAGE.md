@@ -79,8 +79,18 @@ sequence applies to both first installation and reinstalling Thaw. Browser
 connection permissions remain under the user's control. A normal restart guide
 is reserved for recovering a stopped attempt that requires application mode.
 
+The wizard reuses granted connections and opens a new browser chooser whenever
+transient user activation remains available. A new permission may require one
+page click; the browser consumes activation when displaying its chooser.
+Initialization, background operations and reconnect waits show animated progress.
+
 Before installation, the **Wi-Fi** step accepts a network name and password and
 saves a native network profile over the still-open temporary USB connection.
+Readiness checks finish before the credential fields appear. The native Wi-Fi
+identity reader gets its lock directory in RAM while the native root remains
+read-only. Temporary readiness failures retry with a specific safe reason;
+they do not indicate that the network name or password was rejected. Spaces
+in network names and passwords are preserved.
 Choose a network reachable by the Nest that can reach Home Assistant's MQTT
 broker. WPA/WPA2 Personal and open networks are supported; enterprise login is
 outside this flow. **Keep saved Wi-Fi settings** performs no network change and
