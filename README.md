@@ -71,9 +71,12 @@ needed. Use a desktop browser with WebHID, WebUSB and Web Serial support and ope
 Home Assistant over HTTPS; a certificate issued by a CA trusted by that browser
 works. Connect the USB data cable to that browser's computer.
 
-The optional reset choice guides you through Nest's own **Reset → All settings**
-confirmation, followed by its Wi-Fi setup. Leave it unchecked to retain the
-current Nest setup. The wizard provides the current MQTT configuration, installs
+The optional reset choice sends and reads back Google's supported USB reset file
+after you grant access to the Nest drive and confirm its model and serial.
+Use desktop Chrome or Edge with File System Access for this option. Safely eject
+the drive using your computer, wait for the Nest's initial setup screen and
+complete its Wi-Fi setup. Browsers cannot safely eject drives themselves.
+Leave reset unchecked to retain the current Nest setup. The wizard provides the current MQTT configuration, installs
 the signed Thaw release, and waits for a fresh matching report before adding the
 Nest to Plumage. Existing Plumage entries retain their identity and settings.
 See [USB setup](docs/PLUMAGE.md#usb-setup) for details.

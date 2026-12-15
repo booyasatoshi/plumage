@@ -59,6 +59,12 @@ per-run RAM boot marker link the USB stages without
 claiming that a browser exposes a Linux physical-port path. Enrollment requires
 fresh nonretained MQTT evidence for the expected serial, version and kernel boot
 identity after installed-file readback, and retains existing entry IDs/options.
+The optional Google USB reset path identifies the mounted Nest volume, pins the
+vendor file and verifies readback. An administrator/session/serial/attempt-bound
+write marker is recorded before copying. The browser requires computer safe-eject
+and native setup confirmations; those facts are distinct from erasure attestation.
+Firmware installation and fresh-report enrollment cannot skip the reset lifecycle
+once the reset request has been issued.
 
 ## Data and command path
 

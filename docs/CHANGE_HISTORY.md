@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Google USB reset 1.18.0
+
+The shared Thaw wizard transfers Google's supported Gen3 reset file to a confirmed
+Nest USB volume and verifies readback before the computer safe-eject and native
+setup steps. Reset write intent is bound to the serial and attempt, independently
+of user setup confirmations and without claiming verified erasure. Existing
+fresh-report automatic enrollment continues after installation.
+
 ## Browser USB onboarding 1.17.0
 
 Plumage hosts the existing authenticated Thaw browser wizard and supplies an
