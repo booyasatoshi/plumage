@@ -133,7 +133,8 @@ Choose **Open Nest** after enrollment to configure its cards and appearance.
 
 ### Remove a thermostat
 
-Select the Nest, open **Device**, and select **Remove thermostat**. Review its
+Select the Nest and choose the red **Remove thermostat** action at the right
+of the main tab row. Review its
 name, serial and the devices and entities to be removed, then confirm. Only
 that thermostat's Plumage entry and associated MQTT and Plumage registry
 records are removed. Its retained discovery and pending USB setup are cleared;
@@ -257,8 +258,9 @@ a second set of screen settings.
 
 The physical MQTT device contains Home Assistant entities used by automations,
 heating controls and diagnostics. Its settings describe the underlying device;
-they are not a second card editor. Use the Device tab's links when those
-advanced controls are needed. Existing entity IDs, areas and automation
+they are not a second card editor. Select the Nest heading at the top of Device details when those
+advanced controls are needed; it links to that Nest's MQTT device when available.
+The Plumage label beside its version opens integration status. Existing entity IDs, areas and automation
 references remain unchanged.
 
 Background updates preserve open selectors and Add a card list position.
@@ -279,7 +281,8 @@ Nest inside identity and heating temperature source inside Heating and cooling.
 
 These settings share the **Display** tab with weather sources. Its section
 selector opens one aligned pane at a time: Wake behavior, Glance, Weather or
-Screen power. The Glance pane keeps the preview beside its editor; the Weather
+Screen power. The Glance pane places its editor on the left and preview on the
+right; narrow screens stack the editor before the preview. The Weather
 pane groups station readings by measurement. The wake
 view is the interactive starting screen. Presence settings decide what appears
 at a distance and close up. The Glance is a readable information layout whose
@@ -431,16 +434,17 @@ The Device tab shows:
 Network details use available thermostat metadata, registry connections/entities
 and matching network-tracker evidence. Pairings use the actual reported roster;
 the built-in sensor and virtual external thermometer are excluded from the
-physical Bluetooth list. An explicitly empty supported roster shows no paired
-sensors. With no usable pairing report, the UI says the thermostat has not
-reported its pairings. It does not guess sensor membership from room names or
-nearby Bluetooth devices.
+physical Bluetooth list. The section is hidden when the selected Nest has no
+reported paired sensors. It does not guess sensor membership from room names or
+nearby Bluetooth devices. Reported hardware labels, values and source/reason
+evidence wrap inside their card. Firmware actions appear directly below the
+installed Thaw version and retain their existing progress and details views.
 
 ## Bluetooth beacons
 
 Approved tags are managed from one shared **Bluetooth beacons** integration entry.
 Open its settings link or choose **Bluetooth beacons** in the Plumage selector.
-The Device tab of an individual Nest also links here. Receivers supply sightings;
+Receivers supply sightings;
 no receiver owns the approved tags or their Plumage observation entities.
 Existing approvals migrate automatically without re-adding tags. Device IDs,
 entity IDs, user names, disabled flags and saved calibrations remain unchanged.
@@ -450,7 +454,7 @@ Core iBeacon Tracker keeps its native device and presence ownership.
 This feature requires the schema-1 `ble_beacons` capability and a Thaw receiver
 explicitly prepared at firmware startup. It defaults to disabled. Native paired
 temperature sensors and Matter commissioning can make the receiver unavailable
-or paused; the Device tab reports that condition separately from an absent tag.
+or paused; the shared receiver view reports that condition separately from an absent tag.
 The Bluetooth adapter and tracker APIs are verified against Home Assistant
 2026.12.1. The existing thermostat and card options are preserved.
 
@@ -731,7 +735,8 @@ firmware installation or a measurement of every rendered pixel.
 
 ## Firmware update progress
 
-The Device tab retains the existing **Check** and **Install** actions.
+The Device tab retains the existing **Check for updates**, **Install** and
+**Details** actions below the installed Thaw version.
 Completed updates appear as history, separate from current installation
 progress. A completed download bar is not kept on screen as an active update.
 Plumage 1.3.2 can display the progress emitted by Thaw 1.4.1's local updater:

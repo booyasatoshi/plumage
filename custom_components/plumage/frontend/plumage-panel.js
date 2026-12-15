@@ -4228,12 +4228,14 @@ class PlumagePanel extends HTMLElement {
       ["notify", "Notifications"],
       ["device", "Device"],
     ];
-    return `<nav class="tabs" role="tablist">${tabs
+    const t = this._current;
+    const removable = t?.entry_id && t.serial && !t.receiver_only && !this._isBeaconManager(t);
+    return `<div class="tabs-row"><nav class="tabs" role="tablist">${tabs
       .map(
         ([k, label]) =>
           `<button role="tab" class="tab ${k === this._tab ? "on" : ""}" aria-selected="${k === this._tab}" data-act="tab" data-tab="${k}">${esc(label)}</button>`,
       )
-      .join("")}</nav>`;
+      .join("")}</nav>${removable ? `<button type="button" class="tab danger remove-thermostat" data-act="remove-thermostat" aria-haspopup="dialog" ${this._hass.user?.is_admin === false || this._removal?.busy ? "disabled" : ""} ${this._hass.user?.is_admin === false ? 'title="An administrator can remove this thermostat"' : ""}>Remove thermostat</button>` : ""}</div>`;
   }
 
   _banner() {
@@ -5316,13 +5318,6 @@ class PlumagePanel extends HTMLElement {
         <button class="btn text" data-act="facecard">Its card</button></div>`
       : "";
     return `<div class="cols glance">
-      <section class="stage" aria-label="${face ? "The face as the Nest shows it" : "The glance as the Nest shows it"}">
-        <span class="muted caps">On the Nest${face ? ` · ${esc(this._name(this._gface))} card, opened` : night ? " · at night" : ""}</span>
-        <div class="bezel ${this._gview.far && !face ? "far" : ""}"><div class="screen ${night && n.dim ? "dim" : ""}" style="--lvl:${n.level / 100}">${this._glanceScreen()}</div></div>
-        ${face ? "" : `<div class="segs" role="group" aria-label="How far away">${seg("gnear", !this._gview.far, "Close up")}${seg("gfar", this._gview.far, "Across the room")}</div>`}
-        <button class="btn ghost" data-act="gtry" ${t.loaded ? "" : "disabled"}><ha-icon icon="mdi:eye-outline"></ha-icon>Try on the Nest</button>
-        <span class="muted small center">Shows this ${face ? "face" : "glance"} on the Nest for 20 seconds, without saving it.</span>
-      </section>
       <section class="card pad glance-editor">
         ${designing}
         ${cardNote}
@@ -5346,6 +5341,13 @@ class PlumagePanel extends HTMLElement {
         ${dateFields}
         ${t.protocol === 11 ? `<p class="now muted">The thermostat firmware is a little older than this panel: the date's words and order and how dim the night is wait for its update.</p>` : ""}
         <p class="muted small">Automations can change the day's layout with the Glance layout entity. Night glance says which one is up.</p>
+      </section>
+      <section class="stage" aria-label="${face ? "The face as the Nest shows it" : "The glance as the Nest shows it"}">
+        <span class="muted caps">On the Nest${face ? ` · ${esc(this._name(this._gface))} card, opened` : night ? " · at night" : ""}</span>
+        <div class="bezel ${this._gview.far && !face ? "far" : ""}"><div class="screen ${night && n.dim ? "dim" : ""}" style="--lvl:${n.level / 100}">${this._glanceScreen()}</div></div>
+        ${face ? "" : `<div class="segs" role="group" aria-label="How far away">${seg("gnear", !this._gview.far, "Close up")}${seg("gfar", this._gview.far, "Across the room")}</div>`}
+        <button class="btn ghost" data-act="gtry" ${t.loaded ? "" : "disabled"}><ha-icon icon="mdi:eye-outline"></ha-icon>Try on the Nest</button>
+        <span class="muted small center">Shows this ${face ? "face" : "glance"} on the Nest for 20 seconds, without saving it.</span>
       </section>
     </div>`;
   }
@@ -5576,7 +5578,7 @@ class PlumagePanel extends HTMLElement {
     const check = own(model.t, "button", "check_update");
     const available = model.canInstall;
     const busy = model.busy || model.pending?.state === "waiting" || model.pending?.in_flight;
-    return `<div class="firmware-update"><div class="kv"><span>Thaw firmware update<span class="sub" data-firmware-summary role="status" aria-live="polite">${esc(model.summary)}</span></span><span class="actions">${check ? `<button class="btn ghost" data-act="check" data-firmware-check ${busy || model.disconnected ? "disabled" : ""}>Check for updates</button>` : ""}${available || busy ? `<button class="btn solid" data-act="install" data-firmware-install ${busy || model.disconnected || !model.canInstall ? "disabled" : ""}>Install</button>` : model.t.update ? `<button class="btn ghost" data-act="more" data-id="${esc(model.t.update)}">Details</button>` : ""}</span></div><div data-firmware-progress>${this._firmwareProgress(model)}</div></div>`;
+    return `<div class="firmware-update"><div class="actions" role="group" aria-label="Thaw firmware actions">${check ? `<button class="btn ghost" data-act="check" data-firmware-check ${busy || model.disconnected ? "disabled" : ""}>Check for updates</button>` : ""}${available || busy ? `<button class="btn solid" data-act="install" data-firmware-install ${busy || model.disconnected || !model.canInstall ? "disabled" : ""}>Install</button>` : model.t.update ? `<button class="btn ghost" data-act="more" data-id="${esc(model.t.update)}">Details</button>` : ""}</div><p class="small muted" data-firmware-summary role="status" aria-live="polite">${esc(model.summary)}</p><div data-firmware-progress>${this._firmwareProgress(model)}</div></div>`;
   }
 
   async _installFirmware() {
@@ -5631,34 +5633,23 @@ class PlumagePanel extends HTMLElement {
     const device = t.device_id ? `/config/devices/device/${t.device_id}` : null;
     return `<div class="cols device-workspace">
       <section class="card pad device-identity">
-        <h2>${esc(this._thermostatName())}</h2>
+        <h2>${device ? `<a href="${esc(device)}" data-act="nav" data-href="${esc(device)}">${esc(this._thermostatName())}</a>` : esc(this._thermostatName())}</h2>
         ${this._nameField("devname")}
         <div class="kv"><span class="muted">Serial</span><span>${esc(t.serial)}</span></div>
         <div class="kv"><span class="muted">IP address</span><span class="mono">${esc(t.ip_address || "Not reported")}</span></div>
         <div class="kv"><span class="muted">MAC address</span><span class="mono">${esc(t.mac_address || "Not reported")}</span></div>
         <div class="kv"><span class="muted">Thaw firmware<span class="sub">Installed on this Nest</span></span><span class="mono">${esc(this._build() || "Not reported")}</span></div>
+        ${updateRow}
         <div class="kv"><span class="muted">Nest software<span class="sub">nlclient</span></span><span>${esc(t.sw_version || "–")}</span></div>
         <div class="kv"><span class="muted">Card protocol</span><span class="${t.protocol != null && t.protocol < t.needs ? "badtext" : ""}">${esc(protocol)}</span></div>
-        <div class="kv"><span class="muted">Plumage<span class="sub">Integration and bundled editor</span></span><span>${esc(t.version || "–")}</span></div>
+        <div class="kv"><span class="muted"><a href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Plumage</a><span class="sub">Integration and bundled editor</span></span><span>${esc(t.version || "–")}</span></div>
         <p class="muted small">Use Plumage for cards, display and notifications. The Home Assistant device page exposes this Nest’s reported sensors and entities for automations and diagnostics.</p>
         ${this._pairedSensors()}
-        ${updateRow}
-        <div class="actions">
-          ${device ? `<a class="btn ghost" href="${device}" data-act="nav" data-href="${device}">Advanced Home Assistant entities</a>` : ""}
-          <a class="btn ghost" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Integration status</a>
-        </div>
         ${this._settingsSection()}
-        <div class="device-removal">
-          <h3>Remove thermostat</h3>
-          <p class="muted small">Remove this Nest, its MQTT device and its associated entities from Home Assistant.</p>
-          <button class="btn ghost" data-act="remove-thermostat" ${this._hass.user?.is_admin === false ? "disabled" : ""}>Remove thermostat…</button>
-          ${this._hass.user?.is_admin === false ? '<p class="muted small">An administrator can remove this thermostat.</p>' : ""}
-        </div>
       </section>
       ${this._hardwareSection()}
       ${this._role()}
       ${this._privacySection()}
-      ${this._beaconShortcut()}
     </div>`;
   }
 
@@ -6708,9 +6699,8 @@ class PlumagePanel extends HTMLElement {
   _pairedSensors() {
     const t = this._current;
     const sensors = t.paired_sensors || [];
-    const body = sensors.length
-      ? sensors.map((sensor) => `<div class="kv"><span>${esc(sensor.name)}<span class="sub mono">${esc(sensor.id)}</span></span><span>${sensor.active ? "In use" : "Paired"}</span></div>`).join("")
-      : `<p class="muted small">${t.paired_sensors_reported ? "No paired Bluetooth temperature sensors." : "Paired Bluetooth sensors have not been reported by this thermostat."}</p>`;
+    if (!sensors.length) return "";
+    const body = sensors.map((sensor) => `<div class="kv"><span>${esc(sensor.name)}<span class="sub mono">${esc(sensor.id)}</span></span><span>${sensor.active ? "In use" : "Paired"}</span></div>`).join("");
     return `<h3>Bluetooth temperature sensors</h3>${body}`;
   }
 
@@ -7980,7 +7970,7 @@ class PlumagePanel extends HTMLElement {
 
 const STYLE = `
 .firmware-history{margin-top:10px}.firmware-history>summary{cursor:pointer;font-size:12px;color:var(--fl-muted)}.firmware-history .firmware-detail{font-size:12px}
-.firmware-update{margin-bottom:14px}.firmware-update>.kv{align-items:flex-start}.firmware-update .actions{flex-wrap:wrap;justify-content:flex-end}.firmware-progress{padding:12px 14px;border:1px solid var(--fl-line,#d7e0e0);border-radius:14px;background:var(--fl-bg,#f5f6f0);font-size:13px;line-height:1.5}.firmware-download-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.firmware-download{display:block;width:100%;height:10px;margin:9px 0;border:0;border-radius:8px;overflow:hidden;accent-color:#14898e;background:#dce7e5}.firmware-download::-webkit-progress-bar{background:#dce7e5;border-radius:8px}.firmware-download::-webkit-progress-value{background:#14898e;border-radius:8px;transition:width .2s linear}.firmware-download::-moz-progress-bar{background:#14898e;border-radius:8px}.firmware-bytes,.firmware-detail,.firmware-contact,.firmware-age{margin:6px 0 0}.firmware-age{font-size:12px}.firmware-contact{font-weight:500;color:#87556c}.firmware-progress.is-error{border-color:#e0b1bd}.firmware-progress.is-error .firmware-detail{color:#a44659}.firmware-phase-note{display:flex;align-items:center;gap:7px;margin-top:8px;color:var(--fl-muted,#697787);font-size:12px}.firmware-phase-pulse{width:6px;height:6px;background:#14898e;border-radius:50%;animation:firmware-pulse 1.6s ease-in-out infinite}@keyframes firmware-pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.firmware-phase-pulse{animation:none}.firmware-download::-webkit-progress-value{transition:none}}
+.device-identity .firmware-update{margin:0 0 14px}.device-identity .firmware-update>.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}.device-identity .firmware-update .btn{flex:1 1 auto;white-space:nowrap}.device-identity .firmware-update>[data-firmware-summary]{margin:8px 0;line-height:1.45;overflow-wrap:anywhere}.firmware-progress{padding:12px 14px;border:1px solid var(--fl-line,#d7e0e0);border-radius:14px;background:var(--fl-bg,#f5f6f0);font-size:13px;line-height:1.5}.firmware-download-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.firmware-download{display:block;width:100%;height:10px;margin:9px 0;border:0;border-radius:8px;overflow:hidden;accent-color:#14898e;background:#dce7e5}.firmware-download::-webkit-progress-bar{background:#dce7e5;border-radius:8px}.firmware-download::-webkit-progress-value{background:#14898e;border-radius:8px;transition:width .2s linear}.firmware-download::-moz-progress-bar{background:#14898e;border-radius:8px}.firmware-bytes,.firmware-detail,.firmware-contact,.firmware-age{margin:6px 0 0}.firmware-age{font-size:12px}.firmware-contact{font-weight:500;color:#87556c}.firmware-progress.is-error{border-color:#e0b1bd}.firmware-progress.is-error .firmware-detail{color:#a44659}.firmware-phase-note{display:flex;align-items:center;gap:7px;margin-top:8px;color:var(--fl-muted,#697787);font-size:12px}.firmware-phase-pulse{width:6px;height:6px;background:#14898e;border-radius:50%;animation:firmware-pulse 1.6s ease-in-out infinite}@keyframes firmware-pulse{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.firmware-phase-pulse{animation:none}.firmware-download::-webkit-progress-value{transition:none}}
 
 :host{display:flex;flex-direction:column;height:100%;background:var(--primary-background-color);color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif);
   --fl-card:var(--card-background-color,#1c1c1c);--fl-line:var(--divider-color,rgba(127,127,127,.25));--fl-muted:var(--secondary-text-color,#9e9e9e);
@@ -8156,7 +8146,7 @@ pre{margin:0;background:var(--code-editor-background-color,rgba(127,127,127,.1))
 .dialog .head{padding:0}
 .dialog ul.role{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45}
 .btn.solid.danger{background:var(--error-color,#db4437)}
-.device-removal{border-top:1px solid var(--fl-line,#d7e0e0);margin-top:22px;padding-top:14px}.removal-dialog p{margin:0;line-height:1.5}.removal-activity{display:flex;gap:8px;align-items:center}.removal-activity .theme-spinner{margin-left:0}@media(prefers-reduced-motion:reduce){.removal-activity .theme-spinner{animation:none}}
+.removal-dialog p{margin:0;line-height:1.5}.removal-activity{display:flex;gap:8px;align-items:center}.removal-activity .theme-spinner{margin-left:0}@media(prefers-reduced-motion:reduce){.removal-activity .theme-spinner{animation:none}}
 .row.off .ico,.row.off .name{opacity:.5}
 .results{overflow:auto;display:flex;flex-direction:column;gap:2px;min-height:120px}
 @font-face{font-family:'Plumage DM Sans';src:url('/plumage_static/fonts/DMSans-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
@@ -8172,6 +8162,7 @@ h2{font-size:16px;letter-spacing:-.2px}
 .toolbar>.muted{font-size:13px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs{padding:10px 24px;gap:5px;background:transparent;border-bottom:0}
 .tab{border:0;border-radius:14px;height:40px;padding:0 16px;font-size:13px;transition:background .18s ease,color .18s ease}
+.tabs-row{display:flex;align-items:center;gap:12px;padding:10px 24px}.tabs-row>.tabs{flex:1;min-width:0;padding:0}.tabs-row>.remove-thermostat{margin-left:auto;background:var(--error-color,#b24151);color:#fff}.tabs-row>.remove-thermostat:hover:not(:disabled){background:#963746;color:#fff}.tabs-row>.remove-thermostat:disabled{opacity:.5;cursor:default}.tabs-row>.remove-thermostat:focus-visible{outline:2px solid var(--error-color,#b24151);outline-offset:3px}
 .tab.on{background:#e3efeb;color:#126e73;border-bottom:0}
 .tab:hover:not(.on){background:#eceee8;color:#1e2c41}
 .deck{gap:24px;padding:14px 24px 32px;align-items:stretch}
@@ -8265,7 +8256,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .display-step{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9px;background:#e3efeb;color:var(--fl-primary);font-size:13px;font-weight:500}
 .display-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}.display-options>.opt{min-width:0;margin:0}
 .display-setting-note{margin:0;padding:14px 28px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.display-setting-note .btn{height:auto}
-.display-workspace .glance{display:grid;grid-template-columns:340px minmax(0,1fr);padding:0;gap:28px;align-items:start}
+.display-workspace .glance{display:grid;grid-template-columns:minmax(0,1fr) 340px;padding:0;gap:28px;align-items:start}
 .display-workspace .glance>.stage{position:sticky;top:88px;min-width:0;width:auto;max-width:none;box-sizing:border-box;padding:22px 12px;gap:18px;order:0}
 .display-workspace .glance>.glance-editor{width:auto;min-width:0;max-width:none;box-sizing:border-box;padding:26px}
 .display-workspace .glance .bezel{width:100%;max-width:300px;height:auto;max-height:none;aspect-ratio:1;box-sizing:border-box}
@@ -8275,7 +8266,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .weather-group{min-width:0;border:0;border-top:1px solid var(--fl-line);padding:18px 0 0;margin:0}.weather-group legend{padding:0 14px 0 0;font-size:15px;font-weight:500}
 .weather-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px;min-width:0}.weather-fields>*,.weather-fields .pick{min-width:0;width:100%;box-sizing:border-box}
 .weather-help{margin:0;max-width:900px;line-height:1.6}.display-power{max-width:780px}.display-power .narrowfield{max-width:260px}
-@media(max-width:1050px){.display-workspace{padding-left:20px;padding-right:20px}.display-setting-row{grid-template-columns:200px minmax(0,1fr);gap:22px;padding:24px}.display-options{grid-template-columns:minmax(0,1fr)}.display-workspace .glance{grid-template-columns:280px minmax(0,1fr);gap:20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1050px){.display-workspace{padding-left:20px;padding-right:20px}.display-setting-row{grid-template-columns:200px minmax(0,1fr);gap:22px;padding:24px}.display-options{grid-template-columns:minmax(0,1fr)}.display-workspace .glance{grid-template-columns:minmax(0,1fr) 280px;gap:20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.display-workspace{padding:6px 16px 80px}.display-sections{margin-bottom:20px;gap:4px;padding:5px}.display-section{flex-basis:calc(50% - 4px);padding:10px 8px;font-size:13px;min-height:40px}.display-pane-head h2{font-size:21px}.display-setting-row{grid-template-columns:minmax(0,1fr);gap:16px;padding:22px}.display-setting-context h3{display:inline;margin-left:8px}.display-setting-context p{margin-top:10px}.display-options{grid-template-columns:repeat(2,minmax(0,1fr))}.display-setting-note{padding:16px 22px}.display-workspace .glance{grid-template-columns:minmax(0,1fr);gap:18px}.display-workspace .glance>.stage{position:static;padding:12px 12px 20px}.display-workspace .glance>.glance-editor{padding:22px}.display-workspace .weather-sources{padding:22px}.weather-fields{gap:18px}}
 @media(max-width:500px){.display-workspace{padding-left:12px;padding-right:12px}.display-options,.weather-fields{grid-template-columns:minmax(0,1fr)}.display-workspace .glance>.glance-editor,.display-workspace .weather-sources{padding:18px}.display-setting-row{padding:20px}.display-workspace .glance .bezel{max-width:280px}.display-workspace .glance .lays{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Keep screen order, its editor and the physical preview in a stable desktop order. */
@@ -8286,7 +8277,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 .cards-workspace>.stage .bezel>.screen{height:auto;aspect-ratio:1}
 .cols.device-workspace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
 .device-workspace>.card{min-width:0;max-width:none;width:100%;box-sizing:border-box}
-.device-workspace>.beacon-workspace{grid-column:1/-1}
+.device-hardware .kv{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.device-hardware .kv>span{min-width:0;overflow-wrap:anywhere;line-height:1.45}.device-hardware .kv>span:last-child{text-align:right}.device-hardware .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.device-identity h2 a{color:inherit;text-underline-offset:3px}.device-identity .kv a{color:var(--fl-primary);text-underline-offset:3px}
 .beacon-manager-workspace>.card{width:100%;min-width:0;box-sizing:border-box}
 .beacon-receiver-list{margin:12px 0 18px}
 .beacon-receiver-row{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(140px,1fr) minmax(100px,.7fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--fl-line);font-size:12px}
@@ -8359,7 +8350,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 @media(max-width:1250px){.deck.cards-workspace{grid-template-columns:minmax(250px,.9fr) minmax(320px,1.1fr)}.cards-workspace>.list{grid-column:1;grid-row:1}.cards-workspace>.detail{grid-column:1;grid-row:2}.cards-workspace>.stage{grid-column:2;grid-row:1 / span 2}}
 @media(max-width:900px){.deck.cards-workspace{grid-template-columns:minmax(0,1fr)}.cards-workspace>.list,.cards-workspace>.detail,.cards-workspace>.stage{grid-column:auto;grid-row:auto}.cards-workspace>.stage{position:static;order:0;width:100%}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.screen.enter .nface,.screen.enter .nicon,.screen.enter .nart{opacity:1;transform:none}}
-@media (max-width:600px){.toolbar{padding:12px 16px;gap:10px;min-height:68px}.toolbar>.muted{display:none}.toolbar .pill{font-size:10px}.tabs{padding:8px 12px}.deck,.cols{padding:10px 12px 24px;gap:18px}.list,.detail{max-width:none;border-radius:20px;padding:16px}.stage{order:-1;width:100%;padding-top:8px}.ring .small{width:140px}.bezel{max-width:78vw;max-height:78vw}.savebar{padding:8px 12px;gap:8px}}
+@media (max-width:600px){.toolbar{padding:12px 16px;gap:10px;min-height:68px}.toolbar>.muted{display:none}.toolbar .pill{font-size:10px}.tabs{padding:8px 12px}.tabs-row{padding:8px 12px;gap:8px}.tabs-row>.remove-thermostat{padding:0 12px}.deck,.cols{padding:10px 12px 24px;gap:18px}.list,.detail{max-width:none;border-radius:20px;padding:16px}.stage{order:-1;width:100%;padding-top:8px}.ring .small{width:140px}.bezel{max-width:78vw;max-height:78vw}.savebar{padding:8px 12px;gap:8px}}
 `;
 
 customElements.define("plumage-panel", PlumagePanel);

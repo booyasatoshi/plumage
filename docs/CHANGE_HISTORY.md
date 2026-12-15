@@ -6,6 +6,19 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Device and Glance layout 1.23.1
+
+Reported hardware values and source/reason evidence wrap within their card.
+The installed firmware version has one aligned update-action row below it.
+The selected Nest heading opens its MQTT device details, and the Plumage label
+opens integration status. The editable name field remains available.
+
+Thermostat removal is a red action at the right of the main tab row, retaining
+its administrator review and explicit confirmation. Empty paired temperature
+sensor sections and the per-Nest beacon shortcut are omitted; shared Bluetooth
+management remains in its own entry. Glance places the editor before the
+preview, side by side on desktop and stacked on narrow screens.
+
 ## Thermostat removal and room assignment 1.23.0
 
 The Device page reviews and removes only the selected Nest's Plumage entry,

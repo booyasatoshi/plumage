@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.23.1
+
+- Wrap reported hardware values and evidence within their Device card.
+- Place firmware actions below the installed Thaw version; link the Nest heading
+  and Plumage label to their existing Home Assistant details.
+- Hide empty Bluetooth temperature-sensor sections and remove the beacon
+  shortcut from thermostat Device pages; shared Bluetooth management remains.
+- Move reviewed thermostat removal to a red action beside the main tabs.
+- Place the Glance editor on the left and its preview on the right, with the
+  editor first on narrow screens.
+
 ## 1.23.0
 
 - Remove a thermostat from its Device page with a review of the affected
