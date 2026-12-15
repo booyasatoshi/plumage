@@ -50,3 +50,22 @@ test("an insecure HA page explains HTTPS without creating a provisioning session
   await f.element._start();
   assert.match(notice[0], /HTTPS/); assert.equal(f.calls.length, 0);
 });
+
+test("reset intent uses the bound session and protects an uncertain request", async () => {
+  const f = fixture();
+  let reject;
+  f.element.hass.callWS = message => {
+    f.calls.push(message);
+    return new Promise((_resolve, fail) => {reject = fail;});
+  };
+  const pending = f.element._message({origin: "https://ha.example.test", source: f.source,
+    data: {type: "thaw-installer:request", id: "reset-1", method: "reset_started",
+      args: {serial: "09AB01AC441805VU", method: "google-usb-file", attemptId: "attempt"}}});
+  assert.equal(f.calls[0].action, "reset_started");
+  assert.equal(f.calls[0].session_id, "bound-session");
+  assert.equal(f.element._active, true);
+  reject(new Error("Connection lost before acknowledgement"));
+  await pending;
+  assert.equal(f.element._active, true);
+  assert.match(f.replies[0].message.error, /Connection lost/);
+});

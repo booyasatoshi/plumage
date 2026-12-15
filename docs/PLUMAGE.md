@@ -46,12 +46,16 @@ standalone wizard. Browser-owned device choosers still need user interaction;
 the wizard detects mode changes, explains the requested connection and reuses
 existing grants automatically.
 
-**Reset to factory settings** is optional and off initially. Selecting it shows
-Nest's native **Settings → Reset → All settings** procedure and its own final
-confirmation. Finish the Nest's Wi-Fi setup before USB installation. The wizard
-records your confirmation of those steps; it does not claim to independently
-prove erasure or to remove a previous owner's cloud account. Factory identity,
-serial and calibration are never erased by a custom file-deletion routine.
+**Reset to factory settings** is optional and off initially. The wizard reads
+the selected Nest drive's Gen3 model and serial, asks you to confirm that Nest,
+then transfers and reads back [Google's supported USB reset file](https://support.google.com/googlehome/answer/9247319?hl=en).
+This option requires File System Access in desktop Chrome or Edge. Browser APIs
+cannot safely eject USB drives: use your computer's Eject/Safely Remove command,
+then confirm that the Nest's initial setup screen appeared. Finish the Nest's
+Wi-Fi setup before installing Thaw. The wizard rechecks the serial during USB
+installation. Reset requests are recorded before writing and are not blindly
+repeated after an uncertain result. File readback and user confirmations do not
+independently prove data erasure or removal from a previous owner's cloud account.
 
 The administrator's setup session supplies the existing MQTT integration's
 connection settings over the authenticated Home Assistant connection. These

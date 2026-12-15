@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.18.0
+
+- Reset a Gen3 Nest using Google's supported USB reset file from the shared Thaw
+  wizard. Verify the selected drive's model/serial and file readback before the
+  required computer safe-eject and native Wi-Fi setup steps.
+- Bind reset intent to the confirmed serial and installation attempt, and stop
+  uncertain requests from being replayed. File transfer and user confirmations
+  are recorded separately from independent erasure verification.
+- Continue through the existing signed installation and fresh-report automatic
+  enrollment, preserving existing Plumage entry IDs and settings.
+
 ## 1.17.0
 
 - Set up a third-generation Nest over USB from Plumage using the shared,

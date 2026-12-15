@@ -3,7 +3,7 @@
 const REQUEST = "thaw-installer:request";
 const RESPONSE = "thaw-installer:response";
 const ACTIONS = Object.freeze({
-  bootstrap: "bootstrap", bind_device: "bind", configuration: "configuration",
+  bootstrap: "bootstrap", bind_device: "bind", reset_started: "reset_started", configuration: "configuration",
   save_receipt: "receipt", new_attempt: "new_attempt", installed: "installed",
   enrollment: "status", cancel: "cancel",
 });
@@ -92,6 +92,7 @@ class PlumageUsbInstall extends HTMLElement {
     if (!validId) return;
     const args = request.args ?? {};
     if (typeof args !== "object" || Array.isArray(args) || JSON.stringify(args).length > 262144) return;
+    if (request.method === "reset_started") this._active = true;
     try {
       const result = await this.hass.callWS({type: "plumage/usb_install", action: ACTIONS[request.method], session_id: this._sessionId, payload: args});
       if (!this.isConnected || event.source !== this._frame?.contentWindow) return;
