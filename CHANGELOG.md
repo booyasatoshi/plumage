@@ -2,6 +2,7 @@
 
 ## 1.23.1
 
+- Keep the Light controls toggle inside its column and wrap its description.
 - Wrap reported hardware values and evidence within their Device card.
 - Place firmware actions below the installed Thaw version; link the Nest heading
   and Plumage label to their existing Home Assistant details.

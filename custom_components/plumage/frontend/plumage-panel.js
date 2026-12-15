@@ -4276,7 +4276,7 @@ class PlumagePanel extends HTMLElement {
         <div class="rows">${rows}</div>
         <button class="add" data-act="add"><ha-icon icon="mdi:plus"></ha-icon>Add a card</button>
         <p class="muted small foot"><ha-icon icon="mdi:cog"></ha-icon>Settings always comes last on the Nest.</p>
-        <div class="group"><h2>Light controls</h2>
+        <div class="group light-controls"><h2>Light controls</h2>
           <div class="kv flat"><span>Dim down to turn off<span class="sub">With a light open, dim to 1%, then keep turning left to switch it off.</span></span>${this._switch("dimoff", this._draft.dim_off, "Dim down to turn off")}</div>
           <p class="muted small">Applies to dimmable light cards on this Nest. Save to apply.</p>
         </div>
@@ -8272,6 +8272,7 @@ input[type=text],input[type=number],input[type=search],input[type=password],inpu
 /* Keep screen order, its editor and the physical preview in a stable desktop order. */
 .deck.cards-workspace{display:grid;grid-template-columns:minmax(230px,.95fr) minmax(280px,1fr) minmax(320px,1fr);align-items:start}
 .cards-workspace>.list,.cards-workspace>.detail{width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.cards-workspace .light-controls .kv{display:grid;grid-template-columns:minmax(0,1fr) 40px;align-items:center}.cards-workspace .light-controls .kv>span{min-width:0;overflow-wrap:anywhere}.cards-workspace .light-controls .sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .cards-workspace>.stage{min-width:0;max-width:none;width:auto;box-sizing:border-box;position:sticky;top:12px;order:0}
 .cards-workspace>.stage .bezel{width:min(100%,340px);height:auto;max-width:100%;max-height:none;aspect-ratio:1;box-sizing:border-box}
 .cards-workspace>.stage .bezel>.screen{height:auto;aspect-ratio:1}

@@ -8,6 +8,7 @@ inherited and are not new inventions of this project.
 
 ## Device and Glance layout 1.23.1
 
+The Light controls description wraps while its toggle stays inside the card.
 Reported hardware values and source/reason evidence wrap within their card.
 The installed firmware version has one aligned update-action row below it.
 The selected Nest heading opens its MQTT device details, and the Plumage label
