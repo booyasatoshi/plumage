@@ -48,6 +48,20 @@ standalone wizard. Browser-owned device choosers still need user interaction;
 the wizard detects mode changes, explains the requested connection and reuses
 existing grants automatically.
 
+For every new setup session, Plumage queries the public Thaw releases on GitHub,
+selects the highest stable firmware version, and requires its Gen3 setup bundle.
+Drafts, prereleases and browser-installer releases are excluded. It verifies the
+bundle's Ed25519 signature with the configured Thaw release key and checks the
+complete file inventory before making it available to the wizard. The release
+must use the supported Gen3 bundle format; missing or incompatible assets and
+lookup or authentication failures stop setup without an older-version fallback.
+
+The selected version, bundle URL and daemon digest are fixed for the session.
+Reopening that session or retrying its USB connection keeps the same firmware;
+starting a new session checks for newer releases. Firmware has a separate
+content-addressed cache, so another session cannot replace its bytes. The shared
+signed wizard and setup template remain separate from the selected firmware.
+
 The wizard opens on **Prepare**, with numbered instructions and pictures:
 
 1. Unplug USB from the Nest display. Hold its centre inward until the screen

@@ -72,6 +72,12 @@ executable is needed. Use a desktop browser with WebHID, WebUSB and Web Serial
 support and open Home Assistant over HTTPS; a certificate issued by a CA trusted
 by that browser works. Connect the USB data cable to that browser's computer.
 
+Each new setup session checks GitHub for the latest stable Thaw release and
+verifies its supported Gen3 bundle, signature and file inventory. The selected
+firmware stays fixed for that session, including reconnects and retries. A new
+session checks again. If the latest release is unavailable, incompatible or
+fails verification, setup stops instead of installing an older bundled version.
+
 The **Prepare** screen shows the initial restart and USB connection order with
 illustrated hold-and-release instructions: unplug USB, hold the display until
 dark, release, press once to restart, wait for the normal Nest screen, then

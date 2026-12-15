@@ -57,6 +57,12 @@ def catalog_fixture():
     return data, catalog, raw, signature, descriptor
 
 
+def firmware_fixture(version="v1.14.0", digest="b" * 64, daemon="c" * 64):
+    return {"version": version, "device": "diamond3", "sha256": digest, "size": 123,
+            "publicKey": base64.b64encode(bytes(range(32))).decode(), "daemonSha256": daemon,
+            "url": f"/plumage_usb_firmware/{digest}/bundle.tgz"}
+
+
 class SignedAssetsTest(unittest.TestCase):
     def test_exact_signed_catalog_and_members_are_required(self):
         data, catalog, raw, signature, descriptor = catalog_fixture()
@@ -75,6 +81,70 @@ class SignedAssetsTest(unittest.TestCase):
         for name in ("../secret", "/secret", "web/../secret", "web//index.html", "web\\index.html"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 usb_install._relative(name)
+
+
+class FirmwareResolutionTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+
+        async def executor(function, *args):
+            return function(*args)
+
+        self.hass = SimpleNamespace(config=SimpleNamespace(path=lambda *parts: str(Path(self.directory.name, *parts))),
+                                    http=SimpleNamespace(async_register_static_paths=AsyncMock()),
+                                    async_add_executor_job=executor)
+        self.manager = usb_install.UsbInstall(self.hass)
+        self.manager.public_key = firmware_fixture()["publicKey"]
+
+    async def test_release_lookup_requests_fresh_public_github_metadata(self):
+        async def chunks(_size):
+            yield b"[]"
+
+        response = SimpleNamespace(raise_for_status=Mock(), content=SimpleNamespace(iter_chunked=chunks))
+        request = AsyncMock()
+        request.__aenter__.return_value = response
+        client = SimpleNamespace(get=Mock(return_value=request))
+        with patch.object(usb_install, "async_get_clientsession", return_value=client):
+            self.assertEqual(await self.manager._download(usb_install.RELEASES_URL, usb_install.MAX_RELEASES), b"[]")
+        headers = client.get.call_args.kwargs["headers"]
+        self.assertEqual(headers, {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+                                  "Cache-Control": "no-cache"})
+
+    async def test_verified_firmware_is_cached_at_its_own_immutable_url(self):
+        data = b"authenticated test firmware"
+        digest = hashlib.sha256(data).hexdigest()
+        selected = {"version": "v1.14.0", "url": "https://github.com/booyasatoshi/thaw/releases/download/v1.14.0/unfr0zen-ota-diamond3-v1.14.0.tgz", "size": len(data)}
+        verified = {**firmware_fixture(digest=digest), "size": len(data)}
+        verified.pop("url")
+        self.manager._download = AsyncMock(side_effect=[b"[]", data])
+        with patch.object(usb_install, "select_latest_stable", return_value=selected) as select, \
+                patch.object(usb_install, "verify_firmware_bundle", return_value=verified) as verify:
+            target = await self.manager.async_firmware()
+        select.assert_called_once_with([])
+        verify.assert_called_once_with(data, "v1.14.0", self.manager.public_key)
+        self.assertEqual(self.manager._download.await_args_list[0].args, (usb_install.RELEASES_URL, usb_install.MAX_RELEASES))
+        self.assertEqual(target["url"], f"/plumage_usb_firmware/{digest}/bundle.tgz")
+        self.assertEqual(Path(self.directory.name, ".storage", "plumage_usb_firmware", digest, "bundle.tgz").read_bytes(), data)
+        self.hass.http.async_register_static_paths.assert_awaited_once()
+        with self.assertRaises(TypeError):
+            target["version"] = "v0.0.0"
+
+    async def test_missing_invalid_or_unauthenticated_latest_release_has_no_fallback(self):
+        data = b"candidate"
+        selected = {"version": "v1.14.0", "url": "https://github.com/booyasatoshi/thaw/releases/download/v1.14.0/unfr0zen-ota-diamond3-v1.14.0.tgz", "size": len(data)}
+        for metadata in (b"not json", b"[]"):
+            with self.subTest(metadata=metadata):
+                self.manager._download = AsyncMock(return_value=metadata)
+                with self.assertRaisesRegex(HomeAssistantError, "latest stable"):
+                    await self.manager.async_firmware()
+        self.manager._download = AsyncMock(side_effect=[b"[]", data])
+        with patch.object(usb_install, "select_latest_stable", return_value=selected), \
+                patch.object(usb_install, "verify_firmware_bundle", side_effect=ValueError("bad signature")), \
+                self.assertRaisesRegex(HomeAssistantError, "did not verify"):
+            await self.manager.async_firmware()
+        self.hass.http.async_register_static_paths.assert_not_awaited()
+        self.assertFalse(Path(self.directory.name, ".storage").exists())
 
 
 class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
@@ -192,6 +262,7 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         self.manager.catalog["capabilities"] = {"factoryReset": True, "factoryResetMethod": "google-usb-file",
                                                   "wifiProvisioning": "native-guided"}
         self.manager.async_prepare = AsyncMock()
+        self.manager.async_firmware = AsyncMock(return_value=firmware_fixture())
         result = await self.manager.bootstrap("owner")
         self.assertEqual(result["capabilities"]["factoryResetMethod"], "google-usb-file")
         self.assertEqual(result["capabilities"]["wifiProvisioningMethod"], "native-guided")
@@ -203,16 +274,76 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
     async def test_wizard_and_payload_urls_change_with_verified_archive(self):
         self.manager.catalog = catalog_fixture()[1]
         self.manager.async_prepare = AsyncMock()
+        self.manager.async_firmware = AsyncMock(return_value=firmware_fixture())
         first = await self.manager.bootstrap("owner")
         digest = self.manager.catalog["archive"]["sha256"]
         self.assertEqual(first["installer_url"], f"/plumage_usb/{digest}/web/index.html")
-        for item in first["manifest"]["files"].values():
+        for name, item in first["manifest"]["files"].items():
+            if name == "bundle":
+                self.assertEqual(item["url"], firmware_fixture()["url"])
+                continue
             self.assertTrue(item["url"].startswith(f"/plumage_usb/{digest}/assets/"))
         self.manager.catalog["archive"]["sha256"] = "f" * 64
         second = await self.manager.bootstrap("owner")
         self.assertNotEqual(first["installer_url"], second["installer_url"])
         for name, item in first["manifest"]["files"].items():
-            self.assertNotEqual(item["url"], second["manifest"]["files"][name]["url"])
+            if name == "bundle":
+                self.assertEqual(item["url"], second["manifest"]["files"][name]["url"])
+            else:
+                self.assertNotEqual(item["url"], second["manifest"]["files"][name]["url"])
+
+    async def test_new_sessions_resolve_latest_while_existing_attempt_keeps_selected_release(self):
+        self.manager.catalog = catalog_fixture()[1]
+        self.manager.async_prepare = AsyncMock()
+        first_target = firmware_fixture()
+        newer_target = firmware_fixture("v1.15.0", "d" * 64, "e" * 64)
+        self.manager.async_firmware = AsyncMock(side_effect=[first_target, newer_target])
+        first = await self.manager.bootstrap("owner")
+        first_session = self.manager.sessions[first["session_id"]]
+        self.assertEqual(first["manifest"]["version"], "v1.14.0")
+        self.assertEqual(first["manifest"]["daemonSha256"], "c" * 64)
+        self.assertEqual(first["manifest"]["firmwareRelease"], first_target)
+        self.assertEqual(first["manifest"]["initramfsEmbeddedBundleSha256"],
+                         self.manager.catalog["preparedManifest"]["files"]["bundle"]["sha256"])
+        self.assertEqual(first["manifest"]["files"]["initramfs"]["url"],
+                         f"{self.manager.static_url}/assets/initramfs")
+        with self.assertRaises(TypeError):
+            first_session.firmware["version"] = "v0.0.0"
+        first_target["version"] = "v0.0.0"
+        first["manifest"]["firmwareRelease"]["version"] = "v0.0.1"
+        second = await self.manager.bootstrap("owner")
+        self.assertEqual(second["manifest"]["version"], "v1.15.0")
+        resumed = await self.manager.bootstrap("owner", first_session.id)
+        self.assertEqual(resumed["manifest"]["version"], "v1.14.0")
+        self.assertEqual(self.manager.async_firmware.await_count, 2)
+        with patch.object(usb_install.mqtt, "async_subscribe", AsyncMock(return_value=Mock())):
+            bound = await self.manager.bind(first_session, SERIAL)
+        self.assertEqual(bound["manifest"]["version"], "v1.14.0")
+        first_session.receipt = {"deviceWritesStarted": False, "error": "connection interrupted"}
+        retry = self.manager.new_attempt(first_session, first_session.attempt_id)
+        self.assertEqual(retry["manifest"]["version"], "v1.14.0")
+        self.manager.mqtt_configuration = AsyncMock(return_value={"url": "tcp://mqtt.example.test:1883"})
+        configured = await self.manager.configuration(first_session, {})
+        self.assertEqual(configured["options"]["version"], "v1.14.0")
+        first_session.receipt = {"flashReadback": {"version": "v1.14.0", "daemonSha256": "c" * 64}}
+        with self.assertRaises(HomeAssistantError):
+            self.manager.installed(first_session, {"serial": SERIAL, "version": "v1.15.0", "daemonSha256": "e" * 64, "bootId": BOOT})
+        self.manager.installed(first_session, {"serial": SERIAL, "version": "v1.14.0", "daemonSha256": "c" * 64, "bootId": BOOT})
+        self.manager.observe(first_session, "update", SimpleNamespace(payload=json.dumps({"installed_version": "v1.15.0"}), retain=False))
+        self.assertFalse(first_session.version_received)
+        self.manager.observe(first_session, "update", SimpleNamespace(payload=json.dumps({"installed_version": "v1.14.0"}), retain=False))
+        self.assertTrue(first_session.version_received)
+
+    async def test_latest_lookup_or_verification_failure_does_not_create_a_session(self):
+        self.manager.catalog = catalog_fixture()[1]
+        self.manager.async_prepare = AsyncMock()
+        before = set(self.manager.sessions)
+        for reason in ("lookup failed", "signature did not verify", "no compatible Gen3 asset"):
+            with self.subTest(reason=reason):
+                self.manager.async_firmware = AsyncMock(side_effect=HomeAssistantError(reason))
+                with self.assertRaisesRegex(HomeAssistantError, reason):
+                    await self.manager.bootstrap("owner")
+                self.assertEqual(set(self.manager.sessions), before)
 
     async def test_reset_started_is_bound_to_serial_attempt_and_supported_method(self):
         args = self.google_reset()
