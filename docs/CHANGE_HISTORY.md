@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Install-only USB setup 1.21.0
+
+USB setup uses shared Thaw wizard web1.4.0 to install or reflash the latest
+stable signed firmware and automatically enroll after installed-file verification
+and fresh matching network reports. Factory-reset controls, storage access,
+reset assets and reset session operations are removed. Existing Nest settings
+and serial-based Plumage entries remain in place.
+
 ## Latest signed USB firmware 1.20.0
 
 New USB setup sessions check GitHub for the latest stable firmware and verify
