@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.0
+
+- Remove factory reset, storage selection and eject steps from USB setup.
+- Focus the shared wizard on installing or reflashing the latest signed Thaw
+  release, verifying it, and automatically joining the Nest to Plumage.
+- Preserve saved Nest settings and existing Plumage entry IDs and options.
+
 ## 1.20.0
 
 - Check GitHub for the latest stable Thaw firmware when a new USB setup session

@@ -148,9 +148,6 @@ class Session:
     attempt_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     serial: str | None = None
     firmware: Mapping[str, Any] | None = None
-    factory_reset: bool = False
-    reset_started: bool = False
-    reset_evidence: dict[str, Any] | None = None
     receipt: dict[str, Any] | None = None
     install_submitted: float | None = None
     boot_id: str | None = None
@@ -295,6 +292,10 @@ class UsbInstall:
         manifest = copy.deepcopy(self.catalog["preparedManifest"])
         manifest.update(expectedSerial=session.serial, attemptId=session.attempt_id, hosted=True,
                         requiresApplicationStart=True, preserveRootHashBeforeApply=True)
+        manifest["files"].pop("factoryReset", None)
+        capabilities = manifest.get("capabilities", {})
+        manifest["capabilities"] = {key: value for key, value in capabilities.items()
+                                    if key not in ("factoryReset", "factoryResetMethod")}
         for item in manifest["files"].values():
             item["url"] = f"{self.static_url}/{quote(item['path'], safe='/')}"
         if session.firmware is not None:
@@ -316,16 +317,6 @@ class UsbInstall:
         """Give HTML, relative modules and payloads one release-specific address."""
         assert self.catalog is not None
         return f"{STATIC_URL}/{self.catalog['archive']['sha256']}"
-
-    def reset_method(self) -> str | None:
-        """Keep a guided reset distinct from the Google USB request-file flow."""
-        capabilities = self.catalog.get("capabilities", {})
-        if not capabilities.get("factoryReset"):
-            return None
-        method = capabilities.get("factoryResetMethod")
-        if method not in ("native-guided", "google-usb-file"):
-            raise HomeAssistantError("This signed Thaw installer uses an unsupported factory-reset method")
-        return method
 
     def view(self, session: Session) -> dict[str, Any]:
         if session.entry_id:
@@ -361,7 +352,6 @@ class UsbInstall:
             session = Session(owner, firmware=firmware)
             self.sessions[session.id] = session
         assert self.catalog is not None
-        reset_method = self.reset_method()
         capabilities = self.catalog.get("capabilities", {})
         wifi_method = capabilities.get("wifiProvisioningMethod")
         if wifi_method is None and capabilities.get("wifiProvisioning") == "native-guided":
@@ -370,9 +360,7 @@ class UsbInstall:
             raise HomeAssistantError("This signed Thaw installer uses an unsupported Wi-Fi setup method")
         return {"session_id": session.id, "manifest": self.manifest(session), "receipt": session.receipt,
                 "installer_url": f"{self.static_url}/web/index.html",
-                "capabilities": {"factoryReset": reset_method is not None,
-                                 "factoryResetMethod": reset_method,
-                                 "wifiProvisioning": bool(capabilities.get("wifiProvisioning")),
+                "capabilities": {"wifiProvisioning": bool(capabilities.get("wifiProvisioning")),
                                  "wifiProvisioningMethod": wifi_method,
                                  "secureContextRequired": True}, "enrollment": self.view(session)}
 
@@ -392,65 +380,18 @@ class UsbInstall:
                 session.unsubscribe.append(remove)
         return {"manifest": self.manifest(session)}
 
-    def reset_started(self, session: Session, data: dict[str, Any]) -> dict[str, Any]:
-        """Record persistent-write intent before the browser copies Google's file."""
-        if (session.serial is None or data.get("serial") != session.serial
-                or data.get("attemptId") != session.attempt_id):
-            raise HomeAssistantError("Identify this Nest and installation attempt before starting its reset")
-        if self.reset_method() != "google-usb-file" or data.get("method") != "google-usb-file":
-            raise HomeAssistantError("This signed Thaw installer does not support the Google USB reset file")
-        if session.reset_started or session.install_submitted is not None or (session.receipt or {}).get("deviceWritesStarted"):
-            raise HomeAssistantError("A reset or installation write was already started; do not repeat an uncertain operation")
-        session.reset_started = True
-        self.receipt(session, {**(session.receipt or {}), "expectedSerial": session.serial,
-                               "attemptId": session.attempt_id, "deviceWritesStarted": True})
-        return {"resetStarted": True, "serial": session.serial, "attemptId": session.attempt_id,
-                "method": "google-usb-file", "resetDataErasureVerified": False}
-
     async def configuration(self, session: Session, data: dict[str, Any]) -> dict[str, Any]:
         if session.serial is None:
             raise HomeAssistantError("Connect and identify the Nest before preparing its setup")
-        factory_reset = data.get("factoryReset", False)
-        if type(factory_reset) is not bool:
-            raise HomeAssistantError("Confirm the optional factory reset before continuing")
-        if session.reset_started and not factory_reset:
-            raise HomeAssistantError("Complete the reset already started for this Nest before continuing")
-        if factory_reset:
-            method = self.reset_method()
-            if method is None:
-                raise HomeAssistantError("This signed Thaw installer does not support a factory reset")
-            if method == "native-guided":
-                if data.get("factoryResetConfirmed") is not True:
-                    raise HomeAssistantError("Confirm the optional factory reset before continuing")
-            else:
-                evidence = data.get("resetEvidence")
-                confirmed = ("safeEjectUserConfirmed", "initialSetupUserConfirmed", "networkUserConfirmed")
-                observed = ("restartObserved", "sameSerialConfirmed", "networkSetupDeferred")
-                if (not session.reset_started or not isinstance(evidence, dict)
-                        or evidence.get("method") != method or evidence.get("serial") != session.serial
-                        or evidence.get("requestFileVerified") is not True
-                        or evidence.get("resetDataErasureVerified") is not False):
-                    raise HomeAssistantError("Complete the Google USB reset-file verification and restart before continuing")
-                restart_observed = (all(evidence.get(key) is True for key in observed)
-                                    and evidence.get("restartIdentitySource") in ("usb-descriptor", "usb-storage"))
-                if restart_observed:
-                    details = {**{key: True for key in observed},
-                               "restartIdentitySource": evidence["restartIdentitySource"]}
-                elif all(evidence.get(key) is True for key in confirmed):
-                    details = {key: True for key in confirmed}
-                else:
-                    raise HomeAssistantError("Complete the Google USB reset restart observation or native setup confirmations before continuing")
-                session.reset_evidence = {"method": method, "serial": session.serial,
-                                          "requestFileVerified": True, **details, "resetDataErasureVerified": False}
-                self.receipt(session, session.receipt)
-        session.factory_reset = factory_reset
+        if any(key in data for key in ("factoryReset", "factoryResetConfirmed", "resetEvidence")):
+            raise HomeAssistantError("This installer only installs Thaw; reopen USB setup to continue")
         mqtt_settings = await self.mqtt_configuration(data.get("mqttHost"))
         options = {"version": self.firmware_version(session), "ntp_server": None, "backplate_sim": False,
                    "block_cloud": False, "mqtt": mqtt_settings, "panel": True, "ble_beacons": False,
                    "matter": None, "thread": False, "zigbee": False, "wwn_boiler": False, "doom": False,
                    "external_temperature": False, "dark_theme": False, "ssh": False, "ssh_public_key": None,
                    "ssh_key_only": False, "usb_shell": False, "unsigned_updates": False, "device_name": None, "pki": None}
-        return {"options": options, "factoryReset": factory_reset}
+        return {"options": options}
 
     async def mqtt_configuration(self, requested_host: Any = None) -> dict[str, Any]:
         entries = self.hass.config_entries.async_entries("mqtt")
@@ -500,20 +441,14 @@ class UsbInstall:
                    "version", "sourceRevision", "attemptId", "signedRelease", "trialConfiguration", "recoveryTransferStarted",
                    "recoveryLoad", "recoveryConnectionStarted", "stockSlot", "environmentSerial", "ramBootStarted", "ramBoot",
                    "rootCredentialsPreserved", "applyResult", "flashReadback", "applicationReturn", "runtimeLimitation", "preparedInitramfs",
-                   "error", "newRunReset", "bootId", "factoryReset"}
+                   "error", "newRunReset", "bootId"}
         saved = {key: copy.deepcopy(value) for key, value in receipt.items() if key in allowed}
-        if session.reset_started:
-            saved["deviceWritesStarted"] = True
-            saved["resetStarted"] = {"method": "google-usb-file", "serial": session.serial,
-                                     "attemptId": session.attempt_id}
-            if session.reset_evidence is not None:
-                saved["resetEvidence"] = copy.deepcopy(session.reset_evidence)
         if len(json.dumps(saved)) > MAX_RECEIPT:
             raise HomeAssistantError("The installation receipt is invalid")
         session.receipt = saved
 
     def new_attempt(self, session: Session, previous_id: str) -> dict[str, Any]:
-        if session.reset_started or previous_id != session.attempt_id or not session.receipt or session.receipt.get("deviceWritesStarted") is not False or not session.receipt.get("error"):
+        if previous_id != session.attempt_id or not session.receipt or session.receipt.get("deviceWritesStarted") is not False or not session.receipt.get("error"):
             raise HomeAssistantError("Start over is available only for a stopped attempt before firmware writes")
         session.attempt_id = uuid.uuid4().hex
         session.receipt = None
@@ -526,8 +461,6 @@ class UsbInstall:
     def installed(self, session: Session, data: dict[str, Any]) -> dict[str, Any]:
         if session.serial is None:
             raise HomeAssistantError("Identify the Nest before verifying its installed release")
-        if session.reset_started and session.reset_evidence is None:
-            raise HomeAssistantError("Complete the reset and native setup confirmations before verifying installation")
         expected = session.firmware if session.firmware is not None else self.catalog["preparedManifest"]
         daemon = expected.get("daemonSha256") or expected.get("installedDaemonSha256")
         if not isinstance(daemon, str) or not DIGEST.fullmatch(daemon):
@@ -608,7 +541,7 @@ def async_setup(hass: HomeAssistant) -> None:
 
 @websocket_api.websocket_command({
     vol.Required("type"): "plumage/usb_install",
-    vol.Required("action"): vol.In(["bootstrap", "create", "bind", "reset_started", "configuration", "receipt", "new_attempt", "installed", "status", "cancel"]),
+    vol.Required("action"): vol.In(["bootstrap", "create", "bind", "configuration", "receipt", "new_attempt", "installed", "status", "cancel"]),
     vol.Optional("session_id"): vol.Match(r"^[0-9a-f]{32}$"),
     vol.Optional("payload", default={}): dict,
 })
@@ -624,8 +557,6 @@ async def ws_usb_install(hass, connection, msg):
             session = manager.session(msg.get("session_id", ""), connection.user.id)
             if action == "bind":
                 result = await manager.bind(session, data.get("serial", ""))
-            elif action == "reset_started":
-                result = manager.reset_started(session, data)
             elif action == "configuration":
                 result = await manager.configuration(session, data)
             elif action == "receipt":

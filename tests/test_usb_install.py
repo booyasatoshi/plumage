@@ -238,38 +238,40 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError):
             self.manager.session(self.session.id, "owner")
 
-    async def test_factory_reset_requires_explicit_confirmation(self):
-        self.manager.catalog["capabilities"] = {"factoryReset": True, "factoryResetMethod": "native-guided"}
-        with self.assertRaisesRegex(HomeAssistantError, "Confirm"):
-            await self.manager.configuration(self.session, {"factoryReset": True})
+    async def test_removed_reset_requests_are_rejected_before_configuration(self):
+        self.manager.mqtt_configuration = AsyncMock()
+        for data in ({"factoryReset": True}, {"factoryReset": False},
+                     {"factoryResetConfirmed": True}, {"resetEvidence": {"restartObserved": True}}):
+            with self.subTest(data=data), self.assertRaisesRegex(HomeAssistantError, "only installs Thaw"):
+                await self.manager.configuration(self.session, data)
+        self.manager.mqtt_configuration.assert_not_awaited()
 
-    def google_reset(self):
-        self.manager.catalog["capabilities"] = {"factoryReset": True, "factoryResetMethod": "google-usb-file"}
-        return {"serial": SERIAL, "attemptId": self.session.attempt_id, "method": "google-usb-file"}
-
-    def reset_evidence(self):
-        return {"method": "google-usb-file", "serial": SERIAL, "requestFileVerified": True,
-                "safeEjectUserConfirmed": True, "initialSetupUserConfirmed": True,
-                "networkUserConfirmed": True, "resetDataErasureVerified": False}
-
-    def observed_reset_evidence(self, source="usb-descriptor"):
-        return {"method": "google-usb-file", "serial": SERIAL, "requestFileVerified": True,
-                "restartObserved": True, "sameSerialConfirmed": True, "restartIdentitySource": source,
-                "networkSetupDeferred": True, "resetDataErasureVerified": False}
-
-    async def test_bootstrap_preserves_reset_and_wifi_methods(self):
+    async def test_bootstrap_excludes_legacy_reset_capabilities_and_assets(self):
         self.manager.catalog = catalog_fixture()[1]
-        self.manager.catalog["capabilities"] = {"factoryReset": True, "factoryResetMethod": "google-usb-file",
-                                                  "wifiProvisioning": "native-guided"}
+        capabilities = {"factoryReset": True, "factoryResetMethod": "google-usb-file",
+                        "wifiProvisioning": "native-guided"}
+        self.manager.catalog["capabilities"] = capabilities
+        self.manager.catalog["preparedManifest"]["capabilities"] = capabilities
+        self.manager.catalog["preparedManifest"]["files"]["factoryReset"] = {
+            "path": "assets/ResetToDefaults.dropbox", "size": 312, "sha256": "f" * 64}
         self.manager.async_prepare = AsyncMock()
         self.manager.async_firmware = AsyncMock(return_value=firmware_fixture())
         result = await self.manager.bootstrap("owner")
-        self.assertEqual(result["capabilities"]["factoryResetMethod"], "google-usb-file")
         self.assertEqual(result["capabilities"]["wifiProvisioningMethod"], "native-guided")
-        self.assertTrue(result["capabilities"]["factoryReset"])
-        self.manager.catalog["capabilities"]["factoryResetMethod"] = "unknown-reset"
-        with self.assertRaisesRegex(HomeAssistantError, "unsupported"):
-            await self.manager.bootstrap("owner")
+        for key in ("factoryReset", "factoryResetMethod"):
+            self.assertNotIn(key, result["capabilities"])
+            self.assertNotIn(key, result["manifest"]["capabilities"])
+        self.assertNotIn("factoryReset", result["manifest"]["files"])
+        self.assertTrue(capabilities["factoryReset"], "Signed catalog metadata must remain unchanged")
+
+    async def test_removed_reset_receipts_cannot_persist_reset_state(self):
+        self.manager.receipt(self.session, {
+            "expectedSerial": SERIAL, "attemptId": self.session.attempt_id,
+            "deviceWritesStarted": False, "factoryReset": {"requested": True},
+            "resetStarted": {"method": "google-usb-file"}, "resetEvidence": {"restartObserved": True},
+        })
+        for key in ("factoryReset", "resetStarted", "resetEvidence"):
+            self.assertNotIn(key, self.session.receipt)
 
     async def test_wizard_and_payload_urls_change_with_verified_archive(self):
         self.manager.catalog = catalog_fixture()[1]
@@ -344,125 +346,6 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(HomeAssistantError, reason):
                     await self.manager.bootstrap("owner")
                 self.assertEqual(set(self.manager.sessions), before)
-
-    async def test_reset_started_is_bound_to_serial_attempt_and_supported_method(self):
-        args = self.google_reset()
-        for changed in ({"serial": "OTHER-SPARE"}, {"attemptId": "another-attempt"}, {"method": "native-guided"}):
-            with self.subTest(changed=changed), self.assertRaises(HomeAssistantError):
-                self.manager.reset_started(self.session, {**args, **changed})
-            self.assertFalse(self.session.reset_started)
-        self.session.serial = None
-        with self.assertRaises(HomeAssistantError):
-            self.manager.reset_started(self.session, args)
-        self.session.serial = SERIAL
-        self.manager.catalog["capabilities"]["factoryResetMethod"] = "native-guided"
-        with self.assertRaises(HomeAssistantError):
-            self.manager.reset_started(self.session, args)
-
-    async def test_reset_marker_survives_receipts_and_blocks_uncertain_retry(self):
-        args = self.google_reset()
-        result = self.manager.reset_started(self.session, args)
-        self.assertTrue(result["resetStarted"])
-        self.assertFalse(result["resetDataErasureVerified"])
-        self.manager.receipt(self.session, {"expectedSerial": SERIAL, "attemptId": self.session.attempt_id,
-                                          "deviceWritesStarted": False, "error": "copy interrupted"})
-        self.assertTrue(self.session.receipt["deviceWritesStarted"])
-        self.assertEqual(self.session.receipt["resetStarted"]["attemptId"], self.session.attempt_id)
-        with self.assertRaisesRegex(HomeAssistantError, "already started"):
-            self.manager.reset_started(self.session, args)
-        with self.assertRaises(HomeAssistantError):
-            self.manager.new_attempt(self.session, self.session.attempt_id)
-        with self.assertRaisesRegex(HomeAssistantError, "reset and native setup"):
-            self.submitted()
-
-    async def test_google_reset_confirmation_requires_started_marker_and_truthful_evidence(self):
-        args = self.google_reset()
-        self.manager.mqtt_configuration = AsyncMock(return_value={"url": "tcp://mqtt.example.test:1883"})
-        data = {"factoryReset": True, "factoryResetConfirmed": True, "resetEvidence": self.reset_evidence()}
-        with self.assertRaisesRegex(HomeAssistantError, "Google USB"):
-            await self.manager.configuration(self.session, data)
-        self.manager.reset_started(self.session, args)
-        for changed in ({"resetEvidence": None}, {"resetEvidence": {**self.reset_evidence(), "serial": "OTHER-SPARE"}},
-                        {"resetEvidence": {**self.reset_evidence(), "requestFileVerified": False}},
-                        {"resetEvidence": {**self.reset_evidence(), "safeEjectUserConfirmed": False}},
-                        {"resetEvidence": {**self.reset_evidence(), "initialSetupUserConfirmed": False}},
-                        {"resetEvidence": {**self.reset_evidence(), "networkUserConfirmed": False}},
-                        {"resetEvidence": {**self.reset_evidence(), "resetDataErasureVerified": True}}):
-            with self.subTest(changed=changed), self.assertRaisesRegex(HomeAssistantError, "Google USB"):
-                await self.manager.configuration(self.session, {**data, **changed})
-        with self.assertRaisesRegex(HomeAssistantError, "reset already started"):
-            await self.manager.configuration(self.session, {"factoryReset": False})
-        self.manager.mqtt_configuration.assert_not_awaited()
-        result = await self.manager.configuration(self.session, data)
-        self.assertTrue(result["factoryReset"])
-        self.assertEqual(self.session.receipt["resetEvidence"], self.reset_evidence())
-        self.assertFalse(self.session.receipt["resetEvidence"]["resetDataErasureVerified"])
-        self.manager.receipt(self.session, {"expectedSerial": SERIAL, "attemptId": self.session.attempt_id,
-                                          "deviceWritesStarted": True,
-                                          "flashReadback": {"version": "v1.13.0", "daemonSha256": DAEMON}})
-        self.assertEqual(self.session.receipt["resetEvidence"], self.reset_evidence())
-        self.submitted()
-        for suffix, value in (("privacy", {"boot_id": BOOT}), ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
-            self.report(suffix, value)
-        await asyncio.gather(*self.tasks)
-        self.flow.assert_awaited_once()
-
-    async def test_legacy_native_guided_catalog_remains_compatible(self):
-        self.manager.catalog["capabilities"] = {"factoryReset": True, "factoryResetMethod": "native-guided"}
-        self.manager.mqtt_configuration = AsyncMock(return_value={"url": "tcp://mqtt.example.test:1883"})
-        result = await self.manager.configuration(self.session, {"factoryReset": True, "factoryResetConfirmed": True})
-        self.assertTrue(result["factoryReset"])
-        self.assertFalse(self.session.reset_started)
-        self.assertIsNone(self.session.reset_evidence)
-
-    async def test_google_reset_observed_return_preserves_evidence_without_user_confirmations(self):
-        args = self.google_reset()
-        self.manager.reset_started(self.session, args)
-        self.manager.mqtt_configuration = AsyncMock(return_value={"url": "tcp://mqtt.example.test:1883"})
-        for source in ("usb-descriptor", "usb-storage"):
-            with self.subTest(source=source):
-                evidence = self.observed_reset_evidence(source)
-                result = await self.manager.configuration(self.session, {"factoryReset": True, "resetEvidence": evidence})
-                self.assertTrue(result["factoryReset"])
-                self.assertEqual(self.session.reset_evidence, evidence)
-                self.assertEqual(self.session.receipt["resetEvidence"], evidence)
-                for key in ("safeEjectUserConfirmed", "initialSetupUserConfirmed", "networkUserConfirmed"):
-                    self.assertNotIn(key, self.session.reset_evidence)
-                self.flow.assert_not_awaited()
-
-        self.manager.receipt(self.session, {"expectedSerial": SERIAL, "attemptId": self.session.attempt_id,
-                                          "deviceWritesStarted": True,
-                                          "flashReadback": {"version": "v1.13.0", "daemonSha256": DAEMON}})
-        self.assertEqual(self.session.receipt["resetEvidence"], self.observed_reset_evidence("usb-storage"))
-        self.submitted()
-        for suffix, value in (("privacy", {"boot_id": BOOT}), ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
-            self.report(suffix, value, retained=True)
-        self.flow.assert_not_awaited()
-        for suffix, value in (("privacy", {"boot_id": BOOT}), ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
-            self.report(suffix, value)
-        await asyncio.gather(*self.tasks)
-        self.flow.assert_awaited_once()
-
-    async def test_google_reset_observed_return_rejects_missing_or_mismatched_evidence(self):
-        args = self.google_reset()
-        self.manager.mqtt_configuration = AsyncMock(return_value={"url": "tcp://mqtt.example.test:1883"})
-        evidence = self.observed_reset_evidence()
-        data = {"factoryReset": True, "resetEvidence": evidence}
-        with self.assertRaisesRegex(HomeAssistantError, "Google USB"):
-            await self.manager.configuration(self.session, data)
-        self.manager.reset_started(self.session, args)
-        without_restart = {key: value for key, value in evidence.items() if key != "restartObserved"}
-        invalid = [without_restart, *({**evidence, **changed} for changed in (
-            {"method": "native-guided"}, {"serial": "OTHER-SPARE"}, {"requestFileVerified": False},
-            {"restartObserved": False}, {"sameSerialConfirmed": False}, {"networkSetupDeferred": False},
-            {"restartIdentitySource": "unknown"}, {"restartIdentitySource": ["usb-descriptor"]},
-            {"resetDataErasureVerified": True},
-        ))]
-        for invalid_evidence in invalid:
-            with self.subTest(evidence=invalid_evidence), self.assertRaisesRegex(HomeAssistantError, "Google USB"):
-                await self.manager.configuration(self.session, {**data, "resetEvidence": invalid_evidence})
-            self.assertIsNone(self.session.reset_evidence)
-        self.manager.mqtt_configuration.assert_not_awaited()
 
     async def test_prebind_receipt_can_record_ram_progress_but_not_firmware_writes(self):
         self.session.serial = None

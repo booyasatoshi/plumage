@@ -84,20 +84,11 @@ dark, release, press once to restart, wait for the normal Nest screen, then
 connect USB to this computer. Follow the wizard's prompts and select **Start
 setup** when ready. Prepare stays active until you start setup.
 
-The optional reset choice sends and reads back Google's supported USB reset file
-after you grant access to the Nest drive and confirm its model and serial.
-Use a browser with the required drive access for this option. Safely eject the
-drive using your computer when prompted; browsers cannot safely eject drives
-themselves. After **Reset and install Thaw**, the wizard shows restart progress,
-detects the same Nest disconnecting and returning, then continues installation
-automatically. There is no manual **Nest has restarted** confirmation. Complete
-native Wi-Fi setup after firmware installation if needed. Observing the restart
-does not independently verify data erasure.
-If reset is unavailable in the current browser, the wizard explains how to open
-it in a supported browser. Leave reset unchecked to retain the current Nest
-setup. The wizard provides the current MQTT configuration, installs the signed
-Thaw release, and waits for a fresh matching report before adding the Nest to
-Plumage. Existing Plumage entries retain their identity and settings.
+The wizard installs or reflashes the latest signed Thaw release and preserves
+saved Nest settings. Connect the Nest to Wi-Fi that can reach Home Assistant.
+Plumage provides the current MQTT configuration and waits for verified installed
+files and a fresh matching device report before adding the Nest automatically.
+Existing Plumage entries retain their identity and settings.
 See [USB setup](docs/PLUMAGE.md#usb-setup) for details.
 
 ## Cards, controls and information

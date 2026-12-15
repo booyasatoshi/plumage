@@ -69,7 +69,8 @@ The wizard opens on **Prepare**, with numbered instructions and pictures:
    the normal Nest screen.
 2. Connect the display with a USB data cable to the computer running this
    browser, rather than the Home Assistant server.
-3. Choose the optional reset if needed, then select **Start setup**. Prepare
+3. Connect the Nest to Wi-Fi that can reach Home Assistant, then select
+   **Start setup**. Prepare
    remains active until this action; loading the installer files alone does not
    complete preparation.
 
@@ -78,30 +79,9 @@ prominently when that action is needed. The initial restart above is separate
 from entering USB setup later with the cable connected; wait for that prompt.
 The wizard explains each browser connection prompt as setup proceeds.
 
-**Reset to factory settings** is optional and off initially. The wizard reads
-the selected Nest drive's Gen3 model and serial, asks you to confirm that Nest,
-then transfers and reads back [Google's supported USB reset file](https://support.google.com/googlehome/answer/9247319?hl=en).
-This option requires drive access supported by desktop Chrome or Edge. If the
-current browser cannot provide that access, the reset option is unavailable and
-the wizard explains which browser to use. Installation without reset remains
-available. Browser APIs cannot safely eject USB drives: use your computer's
-Eject/Safely Remove command when prompted.
-
-After you confirm **Reset and install Thaw**, a spinner shows that the wizard is
-waiting for the Nest to restart. It observes the same serial disappearing and
-returning through a granted USB connection or the previously selected Nest
-drive, then continues the authorized installation automatically. This path does
-not ask you to select **Nest has restarted** or mark native setup complete.
-Complete the Nest's native Wi-Fi setup after firmware installation if needed;
-automatic enrollment waits for its real network reports.
-
-The wizard rechecks the serial during USB installation. Reset requests are
-recorded before writing and are not blindly repeated after an uncertain result.
-Observed restart evidence is recorded separately from the previous manual
-safe-eject, initial-setup and Wi-Fi confirmations, which remain supported for
-older installers. File readback, restart observation and user confirmations do
-not independently prove data erasure or removal from a previous owner's cloud
-account.
+The wizard installs or reflashes Thaw while preserving saved Nest settings.
+It checks the serial during USB installation and verifies the installed release
+and daemon before waiting for the Nest's network return.
 
 The administrator's setup session supplies the existing MQTT integration's
 connection settings over the authenticated Home Assistant connection. These
