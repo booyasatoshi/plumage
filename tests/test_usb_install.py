@@ -1,6 +1,7 @@
 """USB enrollment identity/freshness and authenticated public-asset checks."""
 import asyncio
 import base64
+from collections import defaultdict
 import hashlib
 import io
 import importlib.util
@@ -8,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 from types import ModuleType, SimpleNamespace
 import unittest
@@ -15,6 +17,8 @@ from unittest.mock import AsyncMock, Mock, patch
 import zipfile
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HassJobType, HomeAssistant
+from homeassistant.components.mqtt.client import DATA_MQTT, MQTT
 from nacl.signing import SigningKey
 
 def load_installer():
@@ -203,6 +207,68 @@ class EnrollmentTest(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*self.tasks)
         self.flow.assert_awaited_once_with("plumage", context={"source": "usb"}, data={"session_id": self.session.id})
         self.assertEqual(self.manager.view(self.session)["entry_id"], "new-plumage-entry")
+
+    async def test_mqtt_delivers_enrollment_callbacks_on_home_assistant_loop(self):
+        """Use HA's subscription classification and dispatch, not direct observe calls."""
+        with tempfile.TemporaryDirectory() as directory:
+            hass = HomeAssistant(directory)
+            flow_calls = []
+
+            async def enroll(*args, **kwargs):
+                flow_calls.append((args, kwargs))
+                self.assertIs(asyncio.get_running_loop(), hass.loop)
+                self.assertEqual(threading.get_ident(), hass.loop_thread_id)
+                return {"type": "create_entry", "result": SimpleNamespace(entry_id="loop-entry")}
+
+            hass.config_entries = SimpleNamespace(async_entries=lambda _domain: [],
+                async_has_entries=lambda *_args, **_kwargs: True,
+                flow=SimpleNamespace(async_init=enroll))
+            # No broker or network is involved. Retain the real HA MQTT
+            # subscription classification and message-dispatch methods.
+            client = MQTT.__new__(MQTT)
+            client.hass = hass
+            client.connected = False
+            client._simple_subscriptions = defaultdict(set)
+            client._wildcard_subscriptions = {}
+            client._retained_topics = defaultdict(set)
+            client._mqtt_data = SimpleNamespace(client=client, subscriptions_to_restore=set(),
+                state_write_requests=SimpleNamespace(process_write_state_requests=Mock()))
+            hass.data[DATA_MQTT] = client._mqtt_data
+            manager = usb_install.UsbInstall(hass)
+            manager.catalog = self.manager.catalog
+            manager.async_save_checkpoints = AsyncMock()
+            session = usb_install.Session("owner", serial=SERIAL)
+            session.receipt = self.session.receipt
+            manager.sessions[session.id] = session
+            await manager._subscribe(session)
+            await manager.installed(session, {"serial": SERIAL, "version": "v1.13.0",
+                "daemonSha256": DAEMON, "bootId": BOOT})
+            for suffix, payload in (("privacy", {"boot_id": BOOT}),
+                    ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
+                topic = f"nestlocal/{SERIAL}/{suffix}"
+                subscription, = client._simple_subscriptions[topic]
+                self.assertIs(subscription.job.job_type, HassJobType.Callback)
+                client._async_mqtt_on_message(None, None, SimpleNamespace(topic=topic,
+                    payload=json.dumps(payload).encode(), qos=1, retain=False, timestamp=time.time()))
+            await session.enrollment_task
+            self.assertEqual(manager.view(session)["entryId"], "loop-entry")
+            self.assertEqual(flow_calls, [(("plumage",),
+                {"context": {"source": "usb"}, "data": {"session_id": session.id}})])
+            session.stop()
+            hass.import_executor.shutdown()
+
+    async def test_unexpected_enrollment_failure_reports_error_without_private_details(self):
+        self.flow.side_effect = RuntimeError("private connection details")
+        await self.submitted()
+        with self.assertLogs(usb_install._LOGGER, level="WARNING") as logs:
+            for suffix, payload in (("privacy", {"boot_id": BOOT}),
+                    ("update", {"installed_version": "v1.13.0"}), ("state", STATE)):
+                self.report(suffix, payload)
+            await asyncio.gather(*self.tasks)
+        status = self.manager.view(self.session)
+        self.assertEqual(status["status"], "error")
+        self.assertNotIn("private connection details", json.dumps(status))
+        self.assertNotIn("private connection details", " ".join(logs.output))
 
     async def test_existing_entry_is_reused_without_changing_settings(self):
         self.entries.append(SimpleNamespace(unique_id=SERIAL, entry_id="existing", options={"entities": ["light.keep"]}))

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.2
+
+- Identify the selected Nest automatically without a separate “Use this Nest”
+  confirmation screen.
+- Keep enrollment callbacks on Home Assistant's event loop so verified
+  installations finish adding the Nest to Plumage.
+- Select and deliver Porcelain automatically for newly enrolled Nests while
+  retaining existing devices' appearance choices.
+
 ## 1.22.1
 
 - Fix USB Wi-Fi detection on the read-only setup root by giving the native

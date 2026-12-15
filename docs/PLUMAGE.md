@@ -78,6 +78,8 @@ connection before advancing; darkness alone does not establish readiness. The
 sequence applies to both first installation and reinstalling Thaw. Browser
 connection permissions remain under the user's control. A normal restart guide
 is reserved for recovering a stopped attempt that requires application mode.
+The connected Nest's serial is identified and bound automatically, then checked
+again before installation; there is no separate “Use this Nest” question.
 
 The wizard reuses granted connections and opens a new browser chooser whenever
 transient user activation remains available. A new permission may require one
@@ -118,6 +120,9 @@ or reuses its existing serial-based entry. If the report is missing, setup waits
 for the Nest's network connection rather than repeating the USB installation.
 Verified enrollment checkpoints can resume after a Home Assistant restart;
 restoration authenticates the cached signed release and requires new reports.
+Newly enrolled Nests select Porcelain automatically. Plumage delivers and
+activates that appearance through its existing verified pack transfer after
+enrollment. Reinstalling an existing Nest keeps its current appearance choice.
 Choose **Open Nest** after enrollment to configure its cards and appearance.
 
 ## Cards

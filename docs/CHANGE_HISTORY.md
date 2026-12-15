@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## Automatic enrollment and initial appearance 1.22.2
+
+The shared wizard identifies and binds the connected Nest without another
+confirmation screen. MQTT enrollment callbacks stay on Home Assistant's event
+loop so fresh verified reports can finish enrollment. Newly created entries
+select Porcelain and use the existing acknowledged appearance-pack delivery;
+existing entries keep their choices.
+
 ## USB Wi-Fi readiness and waiting progress 1.22.1
 
 Fix the native identity reader's lock directory in the read-only USB setup
