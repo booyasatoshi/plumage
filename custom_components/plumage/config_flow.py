@@ -199,6 +199,10 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         if len(parts) != 3 or parts[0] != TOPIC_PREFIX or not parts[1]:
             return self.async_abort(reason="not_plumage")
         self._serial = parts[1]
+        from . import removal
+        await removal.async_initialize(self.hass)
+        if removal.is_removed(self.hass, self._serial):
+            return self.async_abort(reason="thermostat_removed")
         from .usb_install import DATA
         installer = self.hass.data.get(DATA)
         if installer and installer.pending_serial(self._serial):
@@ -268,8 +272,11 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         self._serial = session.serial
         await self.async_set_unique_id(self._serial, raise_on_progress=False)
         self._abort_if_unique_id_configured()
+        from . import placement
+        location = placement.selected(self.hass, session.area_id) if getattr(session, "area_id", None) else None
         return self.async_create_entry(
-            title=_title(self.hass, self._serial), data={CONF_SERIAL: self._serial},
+            title=location["name"] if location else _title(self.hass, self._serial),
+            data={CONF_SERIAL: self._serial, **({placement.INITIAL_PLACEMENT: location} if location else {})},
             options=options_from({CONF_VISUAL_PACK: DEFAULT_VISUAL_PACK}),
         )
 

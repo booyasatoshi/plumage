@@ -2696,6 +2696,7 @@ class PlumagePanel extends HTMLElement {
     };
     this._error = "";
     this._notice = "";
+    this._removal = null;
     // The Glance tab's preview: night or day, close or across the room, and
     // what Home Assistant would send now (plumage/glance_preview).
     this._gview = { night: false, far: false };
@@ -3998,7 +3999,7 @@ class PlumagePanel extends HTMLElement {
     if (!this._hass || this._drag != null) return;
     const popup = this._picking();
     const gesture = Date.now() < this._pointerUntil;
-    const dialog = this._adding || this._roleAsk;
+    const dialog = this._adding || this._roleAsk || this._removal;
     // Polls keep models fresh without replacing a menu, dialog or pressed row.
     // User actions may update the dialog itself after their choice completes.
     if (popup || gesture || (dialog && !this._userEventDepth)) {
@@ -4019,7 +4020,7 @@ class PlumagePanel extends HTMLElement {
     else if (this._isBeaconManager(t)) body = this._banner() + this._beaconManagerTab();
     else if (t.receiver_only) body = this._banner() + this._receiverTab();
     else body = this._tabs() + this._banner() + this._tabBody();
-    const markup = `<style>${STYLE}</style>${this._toolbar()}<div class="savebar-slot">${this._saveBar()}</div><div class="content">${body}</div>${this._adding ? this._addDialog() : ""}${this._roleAsk ? this._roleDialog() : ""}`;
+    const markup = `<style>${STYLE}</style>${this._toolbar()}<div class="savebar-slot">${this._saveBar()}</div><div class="content">${body}</div>${this._adding ? this._addDialog() : ""}${this._roleAsk ? this._roleDialog() : ""}${this._removal ? this._removalDialog() : ""}`;
     if (markup === this._renderedMarkup) {
       this._refreshFirmwareProgress();
       return;
@@ -5647,12 +5648,124 @@ class PlumagePanel extends HTMLElement {
           <a class="btn ghost" href="/config/integrations/integration/plumage" data-act="nav" data-href="/config/integrations/integration/plumage">Integration status</a>
         </div>
         ${this._settingsSection()}
+        <div class="device-removal">
+          <h3>Remove thermostat</h3>
+          <p class="muted small">Remove this Nest, its MQTT device and its associated entities from Home Assistant.</p>
+          <button class="btn ghost" data-act="remove-thermostat" ${this._hass.user?.is_admin === false ? "disabled" : ""}>Remove thermostat…</button>
+          ${this._hass.user?.is_admin === false ? '<p class="muted small">An administrator can remove this thermostat.</p>' : ""}
+        </div>
       </section>
       ${this._hardwareSection()}
       ${this._role()}
       ${this._privacySection()}
       ${this._beaconShortcut()}
     </div>`;
+  }
+
+  _renderRemoval() {
+    // Background polls leave an open review alone; its own async response can
+    // update it without discarding the editor's draft or scroll position.
+    this._userEventDepth += 1;
+    try { this._render(); }
+    finally { this._userEventDepth -= 1; }
+  }
+
+  async _openRemoveThermostat() {
+    const entry = this._current;
+    if (!entry || entry.receiver_only || this._isBeaconManager(entry) || this._removal?.busy || this._hass.user?.is_admin === false) return;
+    const removal = this._removal = { entry_id: entry.entry_id, serial: entry.serial,
+      name: entry.name || entry.title || "Nest Thermostat", dirty: this._dirty,
+      busy: true, removing: false, preview: null, error: "" };
+    this._renderRemoval();
+    try {
+      const preview = await this._hass.callWS({ type: "plumage/remove_thermostat", action: "preview", entry_id: removal.entry_id });
+      if (this._removal !== removal) return;
+      if (preview?.entry_id !== removal.entry_id || preview?.serial !== removal.serial
+          || !Array.isArray(preview.devices) || !Array.isArray(preview.entities)
+          || typeof preview.confirmationToken !== "string" || !preview.confirmationToken)
+        throw new Error("The removal details did not match the selected Nest. Nothing was removed.");
+      removal.preview = preview;
+      removal.name = preview.name || removal.name;
+    } catch (error) {
+      if (this._removal === removal) removal.error = error?.message || String(error);
+    } finally {
+      if (this._removal === removal) {
+        removal.busy = false;
+        this._renderRemoval();
+      }
+    }
+  }
+
+  _closeRemoveThermostat() {
+    if (this._removal?.removing) return;
+    this._removal = null;
+    this._renderRemoval();
+  }
+
+  async _removeThermostat() {
+    const removal = this._removal;
+    if (!removal || removal.busy || !removal.preview || removal.removing || removal.error) return;
+    if (this._current?.entry_id !== removal.entry_id || this._current?.serial !== removal.serial) {
+      removal.error = "The selected Nest changed. Close this review and choose the thermostat again.";
+      this._renderRemoval();
+      return;
+    }
+    removal.busy = removal.removing = true;
+    removal.error = "";
+    this._renderRemoval();
+    try {
+      const result = await this._hass.callWS({ type: "plumage/remove_thermostat", action: "remove",
+        entry_id: removal.entry_id, serial: removal.serial, confirmationToken: removal.preview.confirmationToken });
+      if (result?.removed !== true || result.serial !== removal.serial)
+        throw new Error("Home Assistant did not confirm removal. Refresh the removal details before trying again.");
+      this._settingsRevision = (this._settingsRevision || 0) + 1;
+      this._statusEpoch += 1;
+      this._liveStatus.clear();
+      this._thermostats = this._thermostats.filter((entry) => entry.entry_id !== removal.entry_id);
+      this._index = 0;
+      this._removal = null;
+      this._error = "";
+      this._notice = `${removal.name} was removed from Home Assistant.`;
+      this._gpreview = null;
+      this._gkey = "";
+      this._reset();
+      this._renderRemoval();
+      await this._load(true);
+      const address = new URL(window.location.href);
+      address.searchParams.delete("entry");
+      address.searchParams.delete("section");
+      if (this._current?.entry_id) address.searchParams.set("entry", this._current.entry_id);
+      history.replaceState(null, "", address);
+    } catch (error) {
+      if (this._removal === removal) removal.error = error?.message || String(error);
+      else this._error = error?.message || String(error);
+    } finally {
+      if (this._removal === removal) removal.busy = removal.removing = false;
+      this._renderRemoval();
+    }
+  }
+
+  _removalDialog() {
+    const removal = this._removal;
+    if (!removal) return "";
+    const preview = removal.preview;
+    const counts = preview ? { devices: preview.devices.length, entities: preview.entities.length } : null;
+    const busy = removal.busy ? "disabled" : "";
+    return `<div class="scrim" data-act="cancel-remove-thermostat"></div>
+      <div class="dialog removal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="removal-title" aria-busy="${removal.busy}">
+        <div class="head"><h2 id="removal-title">Remove ${esc(removal.name)}?</h2>
+          <button class="icon" data-act="cancel-remove-thermostat" aria-label="Close removal review" ${removal.removing ? "disabled" : ""}><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <p class="small">Nest serial: <span class="mono">${esc(removal.serial)}</span></p>
+        ${counts ? `<p>This removes <strong>${counts.devices} device${counts.devices === 1 ? "" : "s"}</strong> and <strong>${counts.entities} entit${counts.entities === 1 ? "y" : "ies"}</strong> associated with this Nest, including its Plumage configuration and MQTT records.</p>` : ""}
+        <p class="muted small">Thaw and the Nest’s saved Wi-Fi settings remain installed. Other Nests, shared Bluetooth devices and people are kept.</p>
+        ${removal.dirty ? '<p class="muted small">Unsaved changes for this Nest will be discarded if you remove it.</p>' : ""}
+        ${removal.busy ? `<p class="removal-activity" role="status"><ha-icon class="theme-spinner" icon="mdi:loading" aria-hidden="true"></ha-icon>${removal.removing ? "Removing this Nest from Home Assistant…" : "Checking this Nest’s Home Assistant records…"}</p>` : ""}
+        ${removal.error ? `<p class="badtext" role="alert">${esc(removal.error)}</p>` : ""}
+        <div class="actions"><span class="grow"></span>
+          <button class="btn text" data-act="cancel-remove-thermostat" ${removal.removing ? "disabled" : ""}>Cancel</button>
+          ${preview && !removal.error ? `<button class="btn solid danger" data-act="confirm-remove-thermostat" ${busy}>Remove thermostat</button>` : !removal.busy ? '<button class="btn ghost" data-act="remove-thermostat">Refresh removal details</button>' : ""}
+        </div>
+      </div>`;
   }
 
   _receiverTab() {
@@ -6872,6 +6985,15 @@ class PlumagePanel extends HTMLElement {
       return;
     }
     switch (act) {
+      case "remove-thermostat":
+        this._openRemoveThermostat();
+        return;
+      case "cancel-remove-thermostat":
+        this._closeRemoveThermostat();
+        return;
+      case "confirm-remove-thermostat":
+        this._removeThermostat();
+        return;
       case "usb-install":
         this._openUsbInstaller();
         return;
@@ -7765,6 +7887,10 @@ class PlumagePanel extends HTMLElement {
 
   _key(e) {
     if (e.key === "Escape" && this._activeElements().some((element) => this._selectionControl(element) && this._controlOpen(element))) return;
+    if (e.key === "Escape" && this._removal) {
+      this._closeRemoveThermostat();
+      return;
+    }
     if (e.key === "Escape" && (this._adding || this._roleAsk)) {
       this._adding = false;
       this._roleAsk = false;
@@ -8030,6 +8156,7 @@ pre{margin:0;background:var(--code-editor-background-color,rgba(127,127,127,.1))
 .dialog .head{padding:0}
 .dialog ul.role{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:1.45}
 .btn.solid.danger{background:var(--error-color,#db4437)}
+.device-removal{border-top:1px solid var(--fl-line,#d7e0e0);margin-top:22px;padding-top:14px}.removal-dialog p{margin:0;line-height:1.5}.removal-activity{display:flex;gap:8px;align-items:center}.removal-activity .theme-spinner{margin-left:0}@media(prefers-reduced-motion:reduce){.removal-activity .theme-spinner{animation:none}}
 .row.off .ico,.row.off .name{opacity:.5}
 .results{overflow:auto;display:flex;flex-direction:column;gap:2px;min-height:120px}
 @font-face{font-family:'Plumage DM Sans';src:url('/plumage_static/fonts/DMSans-Regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}

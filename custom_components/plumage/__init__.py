@@ -102,7 +102,7 @@ from .firmware_update import FirmwareUpdate
 from .privacy import Privacy
 from .beacons import BeaconReceiver, Beacons, is_receiver
 from .beacon_service import BeaconService, PLATFORMS as BEACON_PLATFORMS, async_ensure_shared_entry, is_beacon_manager
-from . import configuration_chime, usb_install
+from . import configuration_chime, usb_install, placement, removal
 from .visual_packs import VisualPacks
 
 _LOGGER = logging.getLogger(__name__)
@@ -225,6 +225,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             )
 
     hass.services.async_register(DOMAIN, "focus", focus_command, schema=FOCUS_SCHEMA)
+    await removal.async_initialize(hass)
     panel.async_setup(hass)
     usb_install.async_setup(hass)
     schedule.async_setup(hass)
@@ -499,6 +500,7 @@ class Thermostat:
             devices.async_update_device(
                 device.id, via_device_id=thermostat.id, area_id=device.area_id or thermostat.area_id
             )
+        placement.apply(self.hass, self.entry)
 
     @callback
     def _device_changed(self, event: Event) -> None:

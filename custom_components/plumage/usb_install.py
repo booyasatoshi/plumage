@@ -43,6 +43,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import CONF_SERIAL, DOMAIN, TOPIC_PREFIX
 from .usb_firmware import select_latest_stable, verify_firmware_bundle
+from . import placement, removal
 
 DATA = f"{DOMAIN}_usb_install"
 STATIC_URL = "/plumage_usb"
@@ -168,6 +169,7 @@ class Session:
     entry_id: str | None = None
     enrollment_task: asyncio.Task | None = None
     error: str | None = None
+    area_id: str | None = None
     unsubscribe: list[Any] = field(default_factory=list)
 
     def stop(self) -> None:
@@ -213,10 +215,13 @@ class UsbInstall:
                 or session.firmware is None or session.boot_id is None):
             return None
         firmware = {key: session.firmware[key] for key in FIRMWARE_FIELDS}
-        return {"id": session.id, "owner": session.owner, "attemptId": session.attempt_id,
+        record = {"id": session.id, "owner": session.owner, "attemptId": session.attempt_id,
                 "serial": session.serial, "bootId": session.boot_id, "expiresAt": session.expires_at,
                 "firmware": firmware,
                 "flashReadback": {"version": firmware["version"], "daemonSha256": firmware["daemonSha256"]}}
+        if session.area_id:
+            record["areaId"] = session.area_id
+        return record
 
     async def async_save_checkpoints(self) -> None:
         async with self._checkpoint_lock:
@@ -239,13 +244,16 @@ class UsbInstall:
 
     async def _restore_checkpoint(self, record: Any, public_key: str) -> Session:
         if (not isinstance(record, dict)
-                or set(record) != {"id", "owner", "attemptId", "serial", "bootId", "expiresAt", "firmware", "flashReadback"}
+                or set(record) - {"areaId"} != {"id", "owner", "attemptId", "serial", "bootId", "expiresAt", "firmware", "flashReadback"}
+                or ("areaId" in record and (not isinstance(record["areaId"], str) or not 1 <= len(record["areaId"]) <= 128))
                 or not isinstance(record["id"], str) or not TOKEN.fullmatch(record["id"])
                 or not isinstance(record["attemptId"], str) or not TOKEN.fullmatch(record["attemptId"])
                 or not isinstance(record["owner"], str) or not OWNER.fullmatch(record["owner"])
                 or not isinstance(record["serial"], str) or not SERIAL.fullmatch(record["serial"])
                 or not isinstance(record["bootId"], str) or not BOOT_ID.fullmatch(record["bootId"])):
             raise ValueError("Invalid saved enrollment identity")
+        if removal.is_removed(self.hass, record["serial"]):
+            raise ValueError("The Nest was removed from Home Assistant")
         expiry = record["expiresAt"]
         if (type(expiry) not in (int, float) or not math.isfinite(expiry)
                 or not time.time() < expiry <= time.time() + ENROLLMENT_SECONDS):
@@ -280,7 +288,7 @@ class UsbInstall:
             self._firmware_registered.add(expected["sha256"])
         session = Session(record["owner"], id=record["id"], attempt_id=record["attemptId"],
                           serial=record["serial"], firmware=MappingProxyType(firmware), expires_at=expiry,
-                          install_submitted=time.monotonic(), boot_id=record["bootId"])
+                          install_submitted=time.monotonic(), boot_id=record["bootId"], area_id=record.get("areaId"))
         session.receipt = {"format": 1, "expectedSerial": session.serial, "attemptId": session.attempt_id,
                            "version": firmware["version"], "deviceWritesStarted": True, "bootId": session.boot_id,
                            "flashReadback": dict(readback),
@@ -440,6 +448,7 @@ class UsbInstall:
         manifest = copy.deepcopy(self.catalog["preparedManifest"])
         manifest.update(expectedSerial=session.serial, attemptId=session.attempt_id, hosted=True,
                         requiresApplicationStart=True, preserveRootHashBeforeApply=True)
+        manifest.update(areas=placement.areas(self.hass), areaId=session.area_id)
         manifest["files"].pop("factoryReset", None)
         capabilities = manifest.get("capabilities", {})
         manifest["capabilities"] = {key: value for key, value in capabilities.items()
@@ -525,7 +534,10 @@ class UsbInstall:
         if not SERIAL.fullmatch(serial) or (session.serial is not None and session.serial != serial):
             raise HomeAssistantError("The selected Nest identity does not match this installation")
         if session.serial is None:
+            if removal.is_removed(self.hass, serial):
+                await removal.async_allow(self.hass, serial)
             session.serial = serial
+            session.area_id = placement.current_area(self.hass, serial)
         await self._subscribe(session)
         return {"manifest": self.manifest(session)}
 
@@ -534,6 +546,8 @@ class UsbInstall:
             raise HomeAssistantError("Connect and identify the Nest before preparing its setup")
         if any(key in data for key in ("factoryReset", "factoryResetConfirmed", "resetEvidence")):
             raise HomeAssistantError("This installer only installs Thaw; reopen USB setup to continue")
+        location = placement.selected(self.hass, data.get("areaId", session.area_id))
+        session.area_id = location["area_id"]
         mqtt_settings = await self.mqtt_configuration(data.get("mqttHost"))
         options = {"version": self.firmware_version(session), "ntp_server": None, "backplate_sim": False,
                    "block_cloud": False, "mqtt": mqtt_settings, "panel": True, "ble_beacons": False,
@@ -654,8 +668,15 @@ class UsbInstall:
 
     async def _enroll(self, session: Session) -> None:
         try:
+            if removal.is_removed(self.hass, session.serial):
+                raise HomeAssistantError("The Nest was removed from Home Assistant")
             for entry in self.hass.config_entries.async_entries(DOMAIN):
                 if entry.unique_id == session.serial:
+                    if session.area_id:
+                        location = placement.selected(self.hass, session.area_id)
+                        self.hass.config_entries.async_update_entry(entry, title=location["name"],
+                            data={**entry.data, placement.INITIAL_PLACEMENT: location})
+                        placement.apply(self.hass, entry)
                     session.entry_id = entry.entry_id
                     return
             result = await self.hass.config_entries.flow.async_init(
@@ -679,6 +700,14 @@ class UsbInstall:
         if session and not self.expired(session) and session.boot_received and session.version_received and session.state_received:
             return session
         return None
+
+    async def forget_serial(self, serial: str) -> None:
+        """A user-confirmed removal invalidates all saved setups for this Nest."""
+        for token, session in list(self.sessions.items()):
+            if session.serial == serial:
+                session.stop()
+                del self.sessions[token]
+        await self.async_save_checkpoints()
 
     def pending_serial(self, serial: str) -> bool:
         """The wizard owns discovery only for the unit explicitly selected."""
