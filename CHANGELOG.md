@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.0
+
+- Configure Wi-Fi in the shared USB wizard before returning the Nest to normal
+  operation. Network credentials travel directly over temporary USB and are
+  excluded from Home Assistant messages, receipts and logs.
+- Offer an explicit choice to retain saved Wi-Fi settings without treating
+  them as proof of a working connection.
+- Retain verified enrollment checkpoints across Home Assistant restarts so
+  waiting for network reports does not replay firmware installation.
+
 ## 1.21.3
 
 - Open the first browser permission chooser directly from Start setup. Remove

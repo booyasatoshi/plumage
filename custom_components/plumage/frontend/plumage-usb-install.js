@@ -2,6 +2,7 @@
 // installation remain in the signed Thaw web package, never in this module.
 const REQUEST = "thaw-installer:request";
 const RESPONSE = "thaw-installer:response";
+const SESSION_KEY = "plumage.usb.install.session";
 const ACTIONS = Object.freeze({
   bootstrap: "bootstrap", bind_device: "bind", configuration: "configuration",
   save_receipt: "receipt", new_attempt: "new_attempt", installed: "installed",
@@ -28,13 +29,14 @@ class PlumageUsbInstall extends HTMLElement {
       button:focus-visible,a:focus-visible{outline:3px solid #d69e35;outline-offset:3px}
       #body{flex:1;min-height:0;overflow:auto}iframe{display:block;width:100%;height:100%;border:0;background:#f5f7f5}
       .message{max-width:650px;margin:50px auto;padding:0 26px;line-height:1.6}p{color:var(--secondary-text-color,#526b73)}
-      #open[hidden]{display:none}
+      #open[hidden],#new[hidden]{display:none}
       @media(max-width:650px){.dialog{width:100vw;height:100dvh;border-radius:0}}
     </style><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="title">
-      <header><h2 id="title">Set up a Nest over USB</h2><a id="open" hidden>Open Nest</a><button id="close" aria-label="Close USB setup">Close</button></header>
+      <header><h2 id="title">Set up a Nest over USB</h2><button id="new" hidden>Set up another Nest</button><a id="open" hidden>Open Nest</a><button id="close" aria-label="Close USB setup">Close</button></header>
       <div id="body"><div class="message" role="status"><h3>Preparing the installer</h3><p>Getting the verified Thaw wizard. Keep the Nest connected to this computer.</p></div></div>
     </section>`;
     this.shadowRoot.getElementById("close").onclick = () => this._close();
+    this.shadowRoot.getElementById("new").onclick = () => this._start(true);
     this.shadowRoot.getElementById("open").onclick = event => {
       event.preventDefault();
       if (!this._entryId) return;
@@ -59,7 +61,20 @@ class PlumageUsbInstall extends HTMLElement {
     const text = document.createElement("p"); text.textContent = detail;
     section.append(heading, text); this.shadowRoot.getElementById("body").replaceChildren(section);
   }
-  async _start() {
+  _savedSession() {
+    try {
+      const token = window.sessionStorage.getItem(`${SESSION_KEY}:${this.hass.user.id}`);
+      return /^[0-9a-f]{32}$/.test(token || "") ? token : null;
+    } catch { return null; }
+  }
+  _rememberSession(token) {
+    try {
+      const key = `${SESSION_KEY}:${this.hass.user.id}`;
+      if (token) window.sessionStorage.setItem(key, token);
+      else window.sessionStorage.removeItem(key);
+    } catch { /* Enrollment also remains available from the authenticated server. */ }
+  }
+  async _start(fresh = false) {
     if (!this.hass?.user?.is_admin) {
       this._notice("Administrator access needed", "Sign in as a Home Assistant administrator to set up a Nest."); return;
     }
@@ -67,12 +82,23 @@ class PlumageUsbInstall extends HTMLElement {
       this._notice("Open Home Assistant over HTTPS", "Your browser requires a secure Home Assistant connection for USB setup. After HTTPS is enabled, open its HTTPS address and return to Set up a Nest over USB in Plumage."); return;
     }
     try {
-      const session = await this.hass.callWS({type: "plumage/usb_install", action: "create"});
+      if (fresh) {
+        this._rememberSession(null);
+        this._active = false;
+        this._frame = null;
+        this._notice("Preparing a new setup", "Your previous verified installation will not be repeated.");
+      }
+      const token = fresh ? null : this._savedSession();
+      const session = await this.hass.callWS({type: "plumage/usb_install", action: fresh ? "create" : "bootstrap",
+        ...(token ? {session_id: token} : {})});
       if (!this.isConnected) return;
       if (!session?.session_id || typeof session.installer_url !== "string") throw new Error("The installer session was not prepared.");
       const url = new URL(session.installer_url, location.href);
       if (url.origin !== location.origin || !url.pathname.startsWith("/plumage_usb/")) throw new Error("The installer address was not verified.");
       this._sessionId = session.session_id;
+      this._rememberSession(this._sessionId);
+      this._active = session.enrollment?.status === "waiting" && session.enrollment?.verification?.installedFiles === true;
+      this.shadowRoot.getElementById("new").hidden = !this._active;
       this._frame = document.createElement("iframe");
       this._frame.title = "Thaw Nest USB installation wizard";
       this._frame.allow = "usb; hid; serial";
@@ -80,7 +106,12 @@ class PlumageUsbInstall extends HTMLElement {
       this.shadowRoot.getElementById("body").replaceChildren(this._frame);
       this._frame.src = url.href;
     } catch (error) {
-      this._notice("Could not prepare USB setup", error.message || "The verified installer could not be loaded. Try again from Plumage.");
+      if (!fresh && this._savedSession() && /expired|belongs to another user/i.test(error.message || "")) {
+        this._notice("Saved setup is no longer available", "This setup session has expired or belongs to another administrator. Your previous installation will not be repeated. Open a new wizard when you are ready.");
+        const retry = document.createElement("button"); retry.textContent = "Start new setup";
+        retry.onclick = () => this._start(true);
+        this.shadowRoot.getElementById("body").firstElementChild.append(retry);
+      } else this._notice("Could not prepare USB setup", error.message || "The verified installer could not be loaded. Try again from Plumage.");
     }
   }
   async _message(event) {
@@ -99,6 +130,8 @@ class PlumageUsbInstall extends HTMLElement {
       if (request.method === "installed") this._active = true;
       if (result?.entry_id && ["added", "complete", "enrolled"].includes(result.status)) {
         this._active = false; this._entryId = result.entry_id;
+        this._rememberSession(null);
+        this.shadowRoot.getElementById("new").hidden = true;
         this.shadowRoot.getElementById("title").textContent = "Nest added to Plumage";
         const link = this.shadowRoot.getElementById("open"); link.hidden = false;
         link.href = `/plumage?entry=${encodeURIComponent(this._entryId)}`;
@@ -112,7 +145,10 @@ class PlumageUsbInstall extends HTMLElement {
   }
   _close() {
     if (this._active && !confirm("The Nest setup is still in progress. Keep this page open until Plumage confirms completion. Close it anyway?")) return;
-    if (this._sessionId && !this._active && !this._entryId) this.hass.callWS({type: "plumage/usb_install",action: "cancel",session_id: this._sessionId}).catch(() => {});
+    if (this._sessionId && !this._active && !this._entryId) {
+      this.hass.callWS({type: "plumage/usb_install",action: "cancel",session_id: this._sessionId}).catch(() => {});
+      this._rememberSession(null);
+    }
     this.dispatchEvent(new Event("plumage-usb-closed")); this.remove();
   }
 }

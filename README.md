@@ -86,13 +86,16 @@ Existing grants are reused automatically. A dark screen is expected while the
 wizard waits for actual USB download detection; the same sequence applies when
 reinstalling Thaw.
 
-The wizard installs or reflashes the latest signed Thaw release and preserves
-saved Nest settings. After installation, its Wi-Fi step guides the user through
-connecting on the thermostat and waits for Home Assistant to receive its reports.
-An existing working connection proceeds automatically.
+The wizard accepts the Wi-Fi network name and password over its temporary USB
+connection before installing or reflashing the latest signed Thaw release.
+Choose **Keep saved Wi-Fi settings** to leave network configuration unchanged.
+The password is sent directly to the Nest, without passing through Home
+Assistant's setup messages or saved records. Other saved Nest settings remain.
 Plumage provides the current MQTT configuration and waits for verified installed
 files and a fresh matching device report before adding the Nest automatically.
 Existing Plumage entries retain their identity and settings.
+Verified enrollment checkpoints survive a Home Assistant restart without
+repeating firmware installation; fresh device reports remain required.
 See [USB setup](docs/PLUMAGE.md#usb-setup) for details.
 
 ## Cards, controls and information
