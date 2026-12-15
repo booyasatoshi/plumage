@@ -320,9 +320,13 @@ class UsbInstall:
         if session.unsubscribe:
             return
         for suffix in ("privacy", "update", "state"):
+            @callback
+            def received(message: Any, suffix: str = suffix) -> None:
+                self.observe(session, suffix, message)
+
             remove = await mqtt.async_subscribe(
                 self.hass, f"{TOPIC_PREFIX}/{session.serial}/{suffix}",
-                lambda message, suffix=suffix: self.observe(session, suffix, message), qos=1)
+                received, qos=1)
             session.unsubscribe.append(remove)
 
     async def _download(self, url: str, maximum: int) -> bytes:
@@ -664,7 +668,8 @@ class UsbInstall:
                 session.entry_id = existing.entry_id if existing else None
             if not session.entry_id:
                 session.error = "The Nest reported successfully, but Plumage enrollment did not finish"
-        except HomeAssistantError:
+        except Exception as error:
+            _LOGGER.warning("Verified Nest enrollment could not finish (%s)", type(error).__name__)
             session.error = "The Nest reported successfully, but Plumage enrollment did not finish"
         finally:
             await self.async_save_checkpoints()

@@ -44,6 +44,7 @@ from .const import (
     CONF_WEATHER,
     CONF_WEATHER_SENSORS,
     WEATHER_SENSOR_FIELDS,
+    DEFAULT_VISUAL_PACK,
     DOCS,
     DOMAIN,
     DOMAINS,
@@ -269,7 +270,7 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
             title=_title(self.hass, self._serial), data={CONF_SERIAL: self._serial},
-            options=options_from({}),
+            options=options_from({CONF_VISUAL_PACK: DEFAULT_VISUAL_PACK}),
         )
 
     async def async_step_import(self, user_input: dict[str, Any]) -> ConfigFlowResult:
@@ -315,7 +316,7 @@ class PlumageConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(
                 title=_title(self.hass, self._serial),
                 data={CONF_SERIAL: self._serial},
-                options=options_from(user_input),
+                options=options_from({CONF_VISUAL_PACK: DEFAULT_VISUAL_PACK, **user_input}),
             )
         return self.async_show_form(
             step_id="cards",

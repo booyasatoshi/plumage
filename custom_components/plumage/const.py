@@ -19,6 +19,8 @@ DEVICE_USE_CONTROLLER = "controller"
 DEVICE_USES = (DEVICE_USE_UNASSIGNED, DEVICE_USE_THERMOSTAT, DEVICE_USE_CONTROLLER)
 # Explicit controller visual pack selection; empty selects the native fallback.
 CONF_VISUAL_PACK = "visual_pack"
+# Initial appearance for a newly enrolled thermostat; existing choices stay put.
+DEFAULT_VISUAL_PACK = "porcelain"
 # The devices the thermostat shows, a card each, in order.
 CONF_ENTITIES = "entities"
 # What it wakes to: the chooser or itself, unless CONF_WAKE_DEVICE names a card.

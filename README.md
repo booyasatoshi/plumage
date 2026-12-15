@@ -11,6 +11,9 @@ Plumage is the Home Assistant integration for
 that belong on your Nest thermostat, arrange their cards, preview their
 appearance, and configure what the screen shows when someone approaches. The
 Nest's ring becomes a physical control for your local Home Assistant devices.
+USB setup identifies the connected Nest, installs the latest signed Thaw and
+adds it automatically. New Nests start with the Porcelain appearance; existing
+Nests keep their selected appearance.
 
 This repository contains the integration, its sidebar editor, the bundled
 schedule dashboard card, previews, icons and artwork. Install it once in Home
