@@ -78,11 +78,11 @@ firmware stays fixed for that session, including reconnects and retries. A new
 session checks again. If the latest release is unavailable, incompatible or
 fails verification, setup stops instead of installing an older bundled version.
 
-The **Prepare** screen shows the initial restart and USB connection order with
-illustrated hold-and-release instructions: unplug USB, hold the display until
-dark, release, press once to restart, wait for the normal Nest screen, then
-connect USB to this computer. Follow the wizard's prompts and select **Start
-setup** when ready. Prepare stays active until you start setup.
+The **Prepare** screen shows USB connection instructions and previews the
+hold-and-release pictures. Connect the display to this computer and select
+**Start setup**. When prompted, keep USB connected, hold the display until dark,
+then release without pressing again. A dark screen is expected in USB download
+mode. The same sequence applies when reinstalling Thaw.
 
 The wizard installs or reflashes the latest signed Thaw release and preserves
 saved Nest settings. After installation, its Wi-Fi step guides the user through

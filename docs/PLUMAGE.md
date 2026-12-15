@@ -64,18 +64,18 @@ signed wizard and setup template remain separate from the selected firmware.
 
 The wizard opens on **Prepare**, with numbered instructions and pictures:
 
-1. Unplug USB from the Nest display. Hold its centre inward until the screen
-   turns off, about 10 seconds, then release. Press once to restart and wait for
-   the normal Nest screen.
-2. Connect the display with a USB data cable to the computer running this
-   browser, rather than the Home Assistant server.
-3. Select **Start setup**. Prepare remains active until this action; loading
-   installer files alone does not complete preparation.
+1. Connect the Nest display with a USB data cable to the computer running this
+   browser, rather than the Home Assistant server. Keep the cable connected.
+2. Select **Start setup**.
+3. When prompted, hold the display centre inward for about 10 seconds until it
+   goes dark, then release. Do not press again; wait for USB download detection.
 
-The hold-and-release pictures remain visible during preparation and are shown
-prominently when that action is needed. The initial restart above is separate
-from entering USB setup later with the cable connected; wait for that prompt.
-The wizard explains each browser connection prompt as setup proceeds.
+The pictures preview this action and are shown prominently when it is needed.
+The screen can stay dark in download mode. The wizard requires the actual USB
+connection before advancing; darkness alone does not establish readiness. The
+sequence applies to both first installation and reinstalling Thaw. Browser
+connection permissions remain under the user's control. A normal restart guide
+is reserved for recovering a stopped attempt that requires application mode.
 
 The wizard installs or reflashes Thaw while preserving saved Nest settings.
 It checks the serial during USB installation and verifies the installed release

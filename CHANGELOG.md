@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.21.2
+
+- Clarify USB download entry: keep USB connected, hold until dark and release
+  without another press. Use the same sequence for installing and reflashing.
+- Remove the preliminary normal restart from initial setup instructions.
+- Confirm readiness from the USB connection; a dark screen alone is insufficient.
+
 ## 1.21.1
 
 - Guide Wi-Fi connection inside USB setup after Thaw installation, with

@@ -6,6 +6,14 @@ original functionality. Existing notifications, schedule editing, glance faces,
 Focus timers, ring limits, camera snapshots and many core card controls were
 inherited and are not new inventions of this project.
 
+## USB download guidance 1.21.2
+
+The shared wizard web1.4.2 distinguishes initial USB download entry from a normal
+restart: connect USB, start setup, then hold and release when prompted without
+pressing again. The initial preparation screen no longer asks for an unplugged
+restart and second press. Actual USB detection remains required. Reinstallation,
+signed firmware verification, Wi-Fi guidance and automatic enrollment are unchanged.
+
 ## Guided USB Wi-Fi connection 1.21.1
 
 The shared wizard web1.4.1 guides Wi-Fi connection after verified installation
