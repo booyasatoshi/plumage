@@ -130,7 +130,8 @@ physical MQTT device remains available for Home Assistant automations and
 advanced heating or diagnostic entities.
 
 Display opens one section at a time: Wake behavior, Glance, Weather or Screen
-power. Background status updates preserve open menus, list scroll and unsaved
+power. Glance places its editor on the left and preview on the right, with the
+editor first on narrow screens. Background status updates preserve open menus, list scroll and unsaved
 Weather or Glance changes. Device also includes a [privacy disclosure](docs/DEVICE_PRIVACY.md).
 On supported firmware it shows credential-presence and local-configuration
 reports separately from passive connection snapshots, with report age and
@@ -139,7 +140,7 @@ association stays unchecked, and a socket snapshot does not establish traffic
 volume, destination ownership or firewall enforcement.
 
 Open the shared **Bluetooth beacons** entry in Plumage to see **Nearby tags**
-while receivers listen. The Device tab on each Nest also links to this shared view.
+while receivers listen.
 Approved beacons and their Plumage observation entities belong to that shared
 entry rather than to the Nest that first heard them. Existing device IDs, entity
 IDs, user names and calibration references survive the ownership migration. Each nearby row has its own approval button; opening the row's details
@@ -378,8 +379,12 @@ The Device tab shows the serial, reported IP and MAC addresses, installed
 Thaw firmware, original Nest software, protocol and Plumage package version.
 Its Bluetooth sensor section lists reported physical Nest sensor pairings and
 which is selected, keeping a virtual Home Assistant thermometer separate.
-A missing pairing report is shown as unreported; an explicitly empty roster
-can be shown as no paired sensors. Addresses and pairings are never invented.
+The section appears only when this Nest reports paired sensors. Addresses and
+pairings are never invented. Firmware actions sit directly below the installed
+Thaw version. The Nest heading links to its MQTT device details when available;
+the Plumage label links to integration status. A red **Remove thermostat** action
+at the right of the main tab row opens the existing removal review and explicit
+confirmation.
 
 ### Firmware update progress
 

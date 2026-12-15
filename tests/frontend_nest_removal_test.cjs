@@ -33,6 +33,23 @@ function fixture() {
  return { p, requests };
 }
 (async () => {
+ // Removal is a separate action beside the tabs, scoped to actual thermostats.
+ {
+  const { p } = fixture(); p._tab = 'device';
+  const html = p._tabs(), action = html.match(/<button\b[^>]*data-act="remove-thermostat"[^>]*>.*?<\/button>/s)?.[0];
+  assert.ok(action); assert.match(action, /Remove thermostat/); assert.doesNotMatch(action, /role="tab"/);
+  const tablist = html.match(/<([a-z]+)\b[^>]*role="tablist"[^>]*>(.*?)<\/\1>/s);
+  assert.ok(tablist); assert.doesNotMatch(tablist[2], /data-act="remove-thermostat"/);
+  assert.equal((tablist[2].match(/role="tab"/g) || []).length, 4);
+  p._hass.user.is_admin = false;
+  assert.match(p._tabs().match(/<button\b[^>]*data-act="remove-thermostat"[^>]*>/)?.[0] || '', /disabled/);
+  p._current.receiver_only = true;
+  assert.doesNotMatch(p._tabs(), /data-act="remove-thermostat"/);
+  p._current.receiver_only = false; p._current.beacon_manager = true;
+  assert.doesNotMatch(p._tabs(), /data-act="remove-thermostat"/);
+  p._thermostats = [];
+  assert.doesNotMatch(p._tabs(), /data-act="remove-thermostat"/);
+ }
  // Opening and cancelling is read-only, even while preview is still arriving.
  {
   const { p, requests } = fixture(), pending = deferred(), draft = p._draft;
@@ -118,5 +135,5 @@ function fixture() {
   Panel.prototype._render.call(p);
   assert.equal(saveUpdates, 1); assert.equal(p._draft, draft); assert.ok(p._removal.preview);
  }
- console.log('Passed eight removal review, cancel, identity, double-submit, failure, empty-list and draft checks.');
+ console.log('Passed removal action placement, review, cancel, identity, double-submit, failure, empty-list and draft checks.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
