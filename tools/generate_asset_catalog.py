@@ -6,6 +6,7 @@ Node.js reads the panel's JavaScript object literals for the theme catalogue.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import html
 import json
@@ -216,11 +217,14 @@ def full_catalog(art: dict, themes: dict) -> dict:
             family = "DM Sans" if path.name.startswith("DMSans") else "Outfit"
             notice = "DMSans-OFL.txt" if family == "DM Sans" else "Outfit-OFL.txt"
             provenance = {"kind": "bundled-font", "family": family, "notice": (path.parent / notice).relative_to(ROOT).as_posix()}
+        elif path == FRONTEND / "images/nest-wiring-base.png":
+            group, license_name = "panel-hardware", "GPL-3.0"
+            provenance = {"kind": "original-product-illustration", "record": "assets/WIRING_BACKPLATE.md"}
         else:
             group, license_name = "plumage-brand", "GPL-3.0"
             provenance = {"kind": "plumage-brand-export", "master": "assets/icon/plumage.png", "record": "assets/icon/PLUMAGE.md"}
-        files.append({"path": relative, "group": group, "category": group,
-                      "description": path.stem.replace("-", " ").replace("_", " ") + " asset",
+        files.append({"path": relative, "group": group, "category": "hardware" if group == "panel-hardware" else group,
+                      "description": "Unwired dimensional thermostat backplate for the dynamic reported-wiring diagram" if group == "panel-hardware" else path.stem.replace("-", " ").replace("_", " ") + " asset",
                       "license": license_name, "provenance": provenance, **metadata(path)})
     for path in sorted(FRONTEND.rglob("*.txt")):
         if "LICENSE" not in path.name.upper() and "OFL" not in path.name.upper() and path.parent.name != "symbols":
@@ -228,14 +232,16 @@ def full_catalog(art: dict, themes: dict) -> dict:
         files.append({"path": path.relative_to(ROOT).as_posix(), "group": "license-notice", "category": "license-notice", "description": path.name, **metadata(path)})
     master = ROOT / "assets/icon/plumage.png"
     files.append({"path": "assets/icon/plumage.png", "group": "plumage-brand-master", "category": "branding", "description": "Original transparent Plumage three-feather brand master", "license": "GPL-3.0", "provenance": {"kind": "original-plumage-brand", "record": "assets/icon/PLUMAGE.md"}, **metadata(master)})
+    current_master = ROOT / "assets/icon/plumage-nest.png"
+    files.append({"path": current_master.relative_to(ROOT).as_posix(), "group": "plumage-brand-master", "category": "branding", "description": "Current transparent Plumage feather and Nest composite master for the repository README", "license": "GPL-3.0", "provenance": {"kind": "approved-plumage-nest-brand", "record": "assets/icon/PLUMAGE.md"}, **metadata(current_master)})
     files.sort(key=lambda item: item["path"])
     catalog = {
         "schema_version": 1,
         "file_count": len(files),
-        "counts": {"artwork_png": len(art["assets"]), "illustration_svg": len(list(ILLUSTRATIONS.glob("*.svg"))), "font_ttf": len(list((FRONTEND / "fonts").glob("*.ttf"))), "brand_exports_png": len(list((COMPONENT / "brand").glob("*.png"))) + 1, "brand_master_png": 1, "themes": themes["theme_count"], "controller_visual_packs": len(list((FRONTEND / "visual-packs").glob("*.json")))},
+        "counts": {"artwork_png": len(art["assets"]), "illustration_svg": len(list(ILLUSTRATIONS.glob("*.svg"))), "font_ttf": len(list((FRONTEND / "fonts").glob("*.ttf"))), "brand_exports_png": len(list((COMPONENT / "brand").glob("*.png"))) + 1, "brand_master_png": 2, "themes": themes["theme_count"], "controller_visual_packs": len(list((FRONTEND / "visual-packs").glob("*.json"))), "panel_hardware_png": sum(item["group"] == "panel-hardware" for item in files)},
         "artwork_catalog": "custom_components/plumage/frontend/artwork/catalog.json",
         "theme_catalog": "custom_components/plumage/frontend/themes/catalog.json",
-        "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its installable controller packs, artwork/theme/symbol catalogues and bundled licence notices, and the original Plumage brand master. Per-installation room photos and remote album art are private runtime content and are excluded.",
+        "scope": "Every PNG, SVG and TTF distributed in the Home Assistant component, its installable controller packs, artwork/theme/symbol catalogues and bundled licence notices, and the current and original Plumage brand masters. Per-installation room photos and remote album art are private runtime content and are excluded.",
         "files": files,
     }
     symbols_path = FRONTEND / "symbols/catalog.json"
@@ -262,7 +268,7 @@ def gallery(items: list[tuple[str, str]], columns: int = 5) -> str:
     return '\n'.join(output)
 
 
-def write_readmes(art: dict, themes: dict, all_assets: dict) -> None:
+def write_readmes(art: dict, themes: dict, all_assets: dict, *, root_only: bool = False) -> None:
     expanded = sum(bool(item.get('prompt')) for item in art['assets'])
     base = len(art['assets']) - expanded
     svg_count = all_assets['counts']['illustration_svg']
@@ -270,11 +276,16 @@ def write_readmes(art: dict, themes: dict, all_assets: dict) -> None:
     weather_svg_count = svg_count - device_svg_count
     lines = [
         '# Plumage asset library', '',
-        f'Browse all **{len(art["assets"])} dimensional PNGs**, **{all_assets["counts"]["illustration_svg"]} SVG illustrations**, **{themes["theme_count"]} themes**, the Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.', '',
+        f'Browse **{len(art["assets"])} card artwork PNGs**, **{all_assets["counts"]["illustration_svg"]} SVG illustrations**, **{all_assets["counts"]["controller_visual_packs"]} controller visual packs**, the wiring illustration, Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.', '',
         '[Complete file inventory and SHA-256 hashes](catalog.json) · [Artwork provenance and retained prompts](../custom_components/plumage/frontend/artwork/catalog.json) · [Theme definitions](../custom_components/plumage/frontend/themes/catalog.json)', '',
         '## Plumage identity', '',
+        linked_image('icon/plumage-nest.png', 'Current Plumage feather and Nest composite', 180), '',
+        'The current README logo is the approved transparent 1254 × 1254 feather-and-Nest composite, preserved byte for byte. The original three-feather master and existing Home Assistant component exports remain available below; this repository artwork refresh does not replace the installed interface logo.', '',
         linked_image('icon/plumage.png', 'Plumage three-feather master', 160), '',
         '[Identity notes](icon/PLUMAGE.md) · [256 px icon](../custom_components/plumage/brand/icon.png) · [512 px icon](../custom_components/plumage/brand/icon@2x.png) · [256 px logo](../custom_components/plumage/brand/logo.png) · [512 px logo](../custom_components/plumage/brand/logo@2x.png) · [Panel image](../custom_components/plumage/frontend/plumage-logo.png)', '',
+        '## Wiring backplate', '',
+        linked_image('../custom_components/plumage/frontend/images/nest-wiring-base.png', 'Unwired thermostat backplate', 240), '',
+        'The Device page overlays the selected Nest’s reported connections and clear terminal labels on this unwired base. [Artwork and generation record](WIRING_BACKPLATE.md). Wire colors illustrate terminal conventions; physical insulation colors can differ.', '',
         '## Themes', '',
         'The six reference palettes are listed below; native fallback choices depend on the installed firmware. Installable controller visual packs own their palettes, ordinary card/control layouts, typography and glyph data in Plumage; Thaw supplies renderer API 1. Device acknowledgements distinguish desired selections from active packs.', '',
         '| Theme | Stable preview ID | Appearance |', '| --- | --- | --- |',
@@ -301,8 +312,10 @@ def write_readmes(art: dict, themes: dict, all_assets: dict) -> None:
               'Home Assistant resolves `mdi:` names through its own icon components. The [full symbol catalogue supplied with the supported firmware](symbols/README.md) includes the exact exported Material Design Icons and Material Symbols glyph subset, with names and SVG path data. The [machine-readable symbol pack](../custom_components/plumage/frontend/symbols/catalog.json) and adjacent Apache 2.0 notice are distributed with the integration. Active controller packs can install selected vector paths and override named glyph lookup; the full reference export is not automatically transferred. Embedded glyphs remain fallbacks. The supplied subset does not claim to contain every glyph in the external upstream libraries.', '',
               '## Provenance and regeneration', '',
               'The [artwork catalogue](../custom_components/plumage/frontend/artwork/catalog.json) records each PNG’s actual SHA-256, dimensions, category, description and available provenance. Existing prompts and subjects are preserved; an older checksum is retained in `historical_sha256` if the distributed file changes. Font and Meteocons notices keep their own terms; project artwork follows the [repository licence](../LICENSE). Room photos, camera pictures and album art are private runtime inputs and are not included.', '',
-              'Run `python3 tools/generate_asset_catalog.py` from the repository root after changing distributed artwork, branding or theme definitions. It reads PNG headers, inventories the existing files and extracts theme object literals from the JavaScript source using Node.js. It never rewrites the image files.', '']
+              'Run `python3 tools/generate_asset_catalog.py --root-only` for repository branding and gallery changes while preserving the installed component files. Omit `--root-only` when changing distributed artwork or theme definitions. The script reads PNG headers and existing catalogues; full regeneration also extracts theme object literals from the JavaScript source using Node.js. It never rewrites image files.', '']
     (ROOT / 'assets/README.md').write_text('\n'.join(lines))
+    if root_only:
+        return
     (ARTWORK / 'README.md').write_text(f'''# Shared dimensional artwork
 
 This directory contains all {len(art['assets'])} distributed transparent PNG illustrations: {base} retained base images and {expanded} expanded images. Every file is listed in [catalog.json](catalog.json), with its actual SHA-256, pixel dimensions, category, description and available provenance. [Browse every image](../../../../assets/README.md#dimensional-png-artwork).
@@ -328,10 +341,13 @@ These SVGs are retained vector alternatives. The dimensional PNG library lives i
 
 
 def main() -> None:
-    art = artwork_catalog()
-    themes = theme_catalog()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root-only", action="store_true", help="Refresh the repository inventory/gallery without rewriting component files")
+    args = parser.parse_args()
+    art = json.loads((ARTWORK / "catalog.json").read_text()) if args.root_only else artwork_catalog()
+    themes = json.loads((THEMES / "catalog.json").read_text()) if args.root_only else theme_catalog()
     inventory = full_catalog(art, themes)
-    write_readmes(art, themes, inventory)
+    write_readmes(art, themes, inventory, root_only=args.root_only)
     print(json.dumps({"artwork_png": len(art["assets"]), "svg": inventory["counts"]["illustration_svg"],
                       "themes": themes["theme_count"], "inventoried_files": inventory["file_count"]}))
 
