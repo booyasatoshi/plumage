@@ -1,10 +1,14 @@
 # Plumage asset library
 
-Browse **96 card artwork PNGs**, **21 SVG illustrations**, **6 themes**, the wiring illustration, Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.
+Browse **96 card artwork PNGs**, **21 SVG illustrations**, **7 controller visual packs**, the wiring illustration, Plumage identity and bundled fonts here. Click any thumbnail to open its original file. Runtime files remain in the Home Assistant component; this gallery does not duplicate them.
 
 [Complete file inventory and SHA-256 hashes](catalog.json) · [Artwork provenance and retained prompts](../custom_components/plumage/frontend/artwork/catalog.json) · [Theme definitions](../custom_components/plumage/frontend/themes/catalog.json)
 
 ## Plumage identity
+
+<a href="icon/plumage-nest.png"><img src="icon/plumage-nest.png" width="180" alt="Current Plumage feather and Nest composite"></a><br><code>Current Plumage feather and Nest composite</code>
+
+The current README logo is the approved transparent 1254 × 1254 feather-and-Nest composite, preserved byte for byte. The original three-feather master and existing Home Assistant component exports remain available below; this repository artwork refresh does not replace the installed interface logo.
 
 <a href="icon/plumage.png"><img src="icon/plumage.png" width="160" alt="Plumage three-feather master"></a><br><code>Plumage three-feather master</code>
 
@@ -12,11 +16,9 @@ Browse **96 card artwork PNGs**, **21 SVG illustrations**, **6 themes**, the wir
 
 ## Wiring backplate
 
-<a href="../custom_components/plumage/frontend/images/nest-wiring-base.png"><img src="../custom_components/plumage/frontend/images/nest-wiring-base.png" width="240" alt="Unwired thermostat backplate"></a>
+<a href="../custom_components/plumage/frontend/images/nest-wiring-base.png"><img src="../custom_components/plumage/frontend/images/nest-wiring-base.png" width="240" alt="Unwired thermostat backplate"></a><br><code>Unwired thermostat backplate</code>
 
-The Device page overlays the selected Nest’s reported connections and clear
-terminal labels on this unwired base. [Artwork and generation record](WIRING_BACKPLATE.md).
-Wire colors illustrate terminal conventions; physical insulation colors can differ.
+The Device page overlays the selected Nest’s reported connections and clear terminal labels on this unwired base. [Artwork and generation record](WIRING_BACKPLATE.md). Wire colors illustrate terminal conventions; physical insulation colors can differ.
 
 ## Themes
 
@@ -185,4 +187,4 @@ Home Assistant resolves `mdi:` names through its own icon components. The [full 
 
 The [artwork catalogue](../custom_components/plumage/frontend/artwork/catalog.json) records each PNG’s actual SHA-256, dimensions, category, description and available provenance. Existing prompts and subjects are preserved; an older checksum is retained in `historical_sha256` if the distributed file changes. Font and Meteocons notices keep their own terms; project artwork follows the [repository licence](../LICENSE). Room photos, camera pictures and album art are private runtime inputs and are not included.
 
-Run `python3 tools/generate_asset_catalog.py` from the repository root after changing distributed artwork, branding or theme definitions. It reads PNG headers, inventories the existing files and extracts theme object literals from the JavaScript source using Node.js. It never rewrites the image files.
+Run `python3 tools/generate_asset_catalog.py --root-only` for repository branding and gallery changes while preserving the installed component files. Omit `--root-only` when changing distributed artwork or theme definitions. The script reads PNG headers and existing catalogues; full regeneration also extracts theme object literals from the JavaScript source using Node.js. It never rewrites image files.
